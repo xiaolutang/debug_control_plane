@@ -98,7 +98,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
   ```
 - 改动理由/上下文：实现来源功能节点，接口及失败边界以已审查 design 和 test 设计为准，保持可独立验证。
 
-## R008-BF001：PROTOCOL.md — 定义 v1 中心通道、帧 schema、错误、订阅与安全注销生命周期；同步 fixtures/hub-v1/ 全部跨语言例子 `⬜ 待处理`
+## R008-BF001：PROTOCOL.md — 定义 v1 中心通道、帧 schema、错误、订阅与安全注销生命周期；同步 fixtures/hub-v1/ 全部跨语言例子 `✅ 已完成`
 
 - 文件: `PROTOCOL.md` + `fixtures/hub-v1/hello.json` + `fixtures/hub-v1/welcome.json` + `fixtures/hub-v1/request.json` + `fixtures/hub-v1/response.json` + `fixtures/hub-v1/snapshot.json` + `fixtures/hub-v1/event.json` + `fixtures/hub-v1/invalid.json`
 - 改动类型: 修改
@@ -109,7 +109,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
 - risk_tags: []
 - smoke_required: true
 - mode: direct
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF101", "BF102", "BF103", "BF104", "BF106", "BF203", "BF204", "BF305"]
 - sourceSlices: ["S01-connection", "S02-mcp", "S03-migration"]
 - sourceDesigns: [".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md", ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"]
