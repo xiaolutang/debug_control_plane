@@ -131,7 +131,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
   ```
 - 改动理由/上下文：实现来源功能节点，接口及失败边界以已审查 design 和 test 设计为准，保持可独立验证。
 
-## R008-BF002：python/debug_control_plane/hub/protocol.py — 实现所有帧的严格编解码、版本和字段校验及大小限制，消费 fixtures/hub-v1/ `⬜ 待处理`
+## R008-BF002：python/debug_control_plane/hub/protocol.py — 实现所有帧的严格编解码、版本和字段校验及大小限制，消费 fixtures/hub-v1/ `✅ 已完成`
 
 - 文件: `python/debug_control_plane/hub/__init__.py` + `python/debug_control_plane/hub/protocol.py` + `python/tests/test_hub_protocol.py`
 - 改动类型: 新建
@@ -142,7 +142,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF101", "BF102", "BF203", "BF204", "BF305"]
 - sourceSlices: ["S01-connection", "S02-mcp", "S03-migration"]
 - sourceDesigns: [".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md", ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"]
