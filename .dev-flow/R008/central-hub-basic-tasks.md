@@ -31,7 +31,7 @@ contextMdPaths: [".dev-flow/architecture.md", ".dev-flow/R008/analysis/manifest.
 
 BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只作历史，不自动继承到本次 revision；需按现行质量门重新核验并保留 checkpoint，不能直接标记完成。新规划审查 PASS 后由调度器按正式恢复规则重建并核对 28 项 checkpoint，保留 BF018 in_progress、未完成事实和既有 attempt 历史；旧 checkpoint 在此之前不得用于新任务图。
 
-## R008-BF018：.dev-flow/architecture.md — 依据 DEC-R008-01/02 提前修订架构，明确过渡期旧授权代码暂存但新目标要求最终移除且新 hub 无鉴权 `🔧 进行中`
+## R008-BF018：.dev-flow/architecture.md — 依据 DEC-R008-01/02 提前修订架构，明确过渡期旧授权代码暂存但新目标要求最终移除且新 hub 无鉴权 `✅ 已完成`
 
 - 文件: `.dev-flow/architecture.md`
 - 改动类型: 修改
@@ -42,7 +42,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
 - risk_tags: []
 - smoke_required: true
 - mode: direct
-- status: in_progress
+- status: completed
 - sourceCapabilities: ["BF302", "BF305", "BF101", "BF105"]
 - sourceSlices: ["S03-migration", "S01-connection"]
 - sourceDesigns: [".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md", ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"]

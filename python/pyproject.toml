@@ -11,6 +11,7 @@ requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "tangxiaolu" }]
 dependencies = [
+    "websockets>=14,<17",
     "mcp>=1.28,<2",
     "httpx>=0.28",
     "anyio>=4,<5",
