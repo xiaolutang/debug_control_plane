@@ -1,0 +1,76 @@
+[
+  {
+    "case": "unsupported_version",
+    "frame": {
+      "type": "hello",
+      "hubProtocol": 2,
+      "deviceId": "d",
+      "deviceName": "D",
+      "appId": "a",
+      "appName": "A",
+      "instanceId": "0123456789abcdef0123456789abcdef"
+    }
+  },
+  {
+    "case": "missing_instance",
+    "frame": {
+      "type": "welcome",
+      "hubProtocol": 1,
+      "generation": 1
+    }
+  },
+  {
+    "case": "bad_generation_type",
+    "frame": {
+      "type": "welcome",
+      "hubProtocol": 1,
+      "instanceId": "0123456789abcdef0123456789abcdef",
+      "generation": "1"
+    }
+  },
+  {
+    "case": "unknown_type",
+    "frame": {
+      "type": "unknown",
+      "hubProtocol": 1
+    }
+  },
+  {
+    "case": "bad_instance_id",
+    "frame": {
+      "type": "hello",
+      "hubProtocol": 1,
+      "deviceId": "d",
+      "deviceName": "D",
+      "appId": "a",
+      "appName": "A",
+      "instanceId": "not-128-bit"
+    }
+  },
+  {
+    "case": "invalid_method",
+    "frame": {
+      "type": "request",
+      "hubProtocol": 1,
+      "requestId": "req-1",
+      "instanceId": "0123456789abcdef0123456789abcdef",
+      "generation": 1,
+      "method": "DELETE",
+      "segments": [
+        "state"
+      ],
+      "headers": {},
+      "body": null
+    }
+  },
+  {
+    "case": "unknown_outer_field",
+    "frame": {
+      "type": "welcome",
+      "hubProtocol": 1,
+      "instanceId": "0123456789abcdef0123456789abcdef",
+      "generation": 1,
+      "extra": true
+    }
+  }
+]

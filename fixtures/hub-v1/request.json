@@ -1,0 +1,35 @@
+[
+  {
+    "type": "request",
+    "hubProtocol": 1,
+    "requestId": "req-1",
+    "instanceId": "0123456789abcdef0123456789abcdef",
+    "generation": 1,
+    "method": "GET",
+    "segments": [
+      "state"
+    ],
+    "headers": {},
+    "body": null
+  },
+  {
+    "type": "request",
+    "hubProtocol": 1,
+    "requestId": "req-page-1",
+    "instanceId": "0123456789abcdef0123456789abcdef",
+    "generation": 1,
+    "method": "POST",
+    "segments": [
+      "profiles",
+      "42",
+      "save"
+    ],
+    "headers": {
+      "X-DCP-Capability-Id": "profile.editor",
+      "X-DCP-Capability-Scope": "page",
+      "X-DCP-Page-Id": "profile-42",
+      "X-DCP-Scope-Revision": "2"
+    },
+    "body": {}
+  }
+]

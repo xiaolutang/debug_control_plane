@@ -533,3 +533,63 @@ device_id 真实来源（`cross_identify.py` `_merge`）：
 | 路由匹配 | 扁平、无前缀、首匹配胜出、`{name}` 占位符 | 是（语义级） | `fixtures/route-decl.json` |
 | POST body 强制 object | 非 object → 400 | 是 | `fixtures/error-400.json` |
 | `DebugEvent.toJson` | `{type, sequence, ...payload}` | 是 | `fixtures/sse-event-frame.bin` |
+
+---
+
+## 附录 H：hub v1 中心通道（R008 目标契约）
+
+本附录描述中心接入目标；上文 HTTP/SSE 及授权描述的是迁移期现有实现，不能据此认为新 hub 已实现或继承旧授权。新中心和新接入不提供连接或操作鉴权；宿主显式启用、配置中心地址并管理生命周期。旧授权代码及 API 在迁移任务完成之前可能仍存在，最终按迁移任务删除；历史 token 文件不读取、不自动删除。保留的 legacy HTTP 模式应按迁移任务移除授权并提供破坏性版本说明。旧 App 的 HTTP 服务不等于 hub 接入；旧 adapter 不兼容中心通道时应明确报错。
+
+### H.1 通道、标识与帧
+
+中心在配置端口提供 WebSocket `/app` 与 `/mcp`。App 主动连接 `/app`；stdio 薄入口连接本机 `/mcp`，每条连接对应独立 MCP session，每条 JSON-RPC 消息以单个文本帧透传；通知没有 request id。端口被占用时明确失败，不隐式换端口；只有显式配置端口 0 时才由系统分配。AI 会话绑定的目标不因重连或同名应用静默切换。
+
+App 通道每帧是一个 JSON 对象，必含 `type` 字符串和整数 `hubProtocol: 1`；下面的字段均为必填。v1 外层帧字段集合严格等于 `type`、`hubProtocol` 和下表该类型的必填字段；缺字段或额外字段均为 `invalid_frame`。未知 type、版本不兼容、非法 JSON、字段类型不符或单帧超限应明确报错并关闭对应连接。标识符 `deviceId`、`deviceName`、`appId`、`appName` 非空；`instanceId` 是每进程实例以安全随机源生成的 16 字节、编码为 32 位小写十六进制。`generation` 是中心在其进程生命周期内为连接分配的递增正整数；它不在中心重启后承诺稳定。中心必须同时校验实际连接对象，不能仅信任对端携带的 generation。同一 instanceId 新连接仅在设备和应用标识一致时替换旧代次，否则拒绝冲突；旧连接迟到消息不得影响新连接。
+
+| type | 方向 | 附加必填字段与约束 |
+|---|---|---|
+| `hello` | App → 中心 | `deviceId`, `deviceName`, `appId`, `appName`, `instanceId` |
+| `welcome` | 中心 → App | `instanceId`, `generation` |
+| `request` | 中心 → App | `requestId`, `instanceId`, `generation`, `method`, `segments`, `headers`, `body`；method 为 `GET` 或 `POST`，segments 为路径分段字符串数组，headers 为字符串映射，body 为 JSON 值 |
+| `response` | App → 中心 | `requestId`, `instanceId`, `generation`, `status`, `body`；status 为整数，body 为 JSON 值 |
+| `snapshot` | 中心 → App | `requestId`, `instanceId`, `generation` |
+| `snapshotResult` | App → 中心 | `requestId`, `instanceId`, `generation`, `registryRevision`, `capabilities`；返回同一注册表锁下复制的声明与 revision，不用异步 state 聚合冒充原子快照 |
+| `subscribe` | 中心 → App | `subscriptionId`, `instanceId`, `generation`, `eventTypes`；eventTypes 为字符串数组，空数组订阅全部事件类型，非空数组只投递事件 `type` 命中者 |
+| `subscribed` | App → 中心 | `subscriptionId`, `instanceId`, `generation`；确认消费端已注册 |
+| `event` | App → 中心 | `subscriptionId`, `instanceId`, `generation`, `payload`；payload 为 JSON 值，映射 App eventBus 事件时即 §4.2 的 DebugEvent 序列化（`{type, sequence, ...payload}` 扁平展开） |
+| `unsubscribe` | 中心 → App | `subscriptionId`, `instanceId`, `generation` |
+| `subscriptionEnd` | App → 中心 | `subscriptionId`, `instanceId`, `generation`, `reason`；reason 为非空字符串（如 `cancelled`、`subscription_overflow`，不构成封闭枚举） |
+
+`requestId` 和 `subscriptionId` 是非空字符串；二者均由中心生成，在该中心进程生命周期内唯一。请求可并发、响应可乱序；中心只接受与实际连接、实例、generation 及在途 requestId 匹配的响应，未知 requestId 和超时后的迟到响应均丢弃。仅允许设计定义的 method/path 组合，不能仅凭 GET/POST 放行任意路径。
+
+`snapshotResult.capabilities` 是 capability 声明数组，沿用 §3.2 的 `id`、`resources`、`commands`、`scope`、`pageId`、`scopeRevision` 等字段及路由 schema；page scope 必须有非空 pageId，`scopeRevision` 与本实例 capability 作用域匹配，`registryRevision` 标识同一锁内快照的注册表版本，二者不能互换。页面 selector 通过 request.headers 映射到现有 `X-DCP-Capability-Id`、`X-DCP-Capability-Scope`、`X-DCP-Page-Id`、`X-DCP-Scope-Revision`，其值为字符串；执行端在作用域锁内校验 `(capabilityId, pageId, scopeRevision)`，失效时拒绝执行。示例同时覆盖 app 与 page scope，不能将静态示例当成运行态快照。
+
+页面能力的调用与注销共用作用域锁：执行前校验 selector 和 `OPEN` 状态并取得在途租约；注销在线性化点将作用域置为 `CLOSING`、从可发现注册表移除并更新 registry revision，此后新调用返回 `page_capability_gone`。此前已取得租约的 handler 可以完成；调用异常或取消时也必须在 finally 释放租约，宿主须等待在途租约释放后再销毁页面资源。`closeBegin` 仅执行关闭标记并返回 closeId，不等待；`closeAwait` 等待对应租约释放。handler 内通过 invocationId 标识持有的租约，自注销等待自身时必须返回 `scope_close_reentrant`，不得死锁；Flutter 跨通道传播 invocationId，engine detach 时清理所属注册与租约。
+
+### H.2 查询、错误与订阅释放
+
+每个针对实例的 MCP 工具 inputSchema 必须包含整数 `binding_epoch`；动态工具以 `const` 固定为该视图生成时的 epoch，通用实例操作也必须显式传入 `select_instance` 返回的 epoch。调用进入会话锁后先校验 epoch 与目标均匹配当前绑定，失配返回 `binding_changed` 且不得转发；通过后固定原 instance 和 generation。调用结果包含实际 `instance_id` 与 `binding_epoch`，即使随后切换也不得归到新目标。
+
+每次显式 `tools/list` 或 `list_capabilities` 对已绑定 App 实时请求 snapshot；结果必须再次核对 session、instance、binding epoch 和 generation。快照失败与空 capability 集合可区分，不能以旧缓存冒充实时结果。页面变化主动通知属于后续阶段；当前操作执行前仍应拒绝已失效 selector。会话切换、断线及迟到响应不得把请求或结果转投其他实例。
+
+以下为调用者可识别的错误语义；具体 MCP 错误封装由后续实现统一，不能把下表理解为新增的 App 帧类型：
+
+| code | 含义 |
+|---|---|
+| `target_not_selected` | 会话尚未选择实例 |
+| `binding_changed` | 操作使用的绑定版本已变化；重新查询，不自动改投 |
+| `target_offline` | 调用前目标离线 |
+| `connection_lost` | 已发送后断线，执行结果未知，不自动重放 |
+| `request_timeout` | 已发送后超时，执行结果未知，不自动重放 |
+| `page_capability_gone` | selector 已失效，不执行 |
+| `protocol_incompatible` / `invalid_frame` | 版本或帧不兼容，关闭连接 |
+| `busy` | 有界并发或队列已满，未转发的请求可由调用者稍后重试 |
+| `subscription_timeout` | 订阅确认超过上限；尝试取消并释放中心资源 |
+
+默认单帧上限 1 MiB，每连接最多 64 个在途请求；请求超时默认 10 秒。以 WebSocket ping/pong 每 10 秒探活，连续 30 秒未收到有效 pong 判离线。数值须可配置以便测试，失败不得自动重放可能有副作用的请求。
+
+订阅由会话和目标实例共同限定：App 先注册消费者、发送 `subscribed`，之后才能发送该订阅的 `event`；中心等待确认最多 3 秒，超时尝试发送 `unsubscribe` 并在 finally 释放队列。一次订阅工具调用在确认后最多收集 16 个事件或等待 1 秒；安静时也须返回空数组，结束后发送 `unsubscribe` 并释放队列。App 的注销、连接关闭及宿主 detach 必须释放对应消费者；`subscriptionEnd` 后不得继续接收该订阅事件。队列溢出、断线、取消须显式终止，恢复后由调用方重新订阅，不静默重放。
+
+### H.3 共享示例与验证边界
+
+`fixtures/hub-v1/` 是本附录的共享示例：每个 JSON 文件是一个对象数组；`snapshot.json` 覆盖请求和结果，`event.json` 覆盖 subscribe/subscribed/event/unsubscribe/subscriptionEnd，`invalid.json` 为 `{case, frame}` 数组，其文件本身也是合法 JSON，但 `frame` 按本契约非法。`hello.json`、`welcome.json`、`request.json`、`response.json` 分别提供合法帧。示例不代表实现已存在；Python 严格编解码在 BF002 实现，Python/Dart/Kotlin 真实消费一致性与跨栈联调在 BF016 验收。

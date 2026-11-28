@@ -1,0 +1,59 @@
+[
+  {
+    "type": "snapshot",
+    "hubProtocol": 1,
+    "requestId": "snapshot-1",
+    "instanceId": "0123456789abcdef0123456789abcdef",
+    "generation": 1
+  },
+  {
+    "type": "snapshotResult",
+    "hubProtocol": 1,
+    "requestId": "snapshot-1",
+    "instanceId": "0123456789abcdef0123456789abcdef",
+    "generation": 1,
+    "registryRevision": 3,
+    "capabilities": [
+      {
+        "id": "device.info",
+        "scope": "app",
+        "scopeRevision": 1,
+        "resources": [
+          {
+            "method": "GET",
+            "path": [
+              "device",
+              "info"
+            ]
+          }
+        ],
+        "commands": []
+      },
+      {
+        "id": "profile.editor",
+        "scope": "page",
+        "pageId": "profile-42",
+        "scopeRevision": 2,
+        "resources": [
+          {
+            "method": "GET",
+            "path": [
+              "profiles",
+              "42"
+            ]
+          }
+        ],
+        "commands": [
+          {
+            "method": "POST",
+            "path": [
+              "profiles",
+              "42",
+              "save"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

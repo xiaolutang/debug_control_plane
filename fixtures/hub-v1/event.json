@@ -1,0 +1,46 @@
+[
+  {
+    "type": "subscribe",
+    "hubProtocol": 1,
+    "subscriptionId": "sub-1",
+    "instanceId": "0123456789abcdef0123456789abcdef",
+    "generation": 1,
+    "eventTypes": [
+      "controller_state_changed"
+    ]
+  },
+  {
+    "type": "subscribed",
+    "hubProtocol": 1,
+    "subscriptionId": "sub-1",
+    "instanceId": "0123456789abcdef0123456789abcdef",
+    "generation": 1
+  },
+  {
+    "type": "event",
+    "hubProtocol": 1,
+    "subscriptionId": "sub-1",
+    "instanceId": "0123456789abcdef0123456789abcdef",
+    "generation": 1,
+    "payload": {
+      "type": "controller_state_changed",
+      "sequence": 3,
+      "active": true
+    }
+  },
+  {
+    "type": "unsubscribe",
+    "hubProtocol": 1,
+    "subscriptionId": "sub-1",
+    "instanceId": "0123456789abcdef0123456789abcdef",
+    "generation": 1
+  },
+  {
+    "type": "subscriptionEnd",
+    "hubProtocol": 1,
+    "subscriptionId": "sub-1",
+    "instanceId": "0123456789abcdef0123456789abcdef",
+    "generation": 1,
+    "reason": "cancelled"
+  }
+]
