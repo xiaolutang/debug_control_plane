@@ -129,7 +129,34 @@ class ControlPlane(
      * Kotlin convention maps it to require/IllegalArgumentException — same
      * startup-time semantics, not an HTTP error).
      */
-    fun register(cap: Capability) {
+    fun register(cap: Capability) { registerEntry(cap) }
+
+    /** The handle follows this occurrence even if a service removes it and registers the same object again. */
+    fun registerOwned(cap: Capability): CapabilityRegistration {
+        val entry = registerEntry(cap)
+        val key = ScopedCapabilityKey.from(entry.scope, cap.id)
+        return object : CapabilityRegistration {
+            private var ownCloseId: String? = null
+
+            override fun closeBegin() {
+                synchronized(lock) {
+                    if (_capabilities[key] === entry) ownCloseId = closeBegin(entry.scope, key.capabilityId)
+                }
+            }
+
+            override suspend fun closeAwait() {
+                val current = currentCoroutineContext()[PageInvocation]
+                check(current?.entry !== entry) { "scope_close_reentrant" }
+                entry.drained.await()
+                entry.collector.join()
+                synchronized(lock) {
+                    ownCloseId?.let { closing.remove(it); closingJobs.remove(it) }
+                }
+            }
+        }
+    }
+
+    private fun registerEntry(cap: Capability): CapabilityEntry {
         val declarations = cap.resources().map { it.toDeclMap() }
         val commands = cap.commands().map { it.toDeclMap() }
         // BF002-4: one collection job per capability, forwarding into the
@@ -158,14 +185,16 @@ class ControlPlane(
                 put("commands", commands)
             }
             _capabilities[key] = inserted
-            _eventSubscriptions[key] = scope.launch {
+            inserted.collector = scope.launch {
                 cap.events().collect { raw ->
                     bus.emit(raw.copy(sequence = nextSequence.getAndIncrement()))
                 }
             }
+            _eventSubscriptions[key] = inserted.collector
             inserted
         }
         emitScopeChanged("registered", entry)
+        return entry
     }
 
     /** Unregister the app-scoped capability with [id]. No-op if not registered. */
@@ -200,7 +229,7 @@ class ControlPlane(
             val entry = _capabilities.remove(key) ?: throw IllegalStateException("capability_not_found")
             val collector = _eventSubscriptions.remove(key)
             collector?.cancel()
-            val completion = CompletableDeferred<Unit>()
+            val completion = entry.drained
             if (entry.inFlight == 0) completion.complete(Unit)
             val id = "close-${++nextCloseId}"
             closing[id] = entry to completion
@@ -363,6 +392,7 @@ class ControlPlane(
                     copy.forEach { it.cancel() }
                     _eventSubscriptions.clear()
                     if (_capabilities.isNotEmpty()) scopeRevision++
+                    _capabilities.values.forEach { it.drained.complete(Unit) }
                     _capabilities.clear()
                     copy
                 }
@@ -774,6 +804,12 @@ private fun deepCopyDeclaration(value: Any?): Any? = when (value) {
     else -> value
 }
 
+/** Two-phase close for exactly one occurrence. Concurrent service cleanup shares the original drain. */
+interface CapabilityRegistration {
+    fun closeBegin()
+    suspend fun closeAwait()
+}
+
 private class CapabilityEntry(
     val capability: Capability,
     val scope: CapabilityScope,
@@ -781,6 +817,8 @@ private class CapabilityEntry(
 ) {
     lateinit var declaration: Map<String, Any?>
     var inFlight: Int = 0
+    val drained = CompletableDeferred<Unit>()
+    lateinit var collector: Job
 }
 
 private data class ScopedCapabilityKey(

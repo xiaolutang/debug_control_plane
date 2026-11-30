@@ -681,9 +681,9 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
   ```
 - 改动理由/上下文：实现来源功能节点，接口及失败边界以已审查 design 和 test 设计为准，保持可独立验证。
 
-## R008-BF028：flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/NativeControlPlaneBridge.kt — 实现独立于 engine 的共享 plane 和连接 owner `⬜ 待处理`
+## R008-BF028：flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/NativeControlPlaneBridge.kt — 实现独立于 engine 的共享 plane 和连接 owner `🔧 进行中`
 
-- 文件: `flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/NativeControlPlaneBridge.kt` + `.dev-flow/R008/test-overrides/R008-BF028/unit-android.sh`
+- 文件: `flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/NativeControlPlaneBridge.kt` + `kotlin/src/main/kotlin/com/pantas/debug/controlplane/ControlPlane.kt` + `flutter_debug_control_plane/android/src/test/kotlin/com/pantas/debug/controlplane/flutter/SharedHubOwnerTest.kt` + `.dev-flow/R008/test-overrides/R008-BF028/unit-android.sh` + `.dev-flow/R008/evidence/R008-BF028-unit-android-test.log`
 - 改动类型: 修改
 - domain: backend
 - task_layer: foundation
@@ -692,7 +692,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: in_progress
 - sourceCapabilities: ["BF101", "BF103", "BF105", "BF106", "BF203", "BF204"]
 - sourceSlices: ["S01-connection", "S02-mcp"]
 - sourceDesigns: [".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md", ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"]
