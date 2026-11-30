@@ -46,8 +46,48 @@ application {
     mainClass.set("com.pantas.debug.controlplane.MainKt")
 }
 
+val hubTestRuntime = sourceSets.test.get().runtimeClasspath
+
+tasks.register<JavaExec>("runHubTestDriver") {
+    group = "verification"
+    description = "Run the local Hub test fixture using JSON lines on standard I/O"
+    dependsOn(tasks.testClasses)
+    classpath = hubTestRuntime
+    mainClass.set("com.pantas.debug.controlplane.HubTestDriver")
+    standardInput = System.`in`
+}
+
 tasks.test {
-    providers.gradleProperty("hubTestPython").orNull?.let { systemProperty("hubTestPython", it) }
+    systemProperty("hubTestClasspath", hubTestRuntime.asPath)
+    addTestListener(object : TestListener {
+        override fun beforeSuite(suite: TestDescriptor) = Unit
+        override fun beforeTest(test: TestDescriptor) = Unit
+        override fun afterTest(test: TestDescriptor, result: TestResult) = Unit
+        override fun afterSuite(suite: TestDescriptor, result: TestResult) {
+            if (suite.parent == null) {
+                logger.lifecycle("${result.successfulTestCount} passed, ${result.failedTestCount} failed, ${result.skippedTestCount} skipped")
+            }
+        }
+    })
+    val pythonProject = projectDir.resolve("../python").normalize()
+    val localPython = pythonProject.resolve(".venv/bin/python")
+    val python = providers.environmentVariable("HUB_TEST_PYTHON").orNull
+        ?: providers.gradleProperty("hubTestPython").orNull
+        ?: providers.environmentVariable("PYTHON_BIN").orNull
+        ?: localPython.takeIf { it.canExecute() }?.path
+        ?: "python3"
+    val interpreter = if ('/' in python) {
+        pythonProject.parentFile.resolve(python).normalize()
+    } else {
+        providers.environmentVariable("PATH").get().split(File.pathSeparator)
+            .map { File(it, python) }.firstOrNull { it.isFile && it.canExecute() }
+    }
+    val pythonCommand = interpreter?.absolutePath ?: python
+    environment("HUB_TEST_PYTHON", pythonCommand)
+    inputs.property("hubTestPython", pythonCommand)
+    inputs.files(fileTree(pythonProject) {
+        include("debug_control_plane/**/*.py", "tests/hub_dart_peer.py", "pyproject.toml")
+    }).withPathSensitivity(PathSensitivity.RELATIVE)
     useJUnit()
     // Show test output for evidence capture.
     testLogging {

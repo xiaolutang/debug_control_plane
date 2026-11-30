@@ -1,6 +1,7 @@
 package com.pantas.debug.controlplane
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
@@ -119,7 +120,8 @@ class EventBus {
      * can cancel it (transport close path).
      */
     fun pipeTo(scope: CoroutineScope, transport: Transport): Job =
-        scope.launch {
+        // The bus has no replay. Install the subscriber before the host can emit.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             shared.collect { transport.broadcast(it) }
         }
 

@@ -209,9 +209,14 @@ class HubClientTest {
 
     private class LocalDialer : HubDialer {
         val sessions = mutableListOf<Session>()
+        val secondDial = CompletableDeferred<Session>()
         override fun connect(url: String, onOpen: (HubConnection) -> Unit,
             onEnd: (HubConnection, Throwable?) -> Unit, onMessage: (HubConnection, String) -> Unit): HubConnection =
-            Session(onMessage, onEnd).also { sessions.add(it); onOpen(it) }
+            Session(onMessage, onEnd).also { session ->
+                sessions.add(session)
+                onOpen(session)
+                if (sessions.size == 2) secondDial.complete(session)
+            }
     }
 
     @Test fun thirtySecondSilenceReconnectsAndStopCancelsBackoff() = runTest {
@@ -326,13 +331,11 @@ class HubClientTest {
             assertEquals(2, entered)
             assertEquals(1, subscriptions(plane).size)
             first.disconnect()
-            runCurrent()
-            advanceTimeBy(1000)
-            runCurrent()
+            // Subscription cleanup crosses Dispatchers.Default before backoff starts.
+            val second = dialer.secondDial.await()
             assertEquals(2, dialer.sessions.size)
             assertTrue(first.closed)
             assertTrue(subscriptions(plane).isEmpty())
-            val second = dialer.sessions.last()
             second.receive(frame("welcome", id, 2))
             second.get(id, 2, "current", "state")
             runCurrent()
