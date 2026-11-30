@@ -156,6 +156,23 @@ class _FakeCapability implements ScopedCapability {
   Map<String, Object?> state() => Map<String, Object?>.from(initialState);
 }
 
+class _SnapshotCapability extends _FakeCapability {
+  _SnapshotCapability({required super.id, super.scope, super.resources});
+  int stateCalls = 0;
+
+  @override
+  Map<String, Object?> state() {
+    stateCalls++;
+    return {};
+  }
+}
+
+class _UnavailableEvents extends _FakeCapability {
+  _UnavailableEvents(this.events) : super(id: 'item');
+  @override
+  final Stream<DebugEvent> events;
+}
+
 RouteRequest _get(
   List<String> segments, {
   Object? request,
@@ -188,6 +205,108 @@ RouteRequest _post(
 
 void main() {
   group('ControlPlane register/unregister', () {
+    test(
+        'snapshots contain a single committed revision and isolated declarations',
+        () async {
+      final plane = ControlPlane(transport: _FakeTransport());
+      addTearDown(plane.stop);
+      final scope = CapabilityScope.page(pageId: 'p');
+      final path = ['value'];
+      final app = _SnapshotCapability(id: 'item');
+      final page = _SnapshotCapability(
+        id: 'item',
+        scope: scope,
+        resources: [
+          Resource(method: 'GET', path: path, handler: (_) async => {})
+        ],
+      );
+      final snapshots = <Map<String, Object?>>[];
+      void sample() => snapshots.add(plane.capabilitySnapshot());
+      await Future.wait([
+        Future.microtask(sample),
+        Future.microtask(() => plane.register(app)),
+        Future.microtask(sample),
+        Future.microtask(() => plane.register(page)),
+        Future.microtask(sample),
+        Future.microtask(
+            () => plane.unregisterScoped(scope: scope, capabilityId: 'item')),
+        Future.microtask(sample),
+        Future.microtask(() => plane.register(page)),
+        Future.microtask(sample),
+      ]);
+      Map<String, Object?> declaration(String kind, int version) => {
+            'id': 'item',
+            'scope': kind,
+            'scopeRevision': version,
+            if (kind == 'page') 'pageId': 'p',
+            'resources': [
+              if (kind == 'page')
+                {
+                  'method': 'GET',
+                  'path': ['value']
+                }
+            ],
+            'commands': [],
+          };
+      final a = declaration('app', 1);
+      expect(snapshots, [
+        {'registryRevision': 0, 'capabilities': []},
+        {
+          'registryRevision': 1,
+          'capabilities': [a]
+        },
+        {
+          'registryRevision': 2,
+          'capabilities': [a, declaration('page', 2)]
+        },
+        {
+          'registryRevision': 3,
+          'capabilities': [a]
+        },
+        {
+          'registryRevision': 4,
+          'capabilities': [a, declaration('page', 4)]
+        },
+      ]);
+      path[0] = 'mutated';
+      final current = plane.capabilitySnapshot();
+      final pageDecl = (current['capabilities'] as List).last as Map;
+      final resource = (pageDecl['resources'] as List).single as Map;
+      expect(resource['path'], ['value']);
+      (resource['path'] as List).clear();
+      expect(plane.capabilitySnapshot(), snapshots.last);
+      final selected = {
+        'X-DCP-Capability-Id': 'item',
+        'X-DCP-Capability-Scope': 'page',
+        'X-DCP-Page-Id': 'p',
+        'X-DCP-Scope-Revision': '4'
+      };
+      expect(
+          (await plane.dispatch(_get(['value'], headers: selected))).statusCode,
+          200);
+      expect(
+          (await plane.dispatch(_get(['mutated'], headers: selected)))
+              .statusCode,
+          404);
+      expect([app.stateCalls, page.stateCalls], [0, 0]);
+    });
+
+    test('subscription setup failure leaves both snapshot and revision intact',
+        () async {
+      final plane = ControlPlane(transport: _FakeTransport());
+      addTearDown(plane.stop);
+      final controller = StreamController<DebugEvent>();
+      final sub = controller.stream.listen((_) {});
+      await sub.cancel();
+      final before = plane.capabilitySnapshot();
+      expect(() => plane.register(_UnavailableEvents(controller.stream)),
+          throwsStateError);
+      expect(plane.capabilitySnapshot(), before);
+      plane.register(_FakeCapability(id: 'item'));
+      expect(plane.capabilitySnapshot()['registryRevision'], 1);
+      await controller.close();
+    });
+
     test('duplicate register same app id throws StateError', () {
       final plane = ControlPlane(transport: _FakeTransport());
       final cap = _FakeCapability(id: 'cap-a');
@@ -398,6 +517,42 @@ void main() {
   });
 
   group('ControlPlane capability dispatch', () {
+    test(
+        'authorized selector calls check a supplied revision before entering the handler',
+        () async {
+      final auth =
+          _RecordingAuthManager(authorizeDecision: DebugAuth.invalidToken());
+      final plane =
+          ControlPlane(transport: _FakeTransport(), authManager: auth);
+      addTearDown(plane.stop);
+      var calls = 0;
+      plane.register(_FakeCapability(
+          id: 'item',
+          scope: CapabilityScope.page(pageId: 'p'),
+          resources: [
+            Resource(
+                method: 'GET',
+                path: ['item'],
+                handler: (_) async => {'calls': ++calls})
+          ]));
+      Future<RouteResult> call(String revision) => plane.dispatch(_get([
+            'item'
+          ], headers: {
+            'X-DCP-Capability-Id': 'item',
+            'X-DCP-Capability-Scope': 'page',
+            'X-DCP-Page-Id': 'p',
+            'X-DCP-Scope-Revision': revision,
+          }));
+      expect((await call('1')).statusCode, 401);
+      expect(calls, 0);
+      auth.authorizeDecision = const AuthAuthorized();
+      final invalid = await call('malformed');
+      expect([invalid.statusCode, invalid.body['code']],
+          [409, 'capability_scope_expired']);
+      expect(calls, 0);
+      expect((await call('1')).body, {'calls': 1});
+    });
+
     test('legacy dispatch without selector remains first match wins', () async {
       final plane = ControlPlane(transport: _FakeTransport());
       plane.register(_FakeCapability(

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'capability.dart';
 import 'debug_event.dart';
@@ -68,7 +67,11 @@ class ControlPlane {
   final Map<String, _ClosingLease> _closing = {};
   final Map<String, _CapabilityEntry> _invocations = {};
   Future<void>? _stopFuture;
-  static final Object _invocationZoneKey = Object();
+  final Object _invocationZoneKey = Object();
+  final Set<_ScopedCapabilityKey> _registering = {};
+
+  List<String> get _zoneInvocations =>
+      Zone.current[_invocationZoneKey] as List<String>? ?? const [];
 
   /// The global event bus. Transports subscribe here to encode `/events`
   /// (SSE / WS / MCP). Events flow in when capabilities emit on their
@@ -77,7 +80,7 @@ class ControlPlane {
 
   /// All registered capability ids.
   Iterable<String> get registeredIds =>
-      _capabilities.values.map((entry) => entry.capability.id);
+      _capabilities.keys.map((key) => key.capabilityId);
 
   // ---------------------------------------------------------------------------
   // Registry
@@ -85,24 +88,33 @@ class ControlPlane {
 
   /// Register [cap]. Throws [StateError] if a capability with the same scoped
   /// identity is already registered. Legacy capabilities default to app scope.
+  /// If a registration notification throws, the committed entry remains visible.
   void register(Capability cap) {
     if (_stopFuture != null) throw StateError('plane_stopping');
-    final scope = cap.scope;
+    final suppliedScope = cap.scope;
+    final scope = suppliedScope.type == CapabilityScopeType.page
+        ? CapabilityScope.page(
+            pageId: suppliedScope.pageId, pageName: suppliedScope.pageName)
+        : const CapabilityScope.app();
     final key = _ScopedCapabilityKey.from(capabilityId: cap.id, scope: scope);
-    if (_capabilities.containsKey(key)) {
-      throw StateError(
-        'Capability already registered: ${key.describe()}',
-      );
+    if (_capabilities.containsKey(key) || !_registering.add(key)) {
+      throw StateError('Capability already registered: ${key.describe()}');
     }
-    final entry = _CapabilityEntry(
-      capability: cap,
-      scope: scope,
-      scopeRevision: ++_scopeRevision,
-    );
-    entry.declaration = jsonEncode(_capabilityEntryToJson(entry));
-    _capabilities[key] = entry;
-    _eventSubs[key] = cap.events.listen(_onCapabilityEvent);
-    _emitScopeChanged('registered', entry);
+    try {
+      final entry = _CapabilityEntry(cap, scope, key);
+      final subscription = cap.events.listen(_onCapabilityEvent);
+      if (_stopFuture != null) {
+        unawaited(subscription.cancel());
+        throw StateError('plane_stopping');
+      }
+      // Publish only after host getters and subscription setup have succeeded.
+      entry.scopeRevision = ++_scopeRevision;
+      _capabilities[key] = entry;
+      _eventSubs[key] = subscription;
+      _emitScopeChanged('registered', entry);
+    } finally {
+      _registering.remove(key);
+    }
   }
 
   /// Unregister the app-scoped capability with the given [id].
@@ -130,21 +142,17 @@ class ControlPlane {
     final callerZone = Zone.current;
     closing.done.future.then((_) {
       _closing.remove(closeId);
-      if (closing.cancelError != null) {
-        callerZone.handleUncaughtError(closing.cancelError!, closing.cancelStack!);
+      if (closing.error != null) {
+        callerZone.handleUncaughtError(closing.error!, closing.stack!);
       }
     });
   }
 
   /// Return an isolated declaration snapshot without invoking state handlers.
   Map<String, Object?> capabilitySnapshot() {
-    final declarations = _capabilities.values.map((entry) {
-      final declaration =
-          Map<String, Object?>.from(jsonDecode(entry.declaration) as Map);
-      declaration['scope'] = entry.scope.type.name;
-      declaration['scopeRevision'] = entry.scopeRevision;
-      return declaration;
-    }).toList(growable: false);
+    final declarations = _capabilities.values
+        .map((entry) => _capabilityEntryToJson(entry, includeScope: true))
+        .toList(growable: false);
     return {'registryRevision': _scopeRevision, 'capabilities': declarations};
   }
 
@@ -153,34 +161,41 @@ class ControlPlane {
       {required CapabilityScope scope,
       required String capabilityId,
       String? invocationId}) {
-    final zoneId = Zone.current[_invocationZoneKey] as String?;
-    if (zoneId != null && invocationId != null && zoneId != invocationId) {
-      throw StateError('invocation_identity_mismatch');
-    }
-    if (invocationId != null && !_invocations.containsKey(invocationId)) {
-      throw StateError('unknown_invocation_id');
-    }
+    _validateInvocation(invocationId);
     final key =
         _ScopedCapabilityKey.from(capabilityId: capabilityId, scope: scope);
-    final entry = _capabilities.remove(key);
+    final entry = _capabilities[key];
     if (entry == null) throw StateError('capability_not_found');
+    // A late self-unregister is still owned by the invoking registration.
+    final callers = [
+      if (invocationId != null) invocationId,
+      ..._zoneInvocations
+    ];
+    for (final id in callers) {
+      final caller = _invocations[id];
+      if (caller == null || caller.key != key) continue;
+      if (!identical(caller, entry)) {
+        throw StateError('capability_scope_expired');
+      }
+    }
+    _capabilities.remove(key);
     final subscription = _eventSubs.remove(key);
     _scopeRevision += 1;
-    _emitScopeChanged('unregistered', entry, scopeRevision: _scopeRevision);
     final id = 'close-${++_nextCloseId}';
-    final closing = _ClosingLease(key, entry);
+    final closing = _ClosingLease(entry);
     _closing[id] = closing;
-    if (entry.inFlight == 0) closing.leasesDone.complete();
-    final cancellation = Future<void>.sync(() async {
-      await subscription?.cancel();
-    }).then<void>(
-      (_) {},
-      onError: (Object error, StackTrace stack) {
-        closing.cancelError = error;
-        closing.cancelStack = stack;
-      },
-    );
-    Future.wait<void>([closing.leasesDone.future, cancellation]).then((_) {
+    final drained = entry.inFlight == 0
+        ? Future<void>.value()
+        : (entry.drained = Completer<void>()).future;
+    Future.wait<void>([
+      drained,
+      Future<void>.sync(() => _emitScopeChanged('unregistered', entry,
+          scopeRevision: _scopeRevision)),
+      Future<void>.sync(() => subscription?.cancel()),
+    ]).then<void>((_) {}, onError: (Object error, StackTrace stack) {
+      closing.error = error;
+      closing.stack = stack;
+    }).whenComplete(() {
       closing.entry = null;
       closing.done.complete();
     });
@@ -191,21 +206,30 @@ class ControlPlane {
   Future<void> closeAwait(String closeId, {String? invocationId}) async {
     final closing = _closing[closeId];
     if (closing == null) throw StateError('unknown_close_id');
-    final zoneId = Zone.current[_invocationZoneKey] as String?;
-    if (zoneId != null && invocationId != null && zoneId != invocationId) {
-      throw StateError('invocation_identity_mismatch');
-    }
-    final activeId = zoneId ?? invocationId;
-    if (activeId != null) {
-      final entry = _invocations[activeId];
-      if (entry == null) throw StateError('unknown_invocation_id');
-      if (identical(entry, closing.entry))
-        throw StateError('scope_close_reentrant');
+    _validateInvocation(invocationId);
+    final target = closing.entry;
+    if (target != null &&
+        (identical(_invocations[invocationId], target) ||
+            _zoneInvocations
+                .any((id) => identical(_invocations[id], target)))) {
+      throw StateError('scope_close_reentrant');
     }
     await closing.done.future;
     if (identical(_closing[closeId], closing)) _closing.remove(closeId);
-    if (closing.cancelError != null)
-      Error.throwWithStackTrace(closing.cancelError!, closing.cancelStack!);
+    if (closing.error != null) {
+      Error.throwWithStackTrace(closing.error!, closing.stack!);
+    }
+  }
+
+  void _validateInvocation(String? invocationId) {
+    if (invocationId == null) return;
+    final current = _zoneInvocations.where(_invocations.containsKey);
+    if (current.isNotEmpty && current.last != invocationId) {
+      throw StateError('invocation_identity_mismatch');
+    }
+    if (!_invocations.containsKey(invocationId)) {
+      throw StateError('unknown_invocation_id');
+    }
   }
 
   void _onCapabilityEvent(DebugEvent event) {
@@ -237,12 +261,17 @@ class ControlPlane {
 
   /// Stop the transport and tear down event subscriptions.
   Future<void> stop() {
-    if (Zone.current[_invocationZoneKey] != null) {
+    if (_zoneInvocations.any(_invocations.containsKey)) {
       return Future.error(StateError('scope_close_reentrant'));
     }
-    return _stopFuture ??= _stopAndDrain().whenComplete(() {
+    final existing = _stopFuture;
+    if (existing != null) return existing;
+    final stopped = Completer<void>();
+    _stopFuture = stopped.future;
+    stopped.complete(_stopAndDrain().whenComplete(() {
       _stopFuture = null;
-    });
+    }));
+    return stopped.future;
   }
 
   Future<void> _stopAndDrain() async {
@@ -250,7 +279,9 @@ class ControlPlane {
         .where((entry) => entry.scope.type == CapabilityScopeType.page)
         .toList(growable: false);
     for (final entry in pages) {
-      closeBegin(scope: entry.scope, capabilityId: entry.capability.id);
+      // An earlier close notification may already have unregistered this page.
+      if (!identical(_capabilities[entry.key], entry)) continue;
+      closeBegin(scope: entry.scope, capabilityId: entry.key.capabilityId);
     }
     final closings = Map<String, _ClosingLease>.from(_closing);
     Object? firstError;
@@ -274,8 +305,8 @@ class ControlPlane {
     await Future.wait(closings.values.map((closing) => closing.done.future));
     for (final item in closings.entries) {
       if (identical(_closing[item.key], item.value)) _closing.remove(item.key);
-      firstError ??= item.value.cancelError;
-      firstStack ??= item.value.cancelStack;
+      firstError ??= item.value.error;
+      firstStack ??= item.value.stack;
     }
     if (firstError != null) Error.throwWithStackTrace(firstError!, firstStack!);
   }
@@ -545,29 +576,30 @@ class ControlPlane {
     };
   }
 
-  Map<String, Object?> _capabilityEntryToJson(_CapabilityEntry entry) {
-    final cap = entry.capability;
+  Map<String, Object?> _capabilityEntryToJson(_CapabilityEntry entry,
+      {bool includeScope = false}) {
     final scope = entry.scope;
-    final emitsScopeMetadata = cap is ScopedCapability;
+    final emitsScopeMetadata =
+        includeScope || entry.capability is ScopedCapability;
     return <String, Object?>{
-      'id': cap.id,
+      'id': entry.key.capabilityId,
       if (emitsScopeMetadata) 'scope': scope.type.name,
       if (emitsScopeMetadata && scope.type == CapabilityScopeType.page)
         'pageId': scope.pageId,
       if (emitsScopeMetadata && scope.pageName != null)
         'pageName': scope.pageName,
       if (emitsScopeMetadata) 'scopeRevision': entry.scopeRevision,
-      'resources': cap.resources
+      'resources': entry.resources
           .map((r) => <String, Object?>{
                 'method': r.method,
-                'path': r.path,
+                'path': List<String>.of(r.path),
                 if (r.description != null) 'description': r.description,
               })
           .toList(),
-      'commands': cap.commands
+      'commands': entry.commands
           .map((c) => <String, Object?>{
                 'method': c.method,
-                'path': c.path,
+                'path': List<String>.of(c.path),
                 if (c.description != null) 'description': c.description,
               })
           .toList(),
@@ -578,10 +610,8 @@ class ControlPlane {
       RouteRequest req, Iterable<_CapabilityEntry> entries) async {
     for (final entry in entries.toList(growable: false)) {
       if (req.method != 'GET' && req.method != 'POST') return null;
-      final key = _ScopedCapabilityKey.from(
-          capabilityId: entry.capability.id, scope: entry.scope);
       final page = entry.scope.type == CapabilityScopeType.page;
-      if (page && !identical(_capabilities[key], entry)) continue;
+      if (page && !identical(_capabilities[entry.key], entry)) continue;
       String? invocationId;
       if (page) {
         invocationId = 'invocation-${++_nextInvocationId}';
@@ -591,23 +621,20 @@ class ControlPlane {
       try {
         final result = await runZoned(
           () => req.method == 'GET'
-              ? _dispatchResources(req, entry.capability)
-              : _dispatchCommands(req, entry.capability),
-          zoneValues:
-              invocationId == null ? null : {_invocationZoneKey: invocationId},
+              ? _dispatchResources(req, entry)
+              : _dispatchCommands(req, entry),
+          zoneValues: invocationId == null
+              ? null
+              : {
+                  _invocationZoneKey: [..._zoneInvocations, invocationId]
+                },
         );
         if (result != null) return result;
       } finally {
         if (invocationId != null) {
           _invocations.remove(invocationId);
           entry.inFlight -= 1;
-          if (entry.inFlight == 0) {
-            for (final closing in _closing.values) {
-              if (identical(closing.entry, entry) &&
-                  !closing.leasesDone.isCompleted)
-                closing.leasesDone.complete();
-            }
-          }
+          if (entry.inFlight == 0) entry.drained?.complete();
         }
       }
     }
@@ -644,7 +671,8 @@ class ControlPlane {
     }
 
     final requestedRevision = selector.scopeRevision;
-    if (requestedRevision != null && requestedRevision != entry.scopeRevision) {
+    if (requestedRevision != null &&
+        int.tryParse(requestedRevision) != entry.scopeRevision) {
       return RouteResult.error(
         409,
         'capability_scope_expired',
@@ -663,9 +691,9 @@ class ControlPlane {
 
   Future<RouteResult?> _dispatchResources(
     RouteRequest req,
-    Capability cap,
+    _CapabilityEntry entry,
   ) async {
-    for (final decl in cap.resources) {
+    for (final decl in entry.resources) {
       if (decl.method != req.method) continue;
       final pathParams = <String, String>{};
       if (!_matchPath(decl.path, req.segments, pathParams)) continue;
@@ -681,9 +709,9 @@ class ControlPlane {
 
   Future<RouteResult?> _dispatchCommands(
     RouteRequest req,
-    Capability cap,
+    _CapabilityEntry entry,
   ) async {
-    for (final decl in cap.commands) {
+    for (final decl in entry.commands) {
       if (decl.method != req.method) continue;
       final pathParams = <String, String>{};
       if (!_matchPath(decl.path, req.segments, pathParams)) continue;
@@ -709,7 +737,7 @@ class ControlPlane {
       payload: <String, Object?>{
         'change': change,
         'scope': scope.type.name,
-        'capabilityId': entry.capability.id,
+        'capabilityId': entry.key.capabilityId,
         if (scope.type == CapabilityScopeType.page) 'pageId': scope.pageId,
         if (scope.pageName != null) 'pageName': scope.pageName,
         'scopeRevision': scopeRevision ?? entry.scopeRevision,
@@ -751,26 +779,39 @@ class ControlPlane {
 }
 
 final class _ClosingLease {
-  _ClosingLease(this.key, this.entry);
-  final _ScopedCapabilityKey key;
+  _ClosingLease(this.entry);
   _CapabilityEntry? entry;
-  final Completer<void> leasesDone = Completer<void>();
   final Completer<void> done = Completer<void>();
-  Object? cancelError;
-  StackTrace? cancelStack;
+  Object? error;
+  StackTrace? stack;
 }
 
 final class _CapabilityEntry {
-  _CapabilityEntry({
-    required this.capability,
-    required this.scope,
-    required this.scopeRevision,
-  });
+  _CapabilityEntry(this.capability, this.scope, this.key)
+      : resources = [
+          for (final r in capability.resources)
+            Resource(
+                method: r.method,
+                path: List.unmodifiable(r.path),
+                description: r.description,
+                handler: r.handler)
+        ],
+        commands = [
+          for (final c in capability.commands)
+            Command(
+                method: c.method,
+                path: List.unmodifiable(c.path),
+                description: c.description,
+                handler: c.handler)
+        ];
 
   final Capability capability;
   final CapabilityScope scope;
-  final int scopeRevision;
-  late final String declaration;
+  final _ScopedCapabilityKey key;
+  final List<Resource> resources;
+  final List<Command> commands;
+  late final int scopeRevision;
+  Completer<void>? drained;
   int inFlight = 0;
 }
 
@@ -842,7 +883,6 @@ final class _CapabilitySelector {
       'page' => CapabilityScopeType.page,
       _ => null,
     };
-    final revision = revisionValue == null ? null : int.tryParse(revisionValue);
     final complete = capabilityId != null &&
         capabilityId.isNotEmpty &&
         scope != null &&
@@ -857,21 +897,20 @@ final class _CapabilitySelector {
               pageId: scope == CapabilityScopeType.page ? pageId : null,
             )
           : null,
-      scopeRevision: revision,
+      scopeRevision: revisionValue,
     );
   }
 
   final bool isPresent;
   final _ScopedCapabilityKey? key;
-  final int? scopeRevision;
+  final String? scopeRevision;
 }
 
 String? _header(Map<String, String> headers, String name) {
   final lowerName = name.toLowerCase();
   for (final entry in headers.entries) {
     if (entry.key.toLowerCase() != lowerName) continue;
-    final value = entry.value.trim();
-    return value.isEmpty ? null : value;
+    return entry.value.trim();
   }
   return null;
 }
