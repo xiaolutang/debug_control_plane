@@ -473,7 +473,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
   ```
 - 改动理由/上下文：实现来源功能节点，接口及失败边界以已审查 design 和 test 设计为准，保持可独立验证。
 
-## R008-BF009：dart/lib/src/control_plane.dart — 实现 Dart 同锁/串行一致能力快照、页面执行租约及异步关闭；保留授权 API 至 BF021 `🔧 进行中`
+## R008-BF009：dart/lib/src/control_plane.dart — 实现 Dart 同锁/串行一致能力快照、页面执行租约及异步关闭；保留授权 API 至 BF021 `✅ 已完成`
 
 - 文件: `dart/lib/src/control_plane.dart` + `dart/test/control_plane_test.dart` + `dart/test/control_plane_lease_test.dart` + `.dev-flow/R008/test-overrides/R008-BF009/unit-flutter.sh` + `.dev-flow/R008/evidence/R008-BF009-unit-flutter-test.log`
 - 改动类型: 修改
@@ -484,7 +484,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: in_progress
+- status: completed
 - sourceCapabilities: ["BF203", "BF204", "BF302", "BF305"]
 - sourceSlices: ["S02-mcp", "S03-migration"]
 - sourceDesigns: [".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md", ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"]
