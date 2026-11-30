@@ -28,31 +28,7 @@ class DebugControlPlaneFlutterPluginTest {
     fun setUp() {
         plugin = DebugControlPlaneFlutterPlugin()
         channel = FakeMethodChannel()
-        // Inject the fake channel without a Flutter engine: recreate the
-        // plugin's wiring the way onAttachedToEngine would.
-        val field = DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("channel")
-        field.isAccessible = true
-        field.set(plugin, channel)
-        val scopeField = DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("scope")
-        scopeField.isAccessible = true
-        scopeField.set(plugin, FakeMethodChannel.scope)
-        val pluginBridge = NativeControlPlaneBridge(channel, FakeMethodChannel.scope)
-        val bridgeField = DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("bridge")
-        bridgeField.isAccessible = true
-        bridgeField.set(plugin, pluginBridge)
-        val authStore = InMemoryPluginDebugAuthStore()
-        val authManager = PluginDebugAuthManager(pluginBridge, authStore)
-        DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("authStore").apply {
-            isAccessible = true
-            set(plugin, authStore)
-        }
-        DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("authManager").apply {
-            isAccessible = true
-            set(plugin, authManager)
-        }
-        val registryField = DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("registry")
-        registryField.isAccessible = true
-        registryField.set(plugin, DartCapabilityRegistry(bridgeField.get(plugin) as NativeControlPlaneBridge))
+        plugin.attachChannel(channel, java.util.concurrent.Executor { it.run() })
 
         // Mount a plane over a fake transport so CAPABILITY_REGISTER has a target.
         PlaneCarrier.mount(FakeTransport(), FakeMethodChannel.scope)
@@ -60,7 +36,18 @@ class DebugControlPlaneFlutterPluginTest {
 
     @After
     fun tearDown() {
+        val lease = DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("hubLease").apply { isAccessible = true }.get(plugin) as? SharedHubLease
+        plugin.detachChannel()
+        runBlocking { kotlinx.coroutines.withTimeout(4000) { lease?.release()?.awaitCleanup() } }
         PlaneCarrier.unmount()
+    }
+
+    @Test
+    fun attachedEngineCanDescribeItsEpochBeforeStart() {
+        val result = RecordingResult()
+        plugin.onMethodCall(methodCall(ChannelProtocol.ENGINE_DESCRIBE, emptyMap()), result)
+        assertFalse("engine.describe missing", result.notImplementedFlag)
+        assertTrue((result.successValue as Map<*, *>)["engineEpoch"] is Long)
     }
 
     @Test
@@ -81,7 +68,7 @@ class DebugControlPlaneFlutterPluginTest {
     }
 
     @Test
-    fun `hub start preserves legacy in flight reverse invocation and stop preserves registration`() = runBlocking {
+    fun `unmanaged carrier rejects hub start and preserves legacy in flight reverse invocation`() = runBlocking {
         DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("engineEpoch").apply { isAccessible = true; setLong(plugin, 7L) }
         DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("registrationLedger").apply { isAccessible = true; set(plugin, EngineRegistrationLedger(7L)) }
         val registration = RecordingResult()
@@ -95,8 +82,7 @@ class DebugControlPlaneFlutterPluginTest {
         plugin.onMethodCall(methodCall(ChannelProtocol.PLANE_START_HUB, mapOf(
             "hubUrl" to "ws://127.0.0.1:8765/app", "deviceId" to "d", "deviceName" to "D", "appId" to "a", "appName" to "A")), start)
         kotlinx.coroutines.withTimeout(2000) { while (!start.done) delay(10) }
-        assertNull(start.errorCode)
-        assertEquals(7L, (start.successValue as Map<*, *>)["engineEpoch"])
+        assertEquals("hub_service_ownership_required", start.errorCode)
         assertTrue(bridge.completeInvoke(request.reqId, mapOf("result" to mapOf("ok" to true))))
         assertEquals(mapOf("ok" to true), pending.await())
         val stop = RecordingResult()
@@ -163,15 +149,13 @@ class DebugControlPlaneFlutterPluginTest {
         DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("engineEpoch").apply { isAccessible = true; setLong(plugin, 7L) }
         val ledger = EngineRegistrationLedger(7L)
         DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("registrationLedger").apply { isAccessible = true; set(plugin, ledger) }
-        val identity = BridgeCapabilityIdentity.page("page", "cap")
         val args = mapOf("capId" to "cap", "scope" to "page", "pageId" to "page", "engineEpoch" to 7, "registrationId" to "old")
         val first = RecordingResult()
         plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_REGISTER, args), first)
         assertNull(first.errorCode)
-        val registry = DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("registry").apply { isAccessible = true }.get(plugin) as DartCapabilityRegistry
-        registry.remove(com.pantas.debug.controlplane.CapabilityScope.page("page"), "cap")
-        PlaneCarrier.plane!!.unregisterScoped(com.pantas.debug.controlplane.CapabilityScope.page("page"), "cap")
-        ledger.release(identity)
+        val closed = RecordingResult()
+        plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_CLOSE_BEGIN, args), closed)
+        assertNull(closed.errorCode)
         val second = RecordingResult()
         plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_REGISTER, args + ("registrationId" to "new")), second)
         assertNull(second.errorCode)
@@ -183,7 +167,7 @@ class DebugControlPlaneFlutterPluginTest {
         assertEquals("invalid_request", emit(mapOf("engineEpoch" to 7, "registrationId" to "old")).errorCode)
         assertEquals("invalid_request", emit(mapOf("engineEpoch" to 8, "registrationId" to "new")).errorCode)
         assertEquals("invalid_request", emit(emptyMap()).errorCode)
-        assertNull(emit(mapOf("engineEpoch" to 7, "registrationId" to "new")).errorCode)
+        assertNull(emit(mapOf("engineEpoch" to 7, "registrationId" to "new", "eventToken" to "new")).errorCode)
     }
 
     @Test
@@ -218,7 +202,7 @@ class DebugControlPlaneFlutterPluginTest {
     }
 
     @Test
-    fun `stop hub preserves owned plane epoch and registrations`() = runBlocking {
+    fun `stop hub retires hub registration while preserving carrier and epoch`() = runBlocking {
         DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("engineEpoch").apply { isAccessible = true; setLong(plugin, 7L) }
         DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("registrationLedger").apply { isAccessible = true; set(plugin, EngineRegistrationLedger(7L)) }
         DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("ownsPlane").apply { isAccessible = true; setBoolean(plugin, true) }
@@ -234,7 +218,7 @@ class DebugControlPlaneFlutterPluginTest {
         assertTrue(plane === PlaneCarrier.plane)
         val resolve = RecordingResult()
         plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_RESOLVE_OR_ABORT, mapOf("engineEpoch" to 7, "registrationId" to "r1")), resolve)
-        assertEquals("committed", (resolve.successValue as Map<*, *>)["status"])
+        assertEquals("registration_closed", resolve.errorCode)
     }
 
     @Test

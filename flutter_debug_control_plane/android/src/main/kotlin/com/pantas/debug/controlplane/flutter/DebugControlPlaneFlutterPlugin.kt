@@ -5,11 +5,13 @@ import com.pantas.debug.controlplane.CapabilityScopeType
 import com.pantas.debug.controlplane.Command
 import com.pantas.debug.controlplane.ControlPlane
 import com.pantas.debug.controlplane.DebugEvent
-import com.pantas.debug.controlplane.HubClient
+import com.pantas.debug.controlplane.HubConnectionState
+import com.pantas.debug.controlplane.HubConnectionPhase
 import com.pantas.debug.controlplane.HubConfig
 import com.pantas.debug.controlplane.HttpSseTransport
 import com.pantas.debug.controlplane.Resource
 import io.flutter.embedding.engine.plugins.FlutterPlugin
+import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import kotlinx.coroutines.CoroutineScope
@@ -17,6 +19,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import java.util.UUID
+import java.util.concurrent.Executor
 
 /**
  * FF001-2: Android FlutterPlugin — the MethodChannel bridge between Dart
@@ -26,7 +31,7 @@ import kotlinx.coroutines.launch
  *
  * Composition (design §3.2):
  *  - [NativeControlPlaneBridge]: reqId-correlated reverse invokes with the
- *    B4 30s timeout -> 500 internal_error, plus the per-capability event
+ *    per-send terminal tracking, plus the per-capability event
  *    hot flows fed by `events.emit`.
  *  - [DartCapabilityRegistry]: Decl deserialization (path is a JSON array,
  *    PROTOCOL.md §2.3) into [BridgeCapability] instances registered on the
@@ -44,6 +49,7 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
 
     private var channel: MethodChannel? = null
     private var bridge: NativeControlPlaneBridge? = null
+    private var routes: EngineChannelRoutes? = null
     private var registry: DartCapabilityRegistry? = null
     private var authStore: PluginDebugAuthStore = processAuthStore
     private var authManager: PluginDebugAuthManager? = null
@@ -52,10 +58,13 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
     private var authUpgraded = false
     private var engineEpoch: Long = 0
     private var registrationLedger: EngineRegistrationLedger? = null
-    private var hubClient: HubClient? = null
-    private val hubLock = Any()
-    private var hubRevision = 0L
-    private var hubStartPending = false
+    private var hubLease: SharedHubLease? = null
+    private var pendingStop: SharedHubClose? = null
+    private var operationId: String? = null
+    private var stateObserver: Job? = null
+    private val registrations = mutableMapOf<BridgeCapabilityIdentity, SharedHubRegistration>()
+    private val retiring = mutableSetOf<SharedHubLease>()
+    private val hubCloses = mutableMapOf<String, Pair<SharedHubRegistration, SharedHubClose>>()
     private val pendingCloses = java.util.concurrent.ConcurrentHashMap<String, BridgeCapabilityIdentity>()
 
     companion object {
@@ -104,41 +113,48 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
         } else {
             authStore = processAuthStore
         }
+        attachChannel(binding.binaryMessenger, Executor { command ->
+            android.os.Handler(android.os.Looper.getMainLooper()).post(command)
+        })
+    }
+
+    internal fun attachChannel(messenger: BinaryMessenger, mainExecutor: Executor) =
+        attachChannel(MethodChannel(messenger, ChannelProtocol.METHOD_CHANNEL), mainExecutor, messenger)
+
+    internal fun attachChannel(methodChannel: MethodChannel, mainExecutor: Executor, messengerKey: Any = methodChannel) {
         engineEpoch = nextEngineEpoch.getAndIncrement()
         registrationLedger = EngineRegistrationLedger(engineEpoch)
-        val methodChannel = MethodChannel(binding.binaryMessenger, ChannelProtocol.METHOD_CHANNEL)
-        methodChannel.setMethodCallHandler(this)
         val pluginScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        // Reverse invokeMethod is @UiThread — route it through the main
-        // looper (R026 e2e: NanoHTTPD workers crashed with
-        // "must be executed on the main thread").
-        val pluginBridge = NativeControlPlaneBridge(
-            methodChannel,
-            pluginScope,
-            java.util.concurrent.Executor { command ->
-                android.os.Handler(android.os.Looper.getMainLooper()).post(command)
-            },
-        )
+        val pluginBridge = NativeControlPlaneBridge(methodChannel, pluginScope, mainExecutor)
         channel = methodChannel
         scope = pluginScope
         bridge = pluginBridge
         authManager = PluginDebugAuthManager(pluginBridge, authStore)
         registry = DartCapabilityRegistry(pluginBridge)
+        routes = EngineChannelRoutes.attach(messengerKey, methodChannel, this, mainExecutor)
     }
 
-    override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
-        channel?.setMethodCallHandler(null)
+    override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) = detachChannel()
+
+    internal fun detachChannel() {
+        val oldEpoch = engineEpoch
         val oldRegistry = registry
         val oldBridge = bridge
-        val oldScope = scope
+        val oldScope = scope ?: return
         val oldPlane = PlaneCarrier.plane
         val oldOwned = ownsPlane
-        val oldClient = synchronized(hubLock) {
-            engineEpoch = 0
-            hubRevision++
+        synchronized(PlaneCarrier) {
+            releaseHub()
+            pendingStop = null
+            hubCloses.clear()
             registrationLedger = null
-            hubClient.also { hubClient = null }
+            engineEpoch = 0
         }
+        oldBridge?.let {
+            it.detachWaiters()
+            routes?.detach(this, oldEpoch, it)
+        }
+        routes = null
         channel = null
         registry = null
         bridge = null
@@ -158,13 +174,12 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
         }
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                oldClient?.stop()
                 closes.forEach { id -> try { oldPlane?.closeAwait(id) } catch (_: Exception) { } }
                 if (oldOwned && PlaneCarrier.plane === oldPlane) {
                     oldPlane?.stop()
                     if (PlaneCarrier.plane === oldPlane) PlaneCarrier.unmount()
                 }
-            } finally { oldScope?.cancel() }
+            } finally { oldScope.cancel() }
         }
     }
 
@@ -178,91 +193,122 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
             return
         }
         when (call.method) {
+            ChannelProtocol.ENGINE_DESCRIBE -> result.success(mapOf(ChannelProtocol.ENGINE_EPOCH to engineEpoch))
+
             ChannelProtocol.PLANE_START_HUB -> {
                 val config = try {
                     HubConfig(
-                        call.argument<String>(ChannelProtocol.HUB_URL) ?: error("missing hubUrl"),
-                        call.argument<String>(ChannelProtocol.DEVICE_ID) ?: error("missing deviceId"),
-                        call.argument<String>(ChannelProtocol.DEVICE_NAME) ?: error("missing deviceName"),
-                        call.argument<String>(ChannelProtocol.APP_ID) ?: error("missing appId"),
-                        call.argument<String>(ChannelProtocol.APP_NAME) ?: error("missing appName"),
+                        call.argument<String>(ChannelProtocol.HUB_URL).orEmpty(),
+                        call.argument<String>(ChannelProtocol.DEVICE_ID).orEmpty(),
+                        call.argument<String>(ChannelProtocol.DEVICE_NAME).orEmpty(),
+                        call.argument<String>(ChannelProtocol.APP_ID).orEmpty(),
+                        call.argument<String>(ChannelProtocol.APP_NAME).orEmpty(),
                     ).also { it.validate() }
                 } catch (error: Exception) {
-                    result.error(ChannelProtocol.ERROR_INVALID_ARGUMENTS, error.message, null); return
-                }
-                val expected = synchronized(hubLock) {
-                    when {
-                        hubStartPending || hubClient != null -> null
-                        else -> { hubStartPending = true; engineEpoch to hubRevision }
-                    }
-                }
-                if (expected == null) {
-                    result.error("hub_start_failed", "hub_already_started", null)
+                    result.error(ChannelProtocol.ERROR_INVALID_ARGUMENTS, error.message, null)
                     return
                 }
-                val (expectedEpoch, expectedRevision) = expected
-                pluginScope.launch {
-                    try {
-                        val plane = ensurePlane(pluginScope, 0, null, ChannelProtocol.AUTH_POLICY_NONE)
-                        synchronized(hubLock) {
-                            check(expectedEpoch != 0L && engineEpoch == expectedEpoch && hubRevision == expectedRevision && scope === pluginScope) { "engine_not_attached" }
-                            check(hubClient == null) { "hub_already_started" }
-                            val client = HubClient(config, plane)
-                            client.start()
-                            hubClient = client
+                channelResult(result) {
+                    synchronized(PlaneCarrier) {
+                        validateEpochIfPresent(call)
+                        check(operationId == null) { "hub_already_started" }
+                        val prepared = hubLease
+                        val lease = prepared ?: PlaneCarrier.prepareHub(engineEpoch)
+                        try {
+                            lease.start(config)
+                        } catch (cause: Exception) {
+                            if (prepared == null) lease.release()
+                            throw cause
                         }
-                        result.success(mapOf(ChannelProtocol.ENGINE_EPOCH to expectedEpoch))
-                    } catch (error: Exception) { result.error("hub_start_failed", error.message, null) }
-                    finally { synchronized(hubLock) { hubStartPending = false } }
+                        hubLease = lease
+                        pendingStop = null
+                        val operation = UUID.randomUUID().toString()
+                        val epoch = engineEpoch
+                        operationId = operation
+                        stateObserver = pluginScope.launch {
+                            lease.state.collect { state ->
+                                pluginBridge.publishHubState(statePayload(epoch, operation, state)) {
+                                    synchronized(PlaneCarrier) { operation == operationId && epoch == engineEpoch && lease.exit == null }
+                                }
+                            }
+                        }
+                        statePayload(epoch, operation, lease.state.value)
+                    }
                 }
             }
 
-            ChannelProtocol.CAPABILITY_RESOLVE_OR_ABORT -> {
-                val epoch = (call.argument<Number>(ChannelProtocol.ENGINE_EPOCH))?.toLong()
-                val id = call.argument<String>(ChannelProtocol.REGISTRATION_ID)
-                try {
-                    val ledger = registrationLedger ?: error("engine_not_attached")
-                    require(epoch != null && id != null) { "missing registration identity" }
-                    result.success(mapOf("status" to ledger.resolveOrAbort(epoch, id)))
-                } catch (error: Exception) { result.error("invalid_request", error.message, null) }
+            ChannelProtocol.PLANE_HUB_STATE -> channelResult(result) {
+                synchronized(PlaneCarrier) {
+                    validateOperation(call)
+                    check(hubLease?.exit == null) { "hub_lease_released" }
+                    statePayload(engineEpoch, operationId, if (operationId == null) null else hubLease?.state?.value)
+                }
             }
 
-            ChannelProtocol.CAPABILITY_CLOSE_BEGIN -> {
-                val epoch = call.argument<Number>(ChannelProtocol.ENGINE_EPOCH)?.toLong()
-                val capId = call.argument<String>("capId")
-                try {
-                    require(epoch == engineEpoch && capId != null) { "invalid engine or capability" }
-                    val capabilityScope = parseScope(call, validatePageId = true)
-                    val plane = PlaneCarrier.plane ?: error("plane not started")
-                    require(pluginRegistry.get(capabilityScope, capId) != null) { "capability not owned by engine" }
-                    val invocationId = call.argument<String>(ChannelProtocol.INVOCATION_ID)
-                    val closeId = plane.closeBegin(capabilityScope, capId, invocationId)
-                    pendingCloses[closeId] = identityOf(capabilityScope, capId)
-                    result.success(mapOf(ChannelProtocol.CLOSE_ID to closeId))
-                } catch (error: Exception) { result.error("invalid_request", error.message, null) }
+            ChannelProtocol.CAPABILITY_RESOLVE_OR_ABORT -> channelResult(result) {
+                val ledger = registrationLedger ?: error("not_attached")
+                val id = call.argument<String>(ChannelProtocol.REGISTRATION_ID) ?: error("invalid_request")
+                mapOf("status" to ledger.resolveOrAbort(requireEpoch(call), id))
+            }
+
+            ChannelProtocol.CAPABILITY_CLOSE_BEGIN -> channelResult(result) {
+                synchronized(PlaneCarrier) {
+                    requireEpoch(call)
+                    val capId = call.argument<String>("capId") ?: error("invalid_request")
+                    val capScope = parseScope(call)
+                    val key = identityOf(capScope, capId)
+                    val registration = registrations[key]
+                    val invocation = call.argument<String>(ChannelProtocol.INVOCATION_ID)
+                    val closeId = if (registration != null) {
+                        val ledger = checkNotNull(registrationLedger)
+                        require(ledger.idFor(key) == call.argument<String>(ChannelProtocol.REGISTRATION_ID)) { "invalid_request" }
+                        if (invocation != null) require(PlaneCarrier.isKnownInvocation(invocation)) { "unknown_invocation_id" }
+                        val close = registration.close()
+                        hideRegistration(key)
+                        UUID.randomUUID().toString().also { hubCloses[it] = registration to close }
+                    } else {
+                        require(call.argument<Any>(ChannelProtocol.REGISTRATION_ID) == null && pluginRegistry.isLegacy(key)) { "invalid_request" }
+                        val plane = PlaneCarrier.plane ?: error("not_started")
+                        plane.closeBegin(capScope, capId, invocation).also { pendingCloses[it] = key }
+                    }
+                    mapOf(ChannelProtocol.CLOSE_ID to closeId)
+                }
             }
 
             ChannelProtocol.CAPABILITY_CLOSE_AWAIT -> {
-                val epoch = call.argument<Number>(ChannelProtocol.ENGINE_EPOCH)?.toLong()
-                val closeId = call.argument<String>(ChannelProtocol.CLOSE_ID)
-                if (epoch != engineEpoch || closeId == null || !pendingCloses.containsKey(closeId)) {
-                    result.error("invalid_request", "invalid close", null); return
+                val id = call.argument<String>(ChannelProtocol.CLOSE_ID)
+                val invocation = call.argument<String>(ChannelProtocol.INVOCATION_ID)
+                val hub = try {
+                    synchronized(PlaneCarrier) {
+                        requireEpoch(call)
+                        require(id != null) { "invalid_request" }
+                        val entry = hubCloses[id]
+                        require(entry != null || pendingCloses.containsKey(id)) { "invalid_request" }
+                        if (entry != null && invocation != null) {
+                            check(!entry.first.ownsInvocation(invocation)) { ChannelProtocol.ERROR_SCOPE_CLOSE_REENTRANT }
+                            require(PlaneCarrier.isKnownInvocation(invocation)) { "unknown_invocation_id" }
+                        }
+                        entry
+                    }
+                } catch (error: Exception) {
+                    result.error(error.message ?: "invalid_request", error.message, null)
+                    return
                 }
+                val plane = PlaneCarrier.plane
                 pluginScope.launch {
                     try {
-                        val plane = PlaneCarrier.plane ?: error("plane not started")
-                        plane.closeAwait(closeId, call.argument<String>(ChannelProtocol.INVOCATION_ID))
-                        pendingCloses.remove(closeId)?.let { identity ->
-                            pluginRegistry.remove(
-                                if (identity.type == CapabilityScopeType.PAGE) CapabilityScope.page(identity.pageId!!) else CapabilityScope.app(), identity.capId,
-                            )
-                            pluginBridge.teardownCapability(identity)
-                            registrationLedger?.release(identity)
+                        if (hub != null) {
+                            hub.second.awaitCleanup()
+                            synchronized(PlaneCarrier) { hubCloses.remove(id) }
+                        } else {
+                            checkNotNull(plane).closeAwait(id!!, invocation)
+                            pendingCloses.remove(id)?.let { identity ->
+                                pluginRegistry.remove(identity.scope(), identity.capId)
+                                pluginBridge.teardownCapability(identity)
+                            }
                         }
                         result.success(null)
-                    } catch (error: Exception) {
-                        result.error(if (error.message == "scope_close_reentrant") "scope_close_reentrant" else "invalid_request", error.message, null)
-                    }
+                    } catch (error: Exception) { result.error(error.message ?: "invalid_request", error.message, null) }
                 }
             }
 
@@ -304,15 +350,22 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
             }
 
             ChannelProtocol.PLANE_STOP_HUB -> {
-                val client = synchronized(hubLock) { hubRevision++; hubClient.also { hubClient = null } }
-                pluginScope.launch {
-                    try { client?.stop(); result.success(null) }
+                val close = try {
+                    synchronized(PlaneCarrier) { validateOperation(call); releaseHub() }
+                } catch (error: Exception) {
+                    result.error(error.message ?: "invalid_request", error.message, null)
+                    return
+                }
+                if (close?.outcomeUnknown == true && close.pendingCleanup) {
+                    result.success(mapOf("pendingCleanup" to true, "outcomeUnknown" to true))
+                } else pluginScope.launch {
+                    try { close?.awaitCleanup(); result.success(null) }
                     catch (error: Exception) { result.error("hub_stop_failed", error.message, null) }
                 }
             }
 
             ChannelProtocol.PLANE_STOP -> {
-                val client = synchronized(hubLock) { hubRevision++; hubClient.also { hubClient = null } }
+                synchronized(PlaneCarrier) { releaseHub() }
                 pluginScope.launch {
                     try {
                         // R026 ownership (design §1.3): only a plane this
@@ -320,7 +373,6 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
                         // A Service-mounted carrier plane outlives a Dart
                         // dispose — its lifecycle belongs to the Service's
                         // onDestroy.
-                        client?.stop()
                         if (ownsPlane) {
                             PlaneCarrier.plane?.stop()
                             PlaneCarrier.unmount()
@@ -345,37 +397,49 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
                     result.error("invalid_request", e.message, null)
                     return
                 }
-                val plane = PlaneCarrier.plane
-                if (plane == null) {
-                    result.error("not_started", "plane not started", null)
-                    return
-                }
-                try {
-                    val registrationId = call.argument<String>(ChannelProtocol.REGISTRATION_ID)
-                    val epoch = call.argument<Number>(ChannelProtocol.ENGINE_EPOCH)?.toLong()
-                    if (registrationId == null && epoch == null) {
-                        synchronized(hubLock) {
-                            check(!hubStartPending && hubClient == null) { "hub_registration_identity_required" }
-                            val eventToken = call.argument<String>("eventToken")
-                            require(eventToken == null || eventToken.isNotBlank()) { "invalid event token" }
-                            val cap = pluginRegistry.register(capId, decl, decl.scope, eventToken = eventToken, invocationId = { plane.currentPageInvocationId() })
-                            try { plane.register(cap) } catch (error: Throwable) { pluginRegistry.remove(decl.scope, capId); throw error }
+                channelResult(result) {
+                    synchronized(PlaneCarrier) {
+                        val id = call.argument<String>(ChannelProtocol.REGISTRATION_ID)
+                        val token = call.argument<String>(ChannelProtocol.EVENT_TOKEN)
+                        val key = identityOf(decl.scope, capId)
+                        if (id == null && !call.hasArgument(ChannelProtocol.ENGINE_EPOCH)) {
+                            check(operationId == null) { "hub_registration_identity_required" }
+                            val plane = PlaneCarrier.plane ?: error("not_started")
+                            require(token == null || token.isNotBlank()) { "invalid_request" }
+                            val cap = pluginRegistry.register(capId, decl, decl.scope, eventToken = token) { plane.currentPageInvocationId() }
+                            try { plane.register(cap) } catch (error: Exception) {
+                                pluginRegistry.remove(decl.scope, capId)
+                                pluginBridge.forgetEvents(key)
+                                throw error
+                            }
+                            null
+                        } else {
+                            val epoch = requireEpoch(call)
+                            require(!id.isNullOrBlank()) { "invalid_request" }
+                            val ledger = checkNotNull(registrationLedger)
+                            val eventToken = token ?: id
+                            val status = ledger.register(epoch, id, key, decl, eventToken) {
+                                val existing = hubLease
+                                val lease = existing ?: PlaneCarrier.prepareHub(epoch)
+                                try {
+                                    val cap = pluginRegistry.register(capId, decl, decl.scope, id, epoch)
+                                    try {
+                                        registrations[key] = lease.register(cap)
+                                        pluginBridge.eventPlanes[key] = lease.plane
+                                    } catch (error: Exception) {
+                                        pluginRegistry.remove(decl.scope, capId)
+                                        pluginBridge.forgetEvents(key)
+                                        throw error
+                                    }
+                                    hubLease = lease
+                                } catch (error: Exception) {
+                                    if (existing == null) lease.release()
+                                    throw error
+                                }
+                            }
+                            mapOf("status" to status, ChannelProtocol.EVENT_TOKEN to eventToken)
                         }
-                        result.success(null)
-                    } else {
-                        require(registrationId != null && epoch != null) { "missing registration identity" }
-                        val ledger = registrationLedger ?: error("engine not attached")
-                        val identity = identityOf(decl.scope, capId)
-                        val status = ledger.register(epoch, registrationId, identity, decl) {
-                            val cap = pluginRegistry.register(capId, decl, decl.scope, registrationId, epoch) { plane.currentPageInvocationId() }
-                            try { plane.register(cap) } catch (error: Throwable) { pluginRegistry.remove(decl.scope, capId); pluginBridge.teardownCapability(identity); throw error }
-                        }
-                        result.success(mapOf("status" to status))
                     }
-                } catch (e: IllegalArgumentException) {
-                    result.error(ChannelProtocol.ERROR_DUPLICATE, e.message, null)
-                } catch (e: IllegalStateException) {
-                    result.error(e.message ?: "invalid_request", e.message, null)
                 }
             }
 
@@ -394,6 +458,10 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
                     return
                 }
                 val identity = identityOf(scope, capId)
+                if (!pluginRegistry.isLegacy(identity) && pluginRegistry.get(scope, capId) != null) {
+                    result.error("invalid_request", "use closeBegin with registrationId", null)
+                    return
+                }
                 pluginRegistry.remove(scope, capId)?.let { cap ->
                     PlaneCarrier.plane?.unregisterScoped(cap.scope, cap.id)
                     pluginBridge.teardownCapability(identity)
@@ -428,12 +496,11 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
                 }
                 // M3: an unregistered scoped key must not getOrPut a permanent
                 // flow entry (unbounded eventFlows growth) — reject instead.
-                val flow = pluginBridge.registeredEventFlow(target)
-                if (flow == null) {
+                if (!pluginBridge.hasEventSource(target)) {
                     result.error("not_started", "capability $target not registered", null)
                     return
                 }
-                val eventEpoch = call.argument<Number>(ChannelProtocol.ENGINE_EPOCH)?.toLong()
+                val eventEpoch = call.argument<Any>(ChannelProtocol.ENGINE_EPOCH).wireEpoch()
                 val eventRegistration = call.argument<String>(ChannelProtocol.REGISTRATION_ID)
                 val debugEvent = DebugEvent(
                     type = event["type"] as? String ?: "unknown",
@@ -442,11 +509,17 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
                 )
                 var emitted = false
                 val accepted = if (pluginRegistry.isLegacy(target)) {
-                    if (eventEpoch == null && eventRegistration == null) {
-                        pluginRegistry.emitLegacy(target, call.argument<String>("eventToken")) { emitted = pluginBridge.emitEvent(target, flow, debugEvent) }
+                    if (!call.hasArgument(ChannelProtocol.ENGINE_EPOCH) && eventRegistration == null) {
+                        pluginRegistry.emitLegacy(target, call.argument<String>(ChannelProtocol.EVENT_TOKEN)) {
+                            emitted = pluginBridge.registeredEventFlow(target)?.let { pluginBridge.emitEvent(target, it, debugEvent) } == true
+                        }
                     } else false
                 } else {
-                    registrationLedger?.emitIfActive(eventEpoch, eventRegistration, target) { emitted = pluginBridge.emitEvent(target, flow, debugEvent) } == true
+                    synchronized(PlaneCarrier) {
+                        hubLease?.exit == null && registrationLedger?.emitIfActive(
+                            eventEpoch, eventRegistration, target, call.argument<String>(ChannelProtocol.EVENT_TOKEN),
+                        ) { emitted = pluginBridge.emitHubEvent(target, debugEvent) } == true
+                    }
                 }
                 if (!accepted) {
                     result.error("invalid_request", "stale event registration", null)
@@ -469,38 +542,8 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
                 result.success(null)
             }
 
-            ChannelProtocol.CAPABILITY_INVOKE_RESULT -> {
-                val reqId = call.argument<Int>("reqId")
-                if (reqId == null) {
-                    result.error("invalid_request", "missing reqId", null)
-                    return
-                }
-                @Suppress("UNCHECKED_CAST")
-                val payload = call.arguments as? Map<String, Any?>
-                    ?: emptyMap<String, Any?>()
-                if (pluginBridge.completeInvoke(reqId.toLong(), payload)) {
-                    result.success(null)
-                } else {
-                    result.error("invalid_request", "unknown reqId $reqId", null)
-                }
-            }
-
-            ChannelProtocol.CAPABILITY_STATE_RESULT -> {
-                val reqId = call.argument<Int>("reqId")
-                @Suppress("UNCHECKED_CAST")
-                val state = call.argument<Map<String, Any?>>("state") ?: emptyMap()
-                if (reqId == null) {
-                    result.error("invalid_request", "missing reqId", null)
-                    return
-                }
-                @Suppress("UNCHECKED_CAST")
-                val payload = call.arguments as? Map<String, Any?> ?: emptyMap()
-                if (pluginBridge.completeState(reqId.toLong(), state, payload)) {
-                    result.success(null)
-                } else {
-                    result.error("invalid_request", "unknown reqId $reqId", null)
-                }
-            }
+            ChannelProtocol.CAPABILITY_INVOKE_RESULT, ChannelProtocol.CAPABILITY_STATE_RESULT ->
+                replyToDartCall(call, result, pluginBridge)
 
             ChannelProtocol.AUTH_APPROVE -> {
                 val requestId = call.argument<String>("requestId")
@@ -558,6 +601,77 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
     // -------------------------------------------------------------------------
     // Internals
     // -------------------------------------------------------------------------
+
+    private fun requireEpoch(call: MethodCall): Long {
+        val epoch = call.argument<Any>(ChannelProtocol.ENGINE_EPOCH).wireEpoch()
+        require(epoch != null && epoch == engineEpoch && epoch != 0L) { "invalid_request" }
+        return epoch
+    }
+
+    private fun validateEpochIfPresent(call: MethodCall) {
+        if (call.hasArgument(ChannelProtocol.ENGINE_EPOCH)) requireEpoch(call)
+    }
+
+    private fun validateOperation(call: MethodCall) {
+        validateEpochIfPresent(call)
+        if (call.hasArgument(ChannelProtocol.OPERATION_ID))
+            require(call.argument<String>(ChannelProtocol.OPERATION_ID) == operationId) { "stale_operation" }
+    }
+
+    private fun statePayload(epoch: Long, operation: String?, state: HubConnectionState?) = buildMap<String, Any?> {
+        put(ChannelProtocol.ENGINE_EPOCH, epoch)
+        put(ChannelProtocol.OPERATION_ID, operation)
+        put("phase", (state?.phase ?: HubConnectionPhase.STOPPED).name.lowercase())
+        state?.generation?.let { put(ChannelProtocol.GENERATION, it) }
+        state?.error?.let { put("error", it) }
+    }
+
+    private fun channelResult(result: MethodChannel.Result, action: () -> Any?) {
+        val value = try { action() } catch (error: Exception) {
+            val message = error.message
+            val code = if (message?.startsWith("Capability already registered") == true) ChannelProtocol.ERROR_DUPLICATE
+                       else message ?: "invalid_request"
+            result.error(code, message, null)
+            return
+        }
+        result.success(value)
+    }
+
+    private fun BridgeCapabilityIdentity.scope() =
+        if (type == CapabilityScopeType.PAGE) CapabilityScope.page(pageId!!) else CapabilityScope.app()
+
+    private fun hideRegistration(key: BridgeCapabilityIdentity) {
+        registrations.remove(key)
+        registrationLedger?.release(key)
+        registry?.remove(key.scope(), key.capId)
+        bridge?.forgetEvents(key)
+    }
+
+    /** Called under the owner lock. Invalidate queued state callbacks before starting cleanup. */
+    private fun releaseHub(): SharedHubClose? {
+        operationId = null
+        stateObserver?.cancel()
+        stateObserver = null
+        val lease = hubLease ?: return pendingStop
+        hubLease = null
+        val close = lease.release()
+        pendingStop = close
+        registrations.keys.toList().forEach(::hideRegistration)
+        retiring.add(lease)
+        close.whenFinished {
+            synchronized(PlaneCarrier) {
+                retiring.remove(lease)
+                if (pendingStop === close) pendingStop = null
+            }
+        }
+        return close
+    }
+
+    /** Trusted host callback, after destruction of the identified engine has completed. */
+    fun confirmEngineTerminated(engineEpoch: Long) = synchronized(PlaneCarrier) {
+        require(this.engineEpoch != engineEpoch) { "engine_still_attached" }
+        retiring.filter { it.engine == engineEpoch }.forEach { it.confirmEnvironmentTerminated() }
+    }
 
     private suspend fun ensurePlane(
         pluginScope: CoroutineScope,
@@ -660,5 +774,89 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
         throw IllegalArgumentException(
             "$where.path must be a JSON array of strings (PROTOCOL.md §2.3), got: $raw",
         )
+    }
+}
+
+private fun replyToDartCall(call: MethodCall, result: MethodChannel.Result, target: NativeControlPlaneBridge): Boolean {
+    if (call.method != ChannelProtocol.CAPABILITY_INVOKE_RESULT && call.method != ChannelProtocol.CAPABILITY_STATE_RESULT) return false
+    val id = call.argument<Any>("reqId").wireEpoch()
+    @Suppress("UNCHECKED_CAST")
+    val payload = call.arguments as? Map<String, Any?> ?: emptyMap()
+    val accepted = when {
+        id == null -> false
+        call.method == ChannelProtocol.CAPABILITY_INVOKE_RESULT -> target.completeInvoke(id, payload)
+        else -> {
+            @Suppress("UNCHECKED_CAST")
+            val state = payload["state"] as? Map<String, Any?>
+            state != null && target.completeState(id, state, payload)
+        }
+    }
+    if (accepted) result.success(null) else result.error("invalid_request", "invalid reply", null)
+    return true
+}
+
+/** Flutter installs one handler per messenger and channel name. A new attachment shares
+ * that handler with sent calls still awaiting positive terminal evidence from an older epoch. */
+private class EngineChannelRoutes(
+    private val messengerKey: Any,
+    private val channel: MethodChannel,
+    private val mainExecutor: Executor,
+) : MethodChannel.MethodCallHandler {
+    private var active: DebugControlPlaneFlutterPlugin? = null
+    private val detached = mutableMapOf<Long, NativeControlPlaneBridge>()
+
+    companion object {
+        private val installed = java.util.IdentityHashMap<Any, EngineChannelRoutes>()
+
+        fun attach(key: Any, channel: MethodChannel, plugin: DebugControlPlaneFlutterPlugin, executor: Executor) =
+            synchronized(installed) {
+                installed.getOrPut(key) {
+                    EngineChannelRoutes(key, channel, executor).also { channel.setMethodCallHandler(it) }
+                }.also { it.active = plugin }
+            }
+    }
+
+    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        val reply = call.method == ChannelProtocol.CAPABILITY_INVOKE_RESULT || call.method == ChannelProtocol.CAPABILITY_STATE_RESULT
+        val epoch = if (reply) call.argument<Any>(ChannelProtocol.ENGINE_EPOCH).wireEpoch() else null
+        val (plugin, oldBridge) = synchronized(installed) { active to detached[epoch] }
+        when {
+            oldBridge != null -> replyToDartCall(call, result, oldBridge)
+            plugin != null -> plugin.onMethodCall(call, result)
+            reply -> result.error("invalid_request", "invalid reply", null)
+            else -> result.error("not_attached", "engine detached", null)
+        }
+    }
+
+    fun detach(plugin: DebugControlPlaneFlutterPlugin, epoch: Long, bridge: NativeControlPlaneBridge) {
+        // The owner has synchronously closed admissions before this snapshot.
+        val inFlight = bridge.unconfirmedInvocations()
+        synchronized(installed) {
+            if (active === plugin) active = null
+            if (inFlight.isEmpty()) {
+                uninstallIfIdle()
+                return
+            }
+            detached[epoch] = bridge
+        }
+        val remaining = java.util.concurrent.atomic.AtomicInteger(inFlight.size)
+        inFlight.forEach { invocation ->
+            invocation.onTerminal {
+                if (remaining.decrementAndGet() == 0) mainExecutor.execute {
+                    synchronized(installed) {
+                        detached.remove(epoch)
+                        uninstallIfIdle()
+                    }
+                }
+            }
+        }
+    }
+
+    /** Called on the platform thread with installed locked. A later attachment owns its route. */
+    private fun uninstallIfIdle() {
+        if (active == null && detached.isEmpty() && installed[messengerKey] === this) {
+            channel.setMethodCallHandler(null)
+            installed.remove(messengerKey)
+        }
     }
 }

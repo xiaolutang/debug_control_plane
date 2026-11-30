@@ -31,6 +31,9 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.withTimeout
 import kotlin.coroutines.AbstractCoroutineContextElement
@@ -52,9 +55,9 @@ import java.util.concurrent.atomic.AtomicLong
  *
  * reqId correlation: every reverse call registers a [CompletableDeferred]
  * (identity-tagged, see [OwnedDeferred]) in [pending] before invoking; the
- * Dart fill-in completes it. B4 timeout: no fill-in within
- * [ChannelProtocol.INVOKE_TIMEOUT_MS] (30s) resolves as a 500
- * `internal_error` [RouteFailure].
+ * Dart fill-in completes it. A timeout before a Hub send (or on the legacy path)
+ * returns 500 internal_error. After a Hub send, an unconfirmed timeout returns
+ * 504 outcome_unknown and keeps the remote execution lease until terminal evidence.
  *
  * `events.emit` frames land in [eventFlows] — one [MutableSharedFlow] per
  * scoped identity (R003-FF002 KD-4), feeding the matching
@@ -97,7 +100,16 @@ open class NativeControlPlaneBridge(
 
     /** Per-scoped-key hot event flows (Dart -> native upstream) — R003-FF002 KD-4. */
     val eventFlows = ConcurrentHashMap<BridgeCapabilityIdentity, MutableSharedFlow<DebugEvent>>()
+    // A committed Hub registration may emit before the core schedules its single collector.
+    private val hubEvents = ConcurrentHashMap<BridgeCapabilityIdentity, Channel<DebugEvent>>()
+
+    override fun hubEventFlow(identity: BridgeCapabilityIdentity): Flow<DebugEvent> =
+        hubEvents.getOrPut(identity) { Channel(64) }.receiveAsFlow()
+
+    internal fun hasEventSource(identity: BridgeCapabilityIdentity) = identity in hubEvents.keys || identity in eventFlows.keys
+
     private val overflowedEvents = mutableSetOf<BridgeCapabilityIdentity>()
+    internal val eventPlanes = ConcurrentHashMap<BridgeCapabilityIdentity, ControlPlane>()
     private val failedPlanes = mutableMapOf<BridgeCapabilityIdentity, ControlPlane>()
 
     /** Monotonic reqId allocator (starts at 1; 0 is never a valid reqId). */
@@ -122,16 +134,25 @@ open class NativeControlPlaneBridge(
 
     @Synchronized
     fun emitEvent(identity: BridgeCapabilityIdentity, flow: MutableSharedFlow<DebugEvent>, event: DebugEvent): Boolean {
-        if (identity in overflowedEvents || eventFlows[identity] !== flow) return false
-        if (!flow.tryEmit(event)) {
-            overflowedEvents.add(identity)
-            PlaneCarrier.plane?.let { plane ->
-                failedPlanes[identity] = plane
-                plane.failHubEventSource(this to identity)
-            }
-            return false
+        if (eventFlows[identity] !== flow) return false
+        return emitUnlessOverflowed(identity) { flow.tryEmit(event) }
+    }
+
+    @Synchronized
+    internal fun emitHubEvent(identity: BridgeCapabilityIdentity, event: DebugEvent): Boolean {
+        val source = hubEvents[identity] ?: return false
+        return emitUnlessOverflowed(identity) { source.trySend(event).isSuccess }
+    }
+
+    private inline fun emitUnlessOverflowed(identity: BridgeCapabilityIdentity, send: () -> Boolean): Boolean {
+        if (identity in overflowedEvents) return false
+        if (send()) return true
+        overflowedEvents.add(identity)
+        (eventPlanes[identity] ?: PlaneCarrier.plane)?.let { plane ->
+            failedPlanes[identity] = plane
+            plane.failHubEventSource(this to identity)
         }
-        return true
+        return false
     }
 
     /**
@@ -141,10 +162,17 @@ open class NativeControlPlaneBridge(
      * same capId, and vice versa.
      */
     @Synchronized
-    fun teardownCapability(identity: BridgeCapabilityIdentity) {
+    internal fun forgetEvents(identity: BridgeCapabilityIdentity) {
+        eventPlanes.remove(identity)
         overflowedEvents.remove(identity)
         failedPlanes.remove(identity)?.clearHubEventSource(this to identity)
         eventFlows.remove(identity)
+        hubEvents.remove(identity)?.cancel()
+    }
+
+    @Synchronized
+    fun teardownCapability(identity: BridgeCapabilityIdentity) {
+        forgetEvents(identity)
         // Only the invokes belonging to this scoped key fail — killing every
         // pending entry here would also abort in-flight reverse invokes of
         // unrelated capabilities. The plane's error funnel maps these to 500.
@@ -152,6 +180,12 @@ open class NativeControlPlaneBridge(
         doomed.forEach { (reqId, deferred) ->
             failWaiter(reqId, deferred, RouteFailure(500, "internal_error", "capability $identity torn down"))
         }
+    }
+
+    internal fun unconfirmedInvocations(): List<SharedHubInvocation> = unconfirmed.values.mapNotNull { it.sent }
+
+    internal fun detachWaiters() {
+        pending.forEach { (id, request) -> failWaiter(id, request, RouteFailure(500, "internal_error", "engine detached")) }
     }
 
     // -------------------------------------------------------------------------
@@ -216,6 +250,12 @@ open class NativeControlPlaneBridge(
      * native auth manager, so this must not use the capability pending map,
      * fill-in methods, or 30s capability reverse-invoke timeout.
      */
+    internal fun publishHubState(state: Map<String, Any?>, isCurrent: () -> Boolean) {
+        mainExecutor.execute {
+            if (isCurrent()) channel.invokeMethod(ChannelProtocol.PLANE_HUB_STATE_CHANGED, state, null)
+        }
+    }
+
     fun requestAuthorization(args: Map<String, Any?>) {
         val wireArgs = args.toFlutterWire()
         try {
@@ -239,11 +279,14 @@ open class NativeControlPlaneBridge(
     private suspend fun reverseInvoke(method: String, args: Map<String, Any?>): Map<String, Any?> {
         val reqId = nextReqId.getAndIncrement()
         val registration = currentCoroutineContext()[SharedHubRegistration]
+        val outgoing = if (registration != null && args[ChannelProtocol.INVOCATION_ID] == null)
+            args + (ChannelProtocol.INVOCATION_ID to java.util.UUID.randomUUID().toString())
+        else args
         val request = OwnedDeferred(reverseInvokeOwner(args), args[ChannelProtocol.REGISTRATION_ID] as? String,
-            args[ChannelProtocol.ENGINE_EPOCH].wireEpoch(), args[ChannelProtocol.INVOCATION_ID] as? String)
+            args[ChannelProtocol.ENGINE_EPOCH].wireEpoch(), outgoing[ChannelProtocol.INVOCATION_ID] as? String)
         request.method = method
         request.tracksHubSend = registration != null
-        val wireArgs = mapOf("reqId" to reqId) + args.toFlutterWire()
+        val wireArgs = mapOf("reqId" to reqId) + outgoing.toFlutterWire()
         val callback = object : MethodChannel.Result {
             // The actual handler result arrives separately via capability.*.result.
             override fun success(result: Any?) {
@@ -287,7 +330,7 @@ open class NativeControlPlaneBridge(
         fun claim(): Boolean = synchronized(request) {
             if (!waiting.isActive || pending[reqId] !== request) return false
             if (registration != null) {
-                val sent = registration.beginInvocation()
+                val sent = registration.beginInvocation(request.invocationId)
                 request.sent = sent
                 unconfirmed[reqId] = request
                 sent.onTerminal { unconfirmed.remove(reqId, request) }
@@ -337,18 +380,23 @@ open class NativeControlPlaneBridge(
         return deferred.complete(state) || deferred.sent != null
     }
 
-    @Synchronized
     private fun takeReply(reqId: Long, method: String, payload: Map<String, Any?>): OwnedDeferred? {
         val request = unconfirmed[reqId] ?: pending[reqId] ?: return null
         if (request.tracksHubSend && request.sent == null) return null
         if (request.method != null && request.method != method) return null
+        if (request.registrationId == null &&
+            (payload.containsKey(ChannelProtocol.REGISTRATION_ID) || payload.containsKey(ChannelProtocol.ENGINE_EPOCH))) return null
         if (request.registrationId != null && (
                 payload[ChannelProtocol.REGISTRATION_ID] != request.registrationId ||
                 payload[ChannelProtocol.ENGINE_EPOCH].wireEpoch() != request.engineEpoch ||
                 (method == ChannelProtocol.CAPABILITY_INVOKE && payload[ChannelProtocol.INVOCATION_ID] != request.invocationId)
             )) return null
-        if (request.sent != null && method == ChannelProtocol.CAPABILITY_INVOKE &&
-            payload["result"] !is Map<*, *> && payload["error"] !is Map<*, *>) return null
+        if (request.sent != null && method == ChannelProtocol.CAPABILITY_INVOKE) {
+            val hasResult = payload.containsKey("result")
+            if (hasResult == payload.containsKey("error")) return null
+            if (payload[if (hasResult) "result" else "error"] !is Map<*, *>) return null
+        }
+        if (!request.replyClaimed.compareAndSet(false, true)) return null
         val waiting = withdraw(reqId, request)
         val confirmed = request.sent?.confirmCompleted() == true
         return request.takeIf { waiting || confirmed }
@@ -375,6 +423,7 @@ class OwnedDeferred(
     val engineEpoch: Long? = null,
     val invocationId: String? = null,
 ) : CompletableDeferred<Map<String, Any?>> by CompletableDeferred() {
+    internal val replyClaimed = java.util.concurrent.atomic.AtomicBoolean(false)
     internal var method: String? = null
     internal var tracksHubSend: Boolean = false
     @Volatile internal var sent: SharedHubInvocation? = null
@@ -384,7 +433,7 @@ class OwnedDeferred(
 }
 
 /** StandardMessageCodec represents Dart integers on Android as Integer or Long. */
-private fun Any?.wireEpoch(): Long? = when (this) {
+internal fun Any?.wireEpoch(): Long? = when (this) {
     is Int -> toLong()
     is Long -> this
     else -> null
@@ -412,6 +461,8 @@ private fun Any?.asRouteFailure(): RouteFailure {
 interface DartReverseInvoker {
     /** The per-scoped-key hot event flow fed by `events.emit`. */
     fun eventFlow(identity: BridgeCapabilityIdentity): MutableSharedFlow<DebugEvent>
+
+    fun hubEventFlow(identity: BridgeCapabilityIdentity): Flow<DebugEvent> = eventFlow(identity)
 
     /** Reverse-invoke a Dart resource/command handler by routeIndex. */
     suspend fun invokeHandler(
@@ -446,7 +497,6 @@ interface DartReverseInvoker {
 object PlaneCarrier {
     private var current: SharedHubSession? = null
     private var serviceHub: ServiceHub? = null
-    private var rollingBack = false
     private data class ServiceHub(val config: HubConfig, val client: HubClient)
 
     /** Legacy/service mount. Hub-only plugin sessions never expose an HTTP lifecycle handle here. */
@@ -454,7 +504,6 @@ object PlaneCarrier {
     var plane: ControlPlane? = null
         @Synchronized set(value) {
             if (field === value) return
-            check(!rollingBack) { "hub_closing" }
             current?.revokeServiceMount()
             serviceHub = null
             field = value
@@ -470,7 +519,7 @@ object PlaneCarrier {
     /** Service advertises its already-running connection. The service retains stop authority. */
     @Synchronized
     fun mountServiceHub(plane: ControlPlane, config: HubConfig, client: HubClient) {
-        check(this.plane === plane && current == null) { "hub_in_use" }
+        check(this.plane === plane && current?.hasStarted != true) { "hub_in_use" }
         check(client.state.value.phase !in setOf(HubConnectionPhase.STOPPED, HubConnectionPhase.STOPPING)) {
             "hub_service_ownership_required"
         }
@@ -480,56 +529,53 @@ object PlaneCarrier {
 
     fun unmount() { plane = null }
 
-    /** Called once per explicit engine start. Constructors and start() do not wait for network I/O. */
-    internal suspend fun acquireHub(
+    /** Reserve the shared plane without binding HTTP or dialing the Hub. */
+    @Synchronized
+    internal fun prepareHub(
         engine: Long,
-        config: HubConfig,
         createTransport: (CoroutineScope) -> Transport = { HttpSseTransport(it) },
     ): SharedHubLease {
-        var ownedScope: CoroutineScope? = null
-        var ownedPlane: ControlPlane? = null
-        var ownedClient: HubClient? = null
-        val failure = synchronized(this) {
-            check(!rollingBack) { "hub_closing" }
-            val existing = current
-            if (existing != null) return existing.join(engine, config)
-            val mounted = plane
-            val service = serviceHub
-            if (mounted != null) {
-                check(service != null && service.client.state.value.phase !in
-                    setOf(HubConnectionPhase.STOPPED, HubConnectionPhase.STOPPING)) { "hub_service_ownership_required" }
-                check(config == service.config) { "hub_config_conflict" }
-            }
+        val session = current ?: run {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            ownedScope = scope
             try {
-                val hubPlane = mounted ?: ControlPlane(createTransport(scope), scope).also { ownedPlane = it }
-                val client = service?.client ?: HubClient(config, hubPlane).also {
-                    ownedClient = it
-                    it.start()
-                }
-                val session = SharedHubSession(config, hubPlane, client, scope, mounted == null)
-                val lease = session.join(engine, config)
-                current = session
+                val mounted = plane
+                SharedHubSession(mounted ?: ControlPlane(createTransport(scope), scope), scope, mounted == null)
+                    .also { current = it }
+            } catch (cause: Throwable) {
+                scope.cancel()
+                throw cause
+            }
+        }
+        return session.reserve(engine)
+    }
+
+    @Synchronized
+    internal fun serviceClient(config: HubConfig): HubClient {
+        val service = serviceHub
+        check(service != null && service.client.state.value.phase !in
+            setOf(HubConnectionPhase.STOPPED, HubConnectionPhase.STOPPING)) { "hub_service_ownership_required" }
+        check(config == service.config) { "hub_config_conflict" }
+        return service.client
+    }
+
+    internal suspend fun acquireHub(
+        engine: Long, config: HubConfig,
+        createTransport: (CoroutineScope) -> Transport = { HttpSseTransport(it) },
+    ): SharedHubLease {
+        val (failure, close) = synchronized(this) {
+            val lease = prepareHub(engine, createTransport)
+            try {
+                lease.start(config)
                 return lease
             } catch (cause: Throwable) {
-                rollingBack = true
-                cause
+                cause to lease.release()
             }
         }
-        // No later acquire can observe or replace the partially constructed session during rollback.
-        withContext(NonCancellable) {
-            try {
-                try { ownedClient?.stop() } finally { ownedPlane?.stop() }
-            } catch (cleanup: Throwable) {
-                failure.addSuppressed(cleanup)
-            } finally {
-                ownedScope?.cancel()
-                synchronized(this@PlaneCarrier) { rollingBack = false }
-            }
-        }
+        withContext(NonCancellable) { close.awaitCleanup() }
         throw failure
     }
+
+    internal fun isKnownInvocation(id: String) = synchronized(this) { current?.knowsInvocation(id) == true }
 
     internal fun finished(session: SharedHubSession) = synchronized(this) {
         check(current === session)
@@ -539,30 +585,43 @@ object PlaneCarrier {
 
 /** State protected by the carrier monitor. Only this session may stop plugin-owned resources. */
 internal class SharedHubSession(
-    private val config: HubConfig,
     val plane: ControlPlane,
-    private val client: HubClient,
     val scope: CoroutineScope,
     private val pluginOwned: Boolean,
 ) {
-    val state get() = client.state
+    private var config: HubConfig? = null
+    private var client: HubClient? = null
+    private var stoppingClient: Deferred<Unit>? = null
+    private val started = mutableSetOf<SharedHubLease>()
+    val hasStarted get() = started.isNotEmpty()
     private val active = mutableMapOf<Long, SharedHubLease>()
     private val retiring = mutableMapOf<SharedHubLease, Deferred<Throwable?>>()
     private var closing = false
+
+    fun knowsInvocation(id: String) = (active.values + retiring.keys).any { it.knowsInvocation(id) }
 
     fun revokeServiceMount() {
         check(!pluginOwned) { "hub_in_use" }
         active.values.toList().forEach { release(it) }
     }
 
-    fun join(engine: Long, requested: HubConfig): SharedHubLease {
+    fun reserve(engine: Long): SharedHubLease {
         check(!closing) { "hub_closing" }
         check(engine !in active) { "hub_already_started" }
-        check(requested == config) { "hub_config_conflict" }
-        if (!pluginOwned) check(state.value.phase !in setOf(HubConnectionPhase.STOPPED, HubConnectionPhase.STOPPING)) {
-            "hub_service_ownership_required"
-        }
         return SharedHubLease(this, engine).also { active[engine] = it }
+    }
+
+    fun start(lease: SharedHubLease, requested: HubConfig): HubClient = synchronized(PlaneCarrier) {
+        check(active[lease.engine] === lease) { "hub_lease_released" }
+        check(lease !in started) { "hub_already_started" }
+        check(stoppingClient?.let { it.isCompleted && !it.isCancelled } != false) { "hub_closing" }
+        check(config == null || requested == config) { "hub_config_conflict" }
+        val selected = if (pluginOwned) client ?: HubClient(requested, plane).also { it.start() }
+                       else PlaneCarrier.serviceClient(requested)
+        client = selected
+        config = requested
+        started.add(lease)
+        selected
     }
 
     fun release(lease: SharedHubLease): SharedHubClose = synchronized(PlaneCarrier) {
@@ -570,9 +629,17 @@ internal class SharedHubSession(
         check(active.remove(lease.engine) === lease)
         val last = active.isEmpty()
         if (last) closing = true
+        if (started.remove(lease) && started.isEmpty()) {
+            val oldClient = client
+            if (pluginOwned && oldClient != null) stoppingClient = scope.async { oldClient.stop() }
+            client = null
+            config = null
+        }
+        val networkStop = stoppingClient
         val drains = lease.hideRegistrations()
         val retired = scope.async {
             // Visit every registration even if an already-drained dispose callback failed.
+            networkStop?.await()
             drains.map { it.awaitDisposalFailure() }.firstOrNull { it != null }
         }
         retiring[lease] = retired
@@ -581,7 +648,6 @@ internal class SharedHubSession(
         val completion = if (last) {
             val allRetired = retiring.values.toList()
             scope.async {
-                if (pluginOwned) client.stop()
                 val disposalFailures = allRetired.awaitAll()
                 if (pluginOwned) plane.stop()
                 PlaneCarrier.finished(this@SharedHubSession)
@@ -601,6 +667,7 @@ internal class SharedHubClose(
     private val includes: (SharedHubRegistration) -> Boolean,
 ) {
     val pendingCleanup: Boolean get() = !completion.isCompleted || completion.isCancelled
+    fun whenFinished(block: () -> Unit) { completion.invokeOnCompletion { if (it == null) block() } }
     suspend fun awaitCleanup() {
         val registration = currentCoroutineContext()[SharedHubRegistration]
         check(registration == null || !includes(registration) || completion.isCompleted) { "scope_close_reentrant" }
@@ -617,7 +684,9 @@ internal class SharedHubLease(
     val engine: Long,
 ) {
     val plane get() = session.plane
-    val state get() = session.state
+    private lateinit var client: HubClient
+    val state get() = client.state
+    fun start(config: HubConfig) { client = session.start(this, config) }
     internal var exit: SharedHubClose? = null
     private val registrations = mutableSetOf<SharedHubRegistration>()
     private val subscriptions = mutableSetOf<HubEventSubscription>()
@@ -635,6 +704,8 @@ internal class SharedHubLease(
         check(exit == null) { "hub_lease_released" }
         plane.subscribeHubEvents(eventTypes).also { subscriptions.add(it) }
     }
+
+    internal fun knowsInvocation(id: String) = registrations.any { it.ownsInvocation(id) }
 
     fun release(): SharedHubClose = session.release(this)
 
@@ -688,11 +759,12 @@ internal class SharedHubRegistration(
     internal val hasUnconfirmedCalls get() = calls.isNotEmpty()
 
     /** Take a fresh terminal-evidence handle before sending each reverse invocation. */
-    fun beginInvocation(): SharedHubInvocation = admit(inEngine = true)
+    fun beginInvocation(invocationId: String? = null): SharedHubInvocation = admit(inEngine = true, invocationId)
+    internal fun ownsInvocation(id: String): Boolean = calls.any { it.id == id }
 
-    private fun admit(inEngine: Boolean): SharedHubInvocation = synchronized(PlaneCarrier) {
+    private fun admit(inEngine: Boolean, id: String? = null): SharedHubInvocation = synchronized(PlaneCarrier) {
         check(draining == null) { "hub_registration_closed" }
-        SharedHubInvocation(this, inEngine).also { calls.add(it) }
+        SharedHubInvocation(this, inEngine, id).also { calls.add(it) }
     }
 
     internal fun confirm(call: SharedHubInvocation): Boolean = synchronized(PlaneCarrier) {
@@ -717,7 +789,7 @@ internal class SharedHubRegistration(
 }
 
 /** Identity is per send, across registrations and engine restarts. Cancellation never confirms a send. */
-internal class SharedHubInvocation(private val registration: SharedHubRegistration, internal val inEngine: Boolean) {
+internal class SharedHubInvocation(private val registration: SharedHubRegistration, internal val inEngine: Boolean, internal val id: String?) {
     private val terminal = CompletableDeferred<Unit>()
     internal suspend fun awaitTerminal() = terminal.await()
     internal fun onTerminal(callback: () -> Unit) { terminal.invokeOnCompletion { callback() } }

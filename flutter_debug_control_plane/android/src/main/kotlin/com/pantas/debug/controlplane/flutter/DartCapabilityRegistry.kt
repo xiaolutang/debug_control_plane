@@ -73,14 +73,15 @@ class DartCapabilityRegistry(
         engineEpoch: Long? = null,
         eventToken: String? = null,
         invocationId: suspend () -> String? = { null },
-    ): Capability {
+    ): Capability = synchronized(caps) {
         val identity = BridgeCapabilityIdentity(scope.type, scope.pageId, capId)
+        require(!caps.containsKey(identity)) { "Capability already registered: $identity" }
         val cap = BridgeCapability(
             id = capId,
             scope = scope,
             resources = decl.resources,
             commands = decl.commands,
-            events = reverseInvoker.eventFlow(identity),
+            events = if (registrationId == null) reverseInvoker.eventFlow(identity) else reverseInvoker.hubEventFlow(identity),
             stateProvider = {
                 if (registrationId == null || engineEpoch == null) reverseInvoker.pullState(identity)
                 else reverseInvoker.pullHubState(identity, registrationId, engineEpoch)
@@ -93,15 +94,12 @@ class DartCapabilityRegistry(
                 }
             },
         )
-        synchronized(caps) {
-            require(!caps.containsKey(identity)) { "Capability already registered: $identity" }
-            caps[identity] = cap
-            if (registrationId == null) {
-                legacyKeys.add(identity)
-                legacyEventTokens[identity] = eventToken
-            }
+        caps[identity] = cap
+        if (registrationId == null) {
+            legacyKeys.add(identity)
+            legacyEventTokens[identity] = eventToken
         }
-        return cap
+        cap
     }
 
     internal fun hasLegacyRegistrations(): Boolean = synchronized(caps) { legacyKeys.isNotEmpty() }
@@ -215,11 +213,12 @@ class BridgeCapability(
  */
 internal class EngineRegistrationLedger(private val epoch: Long, private val limit: Int = 1024) {
     private sealed interface State {
-        data class Committed(val identity: BridgeCapabilityIdentity, val declaration: CapabilityDecl) : State
+        data class Committed(val identity: BridgeCapabilityIdentity, val declaration: CapabilityDecl, val token: String) : State
         data object Aborted : State
         data object Closed : State
     }
     private val states = LinkedHashMap<String, State>()
+    private val issuedTokens = mutableSetOf<String>()
     private val activeKeys = mutableMapOf<BridgeCapabilityIdentity, String>()
 
     init { require(epoch > 0 && limit > 0) }
@@ -230,17 +229,19 @@ internal class EngineRegistrationLedger(private val epoch: Long, private val lim
         registrationId: String,
         identity: BridgeCapabilityIdentity,
         declaration: CapabilityDecl,
+        token: String = registrationId,
         commit: () -> Unit,
     ): String {
         require(requestEpoch == epoch) { "stale_engine_epoch" }
         require(registrationId.isNotBlank()) { "invalid_registration_id" }
+        require(token.isNotBlank()) { "invalid_event_token" }
         val frozen = declaration.copy(
             resources = declaration.resources.map { it.copy(path = it.path.toList()) },
             commands = declaration.commands.map { it.copy(path = it.path.toList()) },
         )
         when (val previous = states[registrationId]) {
             is State.Committed -> {
-                require(previous.identity == identity && previous.declaration == frozen) { "registration_conflict" }
+                require(previous.identity == identity && previous.declaration == frozen && previous.token == token) { "registration_conflict" }
                 return ChannelProtocol.REGISTRATION_COMMITTED
             }
             State.Aborted -> throw IllegalStateException("registration_aborted")
@@ -249,18 +250,25 @@ internal class EngineRegistrationLedger(private val epoch: Long, private val lim
         }
         check(states.size < limit) { "registration_limit" }
         require(!activeKeys.containsKey(identity)) { "duplicate" }
+        require(token !in issuedTokens) { "event_token_reused" }
         commit()
-        states[registrationId] = State.Committed(identity, frozen)
+        issuedTokens.add(token)
+        states[registrationId] = State.Committed(identity, frozen, token)
         activeKeys[identity] = registrationId
         return ChannelProtocol.REGISTRATION_COMMITTED
     }
 
     @Synchronized
-    fun emitIfActive(requestEpoch: Long?, registrationId: String?, identity: BridgeCapabilityIdentity, emit: () -> Unit): Boolean {
-        if (requestEpoch != epoch || registrationId == null || activeKeys[identity] != registrationId) return false
+    fun emitIfActive(requestEpoch: Long?, registrationId: String?, identity: BridgeCapabilityIdentity, token: String?, emit: () -> Unit): Boolean {
+        val id = activeKeys[identity] ?: return false
+        val entry = states[id] as? State.Committed ?: return false
+        if (requestEpoch != epoch || (registrationId != null && registrationId != id) || token != entry.token) return false
         emit()
         return true
     }
+
+    @Synchronized
+    fun idFor(identity: BridgeCapabilityIdentity): String? = activeKeys[identity]
 
     @Synchronized
     fun release(identity: BridgeCapabilityIdentity) { activeKeys.remove(identity)?.let { states[it] = State.Closed } }
