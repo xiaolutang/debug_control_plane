@@ -404,9 +404,9 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
   ```
 - 改动理由/上下文：实现来源功能节点，接口及失败边界以已审查 design 和 test 设计为准，保持可独立验证。
 
-## R008-BF020：kotlin/build.gradle.kts — 声明 OkHttp 4.12.0 和 MockWebServer；在 flutter_debug_control_plane/android/settings.gradle.kts 实际添加 includeBuild("../../kotlin") 和 dependencySubstitution，将 com.github.xiaolutang:debug_control_plane 替换为 composite 根 project(":")；验证 root JDK17 与 plugin API21 编译及依赖指向工作区 Kotlin `⬜ 待处理`
+## R008-BF020：kotlin/build.gradle.kts — 声明 OkHttp 4.12.0 和 MockWebServer；在 flutter_debug_control_plane/android/settings.gradle.kts 实际添加 includeBuild("../../kotlin") 和 dependencySubstitution，将 com.github.xiaolutang:debug_control_plane 替换为 composite 根 project(":")；验证 root JDK17 与 plugin API21 编译及依赖指向工作区 Kotlin `🔧 进行中`
 
-- 文件: `kotlin/build.gradle.kts` + `flutter_debug_control_plane/android/build.gradle.kts` + `.dev-flow/R008/test-overrides/R008-BF020/unit-android.sh` + `flutter_debug_control_plane/android/settings.gradle.kts`
+- 文件: `kotlin/build.gradle.kts` + `flutter_debug_control_plane/android/build.gradle.kts` + `.dev-flow/R008/test-overrides/R008-BF020/unit-android.sh` + `flutter_debug_control_plane/android/settings.gradle.kts` + `.dev-flow/R008/evidence/R008-BF020-unit-android-test.log`
 - 改动类型: 修改
 - domain: backend
 - task_layer: foundation
@@ -415,7 +415,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: in_progress
 - sourceCapabilities: ["BF101", "BF304"]
 - sourceSlices: ["S01-connection", "S03-migration"]
 - sourceDesigns: [".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md", ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"]

@@ -1,0 +1,58 @@
+---
+type: test-log
+task_id: R008-BF020
+layer: unit
+domain: android
+run_at: 2026-11-30T07:19:52Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R008-BF020 (unit.android)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.unit.android
+
+## Test Command Source
+- path: .dev-flow/R008/test-overrides/R008-BF020/unit-android.sh
+- command: bash .dev-flow/R008/test-overrides/R008-BF020/unit-android.sh
+
+## Setup
+- command: （跳过）
+- exit: N/A
+
+## Test
+- command: bash .dev-flow/R008/test-overrides/R008-BF020/unit-android.sh
+- exit: 0
+- passed: 281
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+> Task :kotlin:test
+JDK 17 for :kotlin:test
+runtimeClasspath selected com.squareup.okhttp3:okhttp:4.12.0
+testRuntimeClasspath selected com.squareup.okhttp3:mockwebserver:4.12.0
+> Task :kotlin:build
+BUILD SUCCESSFUL in 19s
+com.github.xiaolutang:debug_control_plane:0.5.3 -> project :kotlin
+> Task :compileDebugKotlin
+> Task :assembleDebug
+> Task :testDebugUnitTest
+JDK 17 for :testDebugUnitTest
+Android minSdk=21 compileSdk=35
+com.github.xiaolutang:debug_control_plane:0.5.3 -> project :kotlin in /Users/tangxiaolu/project/debug_control_plane/kotlin
+BUILD SUCCESSFUL in 10s
+kotlin/src/main/kotlin/com/pantas/debug/controlplane/ControlPlane.kt:196:    fun closeBegin(scope: CapabilityScope, capabilityId: String, invocationId: String? = null): String {
+flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt:155:                    closes.add(oldPlane.closeBegin(capScope, identity.capId))
+flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt:239:                    val closeId = plane.closeBegin(capabilityScope, capId, invocationId)
+test: 17 JUnit XML reports, 178 passed, 0 failed, 0 errors, 0 skipped
+testDebugUnitTest: 10 JUnit XML reports, 103 passed, 0 failed, 0 errors, 0 skipped
+281 passed, 0 failed
+```
