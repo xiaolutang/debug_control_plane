@@ -541,7 +541,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
   ```
 - 改动理由/上下文：确保原生连接方向及跨进程身份、页面安全和资源生命周期可验证。
 
-## R008-BF023：kotlin/src/test/kotlin/com/pantas/debug/controlplane/HubIntegrationTest.kt — 新增 Kotlin 可执行常驻 driver 和 Gradle runHubTestDriver 任务；接收 HUB_URL 与 HUB_INSTANCE_LABEL，连接成功时 stdout 输出一行 JSON {type:ready,instanceId}；逐行读取 stdin JSON {id,op,args}，支持 snapshot、setPage、emit、pause、resume、disconnect、exit 并以同 id 返回 JSON，诊断只写 stderr；进程退出 finally 释放连接。独立 HubIntegrationTest 自启动 --port 0 中心并用同一 driver、读取 HUB_READY，独立命令 ./gradlew :kotlin:test --tests com.pantas.debug.controlplane.HubIntegrationTest `🔧 进行中`
+## R008-BF023：kotlin/src/test/kotlin/com/pantas/debug/controlplane/HubIntegrationTest.kt — 新增 Kotlin 可执行常驻 driver 和 Gradle runHubTestDriver 任务；接收 HUB_URL 与 HUB_INSTANCE_LABEL，连接成功时 stdout 输出一行 JSON {type:ready,instanceId}；逐行读取 stdin JSON {id,op,args}，支持 snapshot、setPage、emit、pause、resume、disconnect、exit 并以同 id 返回 JSON，诊断只写 stderr；进程退出 finally 释放连接。独立 HubIntegrationTest 自启动 --port 0 中心并用同一 driver、读取 HUB_READY，独立命令 ./gradlew :kotlin:test --tests com.pantas.debug.controlplane.HubIntegrationTest `✅ 已完成`
 
 - 文件: `kotlin/src/test/kotlin/com/pantas/debug/controlplane/HubIntegrationTest.kt` + `kotlin/src/test/kotlin/com/pantas/debug/controlplane/HubTestDriver.kt` + `kotlin/build.gradle.kts` + `.dev-flow/R008/evidence/R008-BF023-unit-android-test.log` + `.dev-flow/R008/test-overrides/R008-BF023/unit-android.sh` + `kotlin/src/main/kotlin/com/pantas/debug/controlplane/EventBus.kt` + `kotlin/src/test/kotlin/com/pantas/debug/controlplane/HubClientTest.kt`
 - 改动类型: 修改
@@ -552,7 +552,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: in_progress
+- status: completed
 - sourceCapabilities: ["BF101", "BF102", "BF103", "BF104", "BF105", "BF106", "BF203", "BF204"]
 - sourceSlices: ["S01-connection", "S02-mcp"]
 - sourceDesigns: [".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md", ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"]
