@@ -165,7 +165,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
   ```
 - 改动理由/上下文：实现来源功能节点，接口及失败边界以已审查 design 和 test 设计为准，保持可独立验证。
 
-## R008-BF003：python/debug_control_plane/hub/registry.py — 实现实例目录、连接代次、30 秒存活状态、在途请求及旧代次隔离 `⬜ 待处理`
+## R008-BF003：python/debug_control_plane/hub/registry.py — 实现实例目录、连接代次、30 秒存活状态、在途请求及旧代次隔离 `✅ 已完成`
 
 - 文件: `python/debug_control_plane/hub/registry.py` + `python/tests/test_hub_registry.py`
 - 改动类型: 新建
@@ -176,7 +176,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF102", "BF103", "BF104", "BF106"]
 - sourceSlices: ["S01-connection"]
 - sourceDesigns: [".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md", ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"]
