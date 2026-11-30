@@ -5,7 +5,9 @@ diagnostics go to stderr only."""
 import argparse
 import asyncio
 import os
+import socket
 import sys
+from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
 from mcp.types import JSONRPCMessage
@@ -27,8 +29,30 @@ def validate_uri(hub_uri: str) -> str:
     return hub_uri
 
 
+@asynccontextmanager
+async def _local_connection(hub_uri):
+    parts = urlsplit(validate_uri(hub_uri))
+    port = parts.port if parts.port is not None else 80
+    hosts = ("127.0.0.1", "::1") if parts.hostname == "localhost" else (parts.hostname,)
+    for host in hosts:
+        family = socket.AF_INET6 if host == "::1" else socket.AF_INET
+        with socket.socket(family, socket.SOCK_STREAM) as sock:
+            sock.setblocking(False)
+            try:
+                await asyncio.wait_for(asyncio.get_running_loop().sock_connect(sock, (host, port)), 10)
+            except OSError:
+                if host == hosts[-1]:
+                    raise
+                continue
+            # A connected socket disables proxy selection in websockets 15+
+            # and works with websockets 14, which has no proxy keyword.
+            async with connect(hub_uri, sock=sock, max_size=1024 * 1024) as ws:
+                yield ws
+            return
+
+
 async def run_stdio_bridge(hub_uri: str) -> None:
-    async with connect(validate_uri(hub_uri), max_size=1024 * 1024) as ws:
+    async with _local_connection(hub_uri) as ws:
         loop = asyncio.get_running_loop()
         reader = asyncio.StreamReader(limit=1024 * 1024 + 1)
         input_transport = None

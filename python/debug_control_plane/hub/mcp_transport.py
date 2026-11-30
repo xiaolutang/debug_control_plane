@@ -1,18 +1,21 @@
-"""Experimental BF004/5 assembly. No production deployment."""
+"""One MCP SDK session per admitted hub WebSocket."""
 
 import anyio
 from mcp.server.lowlevel.server import NotificationOptions
 from mcp.shared.message import SessionMessage
 from mcp.types import JSONRPCMessage
 
-from .mcp_session import HubMcpSession
+from debug_control_plane.mcp_plane.server import create_hub_session
 
 
 def install(hub, *, providers=(), tool_handlers=None):
+    providers = tuple(providers)
+    tool_handlers = dict(tool_handlers or {})
+
     async def handler(ws):
         incoming, read = anyio.create_memory_object_stream(0)
         write, outgoing = anyio.create_memory_object_stream(0)
-        session = HubMcpSession(hub, None, providers=providers, tool_handlers=tool_handlers)
+        session = create_hub_session(hub, providers, tool_handlers)
 
         async def notify():
             await session.sdk.request_context.session.send_tool_list_changed()

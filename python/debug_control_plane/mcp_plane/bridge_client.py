@@ -54,14 +54,18 @@ Refs:
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
-from typing import TYPE_CHECKING, Any, Protocol
+import time
+from collections.abc import Iterator
+from contextlib import closing
+from typing import TYPE_CHECKING, Any
 
 import httpx
 
 # BF007: 跨包 import 改 device_discovery.protocol(BF006 已迁);
 # AD-B9: DeviceUnreachable forward import(本文件 line 99 旧定义删,
 # device_discovery.protocol 下沉;直继承 Exception 脱离 BridgeError 反向依赖)。
+from debug_control_plane.device_discovery.device_pool import DeviceRecord
+from debug_control_plane.device_discovery.discovery.cross_identify import CrossIdentify
 from debug_control_plane.device_discovery.protocol import (
     DebugEvent,
     DeviceUnreachable,
@@ -138,35 +142,6 @@ class DeviceHttpError(BridgeError):
         super().__init__(f"{prefix}{detail}")
 
 
-class DeviceAuthError(DeviceHttpError):
-    """The phone returned a stable debug auth failure code."""
-
-    def __init__(self, status_code: int, body: Any, code: str, message: str = "") -> None:
-        self.code = code
-        super().__init__(status_code, body, message or f" auth_code={code}")
-
-
-class DebugAuthTokenProvider(Protocol):
-    """Per-device debug auth token provider.
-
-    Implementations own storage. DevicePool remains identity-only and must not
-    be used to persist bearer tokens.
-    """
-
-    def get_token(self, device_id: str) -> str | None: ...
-
-    def save_token(
-        self, device_id: str, token: str, metadata: Mapping[str, Any]
-    ) -> None: ...
-
-    def clear_token(self, device_id: str, reason: str) -> None: ...
-
-
-# ---------------------------------------------------------------------------
-# Service
-# ---------------------------------------------------------------------------
-
-
 class BridgeClient:
     """HTTP forwarding client: device_id → phone debug plane 18080.
 
@@ -205,7 +180,6 @@ class BridgeClient:
         client: httpx.Client | None = None,
         request_timeout: float = DEFAULT_REQUEST_TIMEOUT,
         stream_timeout: float = DEFAULT_STREAM_TIMEOUT,
-        token_provider: DebugAuthTokenProvider | None = None,
     ) -> None:
         self._pool = pool
         self._port = port
@@ -217,18 +191,6 @@ class BridgeClient:
             self._owns_client = True
         self._request_timeout = request_timeout
         self._stream_timeout = stream_timeout
-        self._token_provider = token_provider
-
-    def install_token_provider_if_absent(self, provider: DebugAuthTokenProvider) -> None:
-        """Install the MCP default token store without replacing caller policy.
-
-        Business entry points may construct a plain ``BridgeClient``.  The
-        generic MCP assembly owns its own auth lifecycle, so it must guarantee
-        that a token claimed by that lifecycle is available to the retry.
-        """
-        if self._token_provider is None:
-            self._token_provider = provider
-
     # ------------------------------------------------------------------
     # Lifecycle
     # ------------------------------------------------------------------
@@ -251,6 +213,31 @@ class BridgeClient:
     # ------------------------------------------------------------------
     # Identity → IP translation (BF001 ResolveResult three-state)
     # ------------------------------------------------------------------
+
+    def update_discovered_devices(self, usb_candidates, lan_candidates) -> list[DeviceRecord]:
+        """Record an explicit legacy discovery pass, keeping paired USB identities."""
+        records = CrossIdentify().identify(usb_candidates, lan_candidates)
+        paired_hosts = {record.last_known_host for record in records}
+        for candidate in lan_candidates:
+            if candidate.host in paired_hosts:
+                continue
+            target = candidate.network_target
+            records.append(DeviceRecord(
+                device_id=target.device_id or f"lan-{candidate.host}",
+                label=target.device_name or candidate.host,
+                source="auto",
+                last_known_host=candidate.host,
+                hardware_name=target.hardware_name,
+                machine_id=target.machine_id,
+                platform=target.platform,
+                network_target=target,
+            ))
+        now = time.time()
+        for record in records:
+            if record.last_known_host is not None:
+                record.last_seen = now
+            self._pool.upsert(record)
+        return records
 
     def resolve(self, device_id: str) -> str:
         """Resolve ``device_id`` to a current, TTL-fresh host.
@@ -326,26 +313,18 @@ class BridgeClient:
         """
         host = self.resolve(device_id)
         url = self._build_url(host, path)
-        headers = self._auth_headers(device_id)
-        headers.update(
-            selector_headers(
-                capability_id=capability_id,
-                scope=scope,
-                page_id=page_id,
-                scope_revision=scope_revision,
-            )
+        headers = selector_headers(
+            capability_id=capability_id, scope=scope, page_id=page_id, scope_revision=scope_revision
         )
         try:
-            if isinstance(body, (dict, list)):
-                resp = self._client.request(method, url, json=body, headers=headers)
-            else:
-                resp = self._client.request(method, url, content=body, headers=headers)
+            payload = {"json": body} if isinstance(body, (dict, list)) else {"content": body}
+            resp = self._send(method, url, headers=headers, **payload)
         except httpx.HTTPError as exc:
             # Connect refused / DNS / timeout / etc — surface as transport
             # failure so the caller catches a single exception type.
             raise DeviceHttpError(0, None, f"transport: {exc!s}") from exc
-        if resp.status_code >= 400:
-            raise self._http_error(device_id, resp)
+        if resp.status_code >= 300:
+            raise _http_error(resp)
         return _safe_body(resp)
 
     def read(
@@ -388,13 +367,12 @@ class BridgeClient:
         """
         host = self.resolve(device_id)
         url = self._build_url(host, ["hello"])
-        headers = self._auth_headers(device_id)
         try:
-            resp = self._client.get(url, headers=headers)
+            resp = self._send("GET", url)
         except httpx.HTTPError as exc:
             raise DeviceHttpError(0, None, f"transport: {exc!s}") from exc
         if resp.status_code != 200:
-            raise self._http_error(device_id, resp)
+            raise _http_error(resp)
         data = resp.json()
         if not isinstance(data, dict):
             raise DeviceHttpError(
@@ -442,16 +420,12 @@ class BridgeClient:
         """
         host = self.resolve(device_id)
         url = self._build_url(host, ["events"])
-        headers = self._auth_headers(device_id)
         type_set = set(event_types) if event_types else None
         try:
-            with self._client.stream(
-                "GET", url, headers=headers, timeout=self._stream_timeout
-            ) as resp:
-                if resp.status_code >= 400:
-                    # Read the body so the caller sees the error payload.
+            with closing(self._send("GET", url, stream=True, timeout=self._stream_timeout)) as resp:
+                if resp.status_code >= 300:
                     resp.read()
-                    raise self._http_error(device_id, resp)
+                    raise _http_error(resp)
                 for raw_data, _event_field in _iter_sse(resp):
                     try:
                         payload = _parse_json_object(raw_data)
@@ -467,74 +441,23 @@ class BridgeClient:
         except httpx.HTTPError as exc:
             raise DeviceHttpError(0, None, f"transport: {exc!s}") from exc
 
-    def auth_request(
-        self,
-        device_id: str,
-        client_nonce: str,
-        *,
-        client_label: str | None = None,
-        requested_method: str | None = None,
-        requested_path: str | None = None,
-    ) -> Any:
-        """Create a pending App-side authorization request."""
-        body: dict[str, Any] = {"clientNonce": client_nonce}
-        if client_label is not None:
-            body["clientLabel"] = client_label
-        if requested_method is not None:
-            body["requestedMethod"] = requested_method
-        if requested_path is not None:
-            body["requestedPath"] = requested_path
-        return self.invoke(device_id, "POST", ["auth", "request"], body)
-
-    def auth_status(self, device_id: str, request_id: str, client_nonce: str) -> Any:
-        """Poll App-side authorization status."""
-        return self.invoke(
-            device_id,
-            "POST",
-            ["auth", "status"],
-            {"requestId": request_id, "clientNonce": client_nonce},
-        )
-
-    def auth_claim(self, device_id: str, request_id: str, client_nonce: str) -> Any:
-        """Claim an approved App-side authorization token and save it if present."""
-        body = self.invoke(
-            device_id,
-            "POST",
-            ["auth", "claim"],
-            {"requestId": request_id, "clientNonce": client_nonce},
-        )
-        if isinstance(body, dict):
-            token = body.get("token")
-            if isinstance(token, str) and self._token_provider is not None:
-                metadata = {
-                    key: body[key]
-                    for key in ("tokenId", "expiresAt")
-                    if key in body
-                }
-                self._token_provider.save_token(device_id, token, metadata)
-        return body
-
-    # ------------------------------------------------------------------
-    # Internal helpers
-    # ------------------------------------------------------------------
-
-    def _auth_headers(self, device_id: str) -> dict[str, str]:
-        provider = self._token_provider
-        if provider is None:
-            return {}
-        token = provider.get_token(device_id)
-        if not token:
-            return {}
-        return {"Authorization": f"Bearer {token}"}
-
-    def _http_error(self, device_id: str, resp: httpx.Response) -> DeviceHttpError:
-        body = _safe_body(resp)
-        code = _auth_error_code(resp.status_code, body)
-        if code is None:
-            return DeviceHttpError(resp.status_code, body)
-        if code in _CLEAR_TOKEN_AUTH_CODES and self._token_provider is not None:
-            self._token_provider.clear_token(device_id, reason=code)
-        return DeviceAuthError(resp.status_code, body, code=code)
+    def _send(self, method: str, url: str, *, stream=False, **options) -> httpx.Response:
+        request = self._client.build_request(method, url, **options)
+        if (
+            self._client.auth is not None
+            or request.url.userinfo
+            or "Authorization" in request.headers
+            or "Cookie" in request.headers
+        ):
+            raise ValueError("Credentialed HTTP clients are incompatible with legacy debug access")
+        response = self._client.send(request, stream=True, auth=None, follow_redirects=False)
+        if response.status_code in (401, 403):
+            response.close()
+            raise DeviceHttpError(response.status_code, None, " device refused the request")
+        if not stream:
+            with closing(response):
+                response.read()
+        return response
 
     def _build_url(self, host: str, path: list[str]) -> str:
         """Assemble ``http://{host}:{port}/{seg1}/{seg2}...``.
@@ -672,33 +595,8 @@ def _parse_json_object(raw: str) -> dict[str, Any]:
     return parsed
 
 
-def _auth_error_code(status_code: int, body: Any) -> str | None:
-    if status_code not in (401, 403) or not isinstance(body, dict):
-        return None
-    code = body.get("code")
-    if isinstance(code, str) and code in _AUTH_ERROR_CODES:
-        return code
-    return None
-
-
-_AUTH_ERROR_CODES = frozenset(
-    {
-        "authorization_required",
-        "invalid_token",
-        "token_expired",
-        "token_revoked",
-        "authorization_denied",
-        "forbidden",
-    }
-)
-
-_CLEAR_TOKEN_AUTH_CODES = frozenset(
-    {
-        "invalid_token",
-        "token_expired",
-        "token_revoked",
-    }
-)
+def _http_error(response: httpx.Response) -> DeviceHttpError:
+    return DeviceHttpError(response.status_code, _safe_body(response))
 
 
 __all__ = [
@@ -707,8 +605,6 @@ __all__ = [
     "DEFAULT_STREAM_TIMEOUT",
     "BridgeClient",
     "BridgeError",
-    "DebugAuthTokenProvider",
-    "DeviceAuthError",
     "DeviceHttpError",
     "DeviceStale",
     "selector_headers",

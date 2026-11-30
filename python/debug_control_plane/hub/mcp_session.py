@@ -311,12 +311,18 @@ class HubMcpSession:
                 ):
                     candidates.append(cap)
                     break
-        if "scope" in args:
+        requested_scope = args.get("scope")
+        page_id = args.get("page_id")
+        if "page_id" in args and (
+            requested_scope != "page" or not isinstance(page_id, str) or not page_id
+        ):
+            raise SessionError("selector_conflict")
+        if requested_scope is not None:
             candidates = [
                 c
                 for c in candidates
-                if c.get("scope", "app") == args["scope"]
-                and (args["scope"] != "page" or c.get("pageId") == args.get("page_id"))
+                if c.get("scope", "app") == requested_scope
+                and (requested_scope != "page" or c.get("pageId") == page_id)
             ]
         if len(candidates) != 1:
             raise SessionError("capability_selector_ambiguous")
@@ -324,7 +330,7 @@ class HubMcpSession:
         scope = cap.get("scope", "app")
         revision = cap.get("scopeRevision")
         if scope == "page" and (
-            args.get("scope") != "page"
+            requested_scope != "page"
             or not cap.get("pageId")
             or type(revision) is not int
             or args.get("scope_revision") != revision

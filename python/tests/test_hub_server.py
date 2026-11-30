@@ -668,10 +668,13 @@ class ServeHubCLITest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(welcome["type"], "welcome")
                 self.assertGreaterEqual(welcome["generation"], 1)
             async with connect(f"ws://127.0.0.1:{port}/mcp") as mcp:
-                with self.assertRaises(ConnectionClosed):
-                    await mcp.recv()
-                self.assertEqual(mcp.close_code, 1013)
-                self.assertEqual(mcp.close_reason, "session unavailable")
+                await mcp.send(json.dumps({
+                    "jsonrpc": "2.0", "id": 1, "method": "initialize",
+                    "params": {"protocolVersion": "2025-11-25", "capabilities": {},
+                               "clientInfo": {"name": "cli-test", "version": "1"}},
+                }))
+                reply = json.loads(await asyncio.wait_for(mcp.recv(), 5))
+                self.assertEqual(reply["result"]["serverInfo"]["name"], "debug-control-plane-hub")
             proc.send_signal(signal.SIGINT)
             self.assertEqual(proc.wait(timeout=5), 0)
             self.assertEqual(proc.stdout.read(), "")

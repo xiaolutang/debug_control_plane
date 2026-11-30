@@ -356,7 +356,7 @@ class BridgeTest(unittest.IsolatedAsyncioTestCase):
         transport = MagicMock()
         loop = asyncio.get_running_loop()
         with (
-            patch.object(stdio_bridge, "connect", return_value=Connection()),
+            patch.object(stdio_bridge, "_local_connection", return_value=Connection()),
             patch.object(loop, "connect_read_pipe", new=AsyncMock(return_value=(transport, None))),
             patch.object(stdio_bridge.os, "set_blocking", side_effect=OSError("fixture")),
         ):
@@ -445,7 +445,7 @@ class BridgeTest(unittest.IsolatedAsyncioTestCase):
                 roots.add(node.module.split(".")[0])
         self.assertNotIn("debug_control_plane", roots)
         self.assertLessEqual(
-            roots, {"argparse", "asyncio", "os", "sys", "urllib", "anyio", "mcp", "websockets"}
+            roots, {"argparse", "asyncio", "contextlib", "os", "socket", "sys", "urllib", "anyio", "mcp", "websockets"}
         )
 
         probe = (

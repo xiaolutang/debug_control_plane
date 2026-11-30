@@ -1,7 +1,8 @@
-"""R008 BF004 experimental App endpoint only, not production hub."""
+"""WebSocket hub for App connections and local MCP sessions."""
 
 import argparse
 import asyncio
+import ipaddress
 import itertools
 import sys
 
@@ -45,7 +46,14 @@ class HubServer:
 
     async def handle(self, socket):
         if socket.request.path == "/mcp":
-            if self.mcp_handler is None:
+            peer = socket.remote_address
+            try:
+                local = isinstance(peer, tuple) and ipaddress.ip_address(peer[0]).is_loopback
+            except (ValueError, IndexError):
+                local = False
+            if not local or "Origin" in socket.request.headers:
+                await socket.close(code=1008, reason="local MCP client required")
+            elif self.mcp_handler is None:
                 await socket.close(code=1013, reason="session unavailable")
             else:
                 await self.mcp_handler(socket)
@@ -335,8 +343,11 @@ class HubServer:
 
 
 async def serve_hub(host="0.0.0.0", port=18080, *, hub=None):
-    """Serve the hub; MCP assembly (if any) is injected by the caller via ``hub``."""
-    hub = hub or HubServer()
+    """Serve an assembled hub, using the standard MCP tools by default."""
+    if hub is None:
+        from debug_control_plane.mcp_plane.server import create_hub
+
+        hub = create_hub()
     async with await hub.start(host, port) as server:
         if port == 0:
             address = server.sockets[0].getsockname()

@@ -108,6 +108,13 @@ class ControlPlane(
     /** The global event bus hot stream (transports / tests collect). */
     val eventBus: kotlinx.coroutines.flow.SharedFlow<DebugEvent> get() = bus.shared
 
+    fun subscribeHubEvents(eventTypes: Set<String> = emptySet()): HubEventSubscription =
+        bus.subscribeHub(eventTypes = eventTypes)
+
+    fun failHubEventSource(source: Any) = bus.failHubSource(source)
+
+    fun clearHubEventSource(source: Any) = bus.clearHubSource(source)
+
     /** All registered capability ids, in registration order. Legacy/debug view only. */
     val registeredIds: Set<String>
         get() = synchronized(lock) { _capabilities.values.map { it.capability.id }.toSet() }

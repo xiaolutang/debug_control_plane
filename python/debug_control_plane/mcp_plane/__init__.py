@@ -1,14 +1,4 @@
-"""mcp_plane — MCP 适配平面(server/bridge_client/capability_mirror).
-
-模块职责:
-  - server.py: MCP stdio server, R019 8 端点 handler
-  - bridge_client.py: HTTP + SSE 客户端
-  - capability_mirror.py: Capability 镜像 (动态 tools)
-  - semantic_provider.py: BF002 SemanticProvider Protocol (字符串前向引用)
-
-零业务依赖: 不 import 任何业务包(留业务).
-mcp_plane → device_discovery 单向正向依赖.
-"""
+"""MCP hub assembly, semantic tooling and explicit legacy HTTP client."""
 from .bridge_client import (
     BridgeClient,
     BridgeError,
@@ -23,7 +13,7 @@ from .capability_mirror import (
     ToolSpec,
 )
 from .semantic_provider import SemanticProvider
-from .server import McpServer
+from .server import McpServer, create_hub, create_hub_session
 
 __all__ = [
     # bridge_client
@@ -41,4 +31,6 @@ __all__ = [
     "SemanticProvider",
     # server
     "McpServer",
+    "create_hub",
+    "create_hub_session",
 ]
