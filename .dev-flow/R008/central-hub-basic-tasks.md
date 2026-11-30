@@ -607,7 +607,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
   ```
 - 改动理由/上下文：确保原生连接方向及跨进程身份、页面安全和资源生命周期可验证。
 
-## R008-BF027：ci/r008-local-flutter-test.sh — 创建可复用隔离测试助手：在 mktemp 工作区按原相对路径复制当前 dart、flutter_debug_control_plane、kotlin、fixtures 和 python 源码（排除 .venv、build、.dart_tool、.gradle 缓存）；临时 plugin 写 pubspec_overrides.yaml 指向 ../dart，example 使用既有本地路径和 ../../../kotlin composite；支持分别在临时 dart、plugin、example 执行测试，Android integration 从临时 example 启动；trap 清理，原工作区 override 和 lock 不变 `🔧 进行中`
+## R008-BF027：ci/r008-local-flutter-test.sh — 创建可复用隔离测试助手：在 mktemp 工作区按原相对路径复制当前 dart、flutter_debug_control_plane、kotlin、fixtures 和 python 源码（排除 .venv、build、.dart_tool、.gradle 缓存）；临时 plugin 写 pubspec_overrides.yaml 指向 ../dart，example 使用既有本地路径和 ../../../kotlin composite；支持分别在临时 dart、plugin、example 执行测试，Android integration 从临时 example 启动；trap 清理，原工作区 override 和 lock 不变 `✅ 已完成`
 
 - 文件: `ci/r008-local-flutter-test.sh` + `.dev-flow/R008/test-overrides/R008-BF027/unit-flutter.sh` + `.dev-flow/R008/evidence/R008-BF027-unit-flutter-test.log`
 - 改动类型: 修改
@@ -618,7 +618,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
 - risk_tags: []
 - smoke_required: true
 - mode: direct
-- status: in_progress
+- status: completed
 - sourceCapabilities: ["BF304", "BF305"]
 - sourceSlices: ["S03-migration"]
 - sourceDesigns: [".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md", ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"]
