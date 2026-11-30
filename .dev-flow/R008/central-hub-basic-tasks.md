@@ -437,7 +437,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
   ```
 - 改动理由/上下文：实现来源功能节点，接口及失败边界以已审查 design 和 test 设计为准，保持可独立验证。
 
-## R008-BF008：kotlin/src/main/kotlin/com/pantas/debug/controlplane/HubClient.kt — 新增 Kotlin HubClient、安全实例 ID、请求和事件通道、重连与宿主停止 `🔧 进行中`
+## R008-BF008：kotlin/src/main/kotlin/com/pantas/debug/controlplane/HubClient.kt — 新增 Kotlin HubClient、安全实例 ID、请求和事件通道、重连与宿主停止 `✅ 已完成`
 
 - 文件: `kotlin/src/main/kotlin/com/pantas/debug/controlplane/HubClient.kt` + `kotlin/src/test/kotlin/com/pantas/debug/controlplane/HubClientTest.kt` + `.dev-flow/R008/evidence/R008-BF008-unit-android-test.log` + `.dev-flow/R008/test-overrides/R008-BF008/unit-android.sh`
 - 改动类型: 新建
@@ -448,7 +448,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: in_progress
+- status: completed
 - sourceCapabilities: ["BF101", "BF102", "BF103", "BF104", "BF105", "BF106", "BF203", "BF204"]
 - sourceSlices: ["S01-connection", "S02-mcp"]
 - sourceDesigns: [".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md", ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"]
