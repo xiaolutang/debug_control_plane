@@ -30,6 +30,7 @@ test = ["pytest>=7", "pytest-cov>=4", "ruff>=0.4", "pytest-asyncio>=0.23"]
 # 命令名分流的硬约束:AI client config 必须指向业务入口(装业务 capability),
 # 否则 AI 看到 meta tool 但无业务 capability 语义糖。
 debug-control-plane-server = "debug_control_plane.mcp_plane.server:main"
+debug-control-plane-hub = "debug_control_plane.hub.server:main"
 
 [tool.setuptools.packages.find]
 # AD-2 单包双子包(device_discovery + mcp_plane 强耦合,避免版本漂移)

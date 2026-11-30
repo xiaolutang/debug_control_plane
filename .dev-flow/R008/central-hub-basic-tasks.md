@@ -234,7 +234,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
   ```
 - 改动理由/上下文：实现来源功能节点，接口及失败边界以已审查 design 和 test 设计为准，保持可独立验证。
 
-## R008-BF005：python/debug_control_plane/hub/mcp_session.py — 实现每入口独立 MCP Server 和 binding_epoch，实时 snapshot、工具集、旧视图拒绝、事件批处理 `⬜ 待处理`
+## R008-BF005：python/debug_control_plane/hub/mcp_session.py — 实现每入口独立 MCP Server 和 binding_epoch，实时 snapshot、工具集、旧视图拒绝、事件批处理 `✅ 已完成`
 
 - 文件: `python/debug_control_plane/hub/mcp_session.py` + `python/tests/test_hub_mcp_session.py`
 - 改动类型: 新建
@@ -245,7 +245,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF201", "BF202", "BF203", "BF204"]
 - sourceSlices: ["S02-mcp"]
 - sourceDesigns: [".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md", ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"]
