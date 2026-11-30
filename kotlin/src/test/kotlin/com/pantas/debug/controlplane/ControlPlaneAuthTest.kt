@@ -201,6 +201,20 @@ class ControlPlaneAuthTest {
         assertEquals("token_revoked", revoked.code)
     }
 
+    @Test
+    fun hubDispatchBypassesAuthAndExcludesAuthRoutes() = kotlinx.coroutines.runBlocking {
+        val auth = RecordingAuthManager(authorizeDecision = DebugAuthDecision.Denied(401, "authorization_required", "denied"))
+        val plane = newPlane(auth)
+        val legacy = plane.dispatch(get("/state")) as RouteResult.Error
+        assertEquals(401, legacy.statusCode)
+        val before = auth.authorizeRequests.size
+        assertTrue(plane.dispatchHub(get("/state")) is RouteResult.Ok)
+        assertEquals(before, auth.authorizeRequests.size)
+        val blocked = plane.dispatchHub(post("/auth/request")) as RouteResult.Error
+        assertEquals(404, blocked.statusCode)
+        assertEquals(before, auth.authorizeRequests.size)
+    }
+
     private fun newPlane(auth: DebugAuthManager?): ControlPlane =
         ControlPlane(
             transport = transport,

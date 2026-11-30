@@ -4,8 +4,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -90,6 +97,13 @@ class ControlPlane(
 
     /** Monotonic registry mirror revision for scope-aware capability metadata. */
     private var scopeRevision: Long = 0L
+    private var nextCloseId = 0L
+    private val closing = mutableMapOf<String, Pair<CapabilityEntry, CompletableDeferred<Unit>>>()
+    private val closingJobs = mutableMapOf<String, Job?>()
+    private var nextInvocationId = 0L
+    private val invocations = mutableMapOf<String, CapabilityEntry>()
+    private var stoppingRegistry = false
+    private var stopCompletion: CompletableDeferred<Unit>? = null
 
     /** The global event bus hot stream (transports / tests collect). */
     val eventBus: kotlinx.coroutines.flow.SharedFlow<DebugEvent> get() = bus.shared
@@ -109,12 +123,15 @@ class ControlPlane(
      * startup-time semantics, not an HTTP error).
      */
     fun register(cap: Capability) {
+        val declarations = cap.resources().map { it.toDeclMap() }
+        val commands = cap.commands().map { it.toDeclMap() }
         // BF002-4: one collection job per capability, forwarding into the
         // bus (hot-source consumer side; the plane assigns the sequence).
         // Job created + stored inside the same lock as the registry insert,
         // so a concurrent unregister of the same id can never miss it (an
         // orphaned, uncancelled collection job would leak the capability).
         val entry = synchronized(lock) {
+            check(!stoppingRegistry) { "plane_stopping" }
             val key = ScopedCapabilityKey.from(cap.scope, cap.id)
             require(!_capabilities.containsKey(key)) {
                 "Capability already registered: ${key.describe()}"
@@ -124,6 +141,15 @@ class ControlPlane(
                 scope = cap.scope,
                 scopeRevision = ++scopeRevision,
             )
+            inserted.declaration = buildMap {
+                put("id", cap.id)
+                put("scope", inserted.scope.type.wireValue)
+                if (inserted.scope.type == CapabilityScopeType.PAGE) put("pageId", inserted.scope.pageId)
+                if (inserted.scope.pageName != null) put("pageName", inserted.scope.pageName)
+                put("scopeRevision", inserted.scopeRevision)
+                put("resources", declarations)
+                put("commands", commands)
+            }
             _capabilities[key] = inserted
             _eventSubscriptions[key] = scope.launch {
                 cap.events().collect { raw ->
@@ -142,14 +168,60 @@ class ControlPlane(
 
     /** Unregister one scoped capability. Missing scoped keys are a no-op. */
     fun unregisterScoped(scope: CapabilityScope, capabilityId: String) {
-        val removed = synchronized(lock) {
+        val id = synchronized(lock) {
             val key = ScopedCapabilityKey.from(scope, capabilityId)
-            val entry = _capabilities.remove(key) ?: return
-            _eventSubscriptions.remove(key)?.cancel()
-            scopeRevision += 1
-            entry to scopeRevision
+            if (!_capabilities.containsKey(key)) return
+            closeBegin(scope, capabilityId)
         }
-        emitScopeChanged("unregistered", removed.first, removed.second)
+        // Fire-and-forget: a concurrent stop() may drain this same closeId
+        // first, after which closeAwait legitimately reports
+        // unknown_close_id — the close is complete either way, so the
+        // outcome must not surface as an unhandled coroutine exception.
+        this.scope.launch { try { closeAwait(id) } catch (_: IllegalStateException) { } }
+    }
+
+    /** Consistent declaration snapshot; never invokes capability state handlers. */
+    fun capabilitySnapshot(): Map<String, Any?> = synchronized(lock) {
+        mapOf("registryRevision" to scopeRevision, "capabilities" to _capabilities.values.map { deepCopyDeclaration(it.declaration) })
+    }
+
+    @JvmOverloads
+    fun closeBegin(scope: CapabilityScope, capabilityId: String, invocationId: String? = null): String {
+        val (id, entry, revision) = synchronized(lock) {
+            if (invocationId != null && !invocations.containsKey(invocationId)) throw IllegalStateException("unknown_invocation_id")
+            val key = ScopedCapabilityKey.from(scope, capabilityId)
+            val entry = _capabilities.remove(key) ?: throw IllegalStateException("capability_not_found")
+            val collector = _eventSubscriptions.remove(key)
+            collector?.cancel()
+            val completion = CompletableDeferred<Unit>()
+            if (entry.inFlight == 0) completion.complete(Unit)
+            val id = "close-${++nextCloseId}"
+            closing[id] = entry to completion
+            closingJobs[id] = collector
+            Triple(id, entry, ++scopeRevision)
+        }
+        emitScopeChanged("unregistered", entry, revision)
+        return id
+    }
+
+    suspend fun currentPageInvocationId(): String? = currentCoroutineContext()[PageInvocation]?.id
+
+    @JvmOverloads
+    suspend fun closeAwait(closeId: String, invocationId: String? = null) {
+        val item = synchronized(lock) { closing[closeId] } ?: throw IllegalStateException("unknown_close_id")
+        val current = currentCoroutineContext()[PageInvocation]
+        if (current != null && invocationId != null && current.id != invocationId) throw IllegalStateException("invocation_identity_mismatch")
+        val id = current?.id ?: invocationId
+        if (id != null) {
+            val entry = synchronized(lock) { invocations[id] } ?: throw IllegalStateException("unknown_invocation_id")
+            if (entry === item.first) throw IllegalStateException("scope_close_reentrant")
+        }
+        val collector = synchronized(lock) { closingJobs[closeId] }
+        item.second.await()
+        collector?.join()
+        synchronized(lock) {
+            if (closing[closeId] === item) { closing.remove(closeId); closingJobs.remove(closeId) }
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -227,11 +299,13 @@ class ControlPlane(
     private suspend fun doStart(port: Int, attempt: Any): java.net.URI {
         // Cancel a stale pipe from an earlier start/stop cycle first —
         // otherwise a restart would leak the old bus->transport collector.
-        pipeJob?.cancel()
         configureEventsPreflight()
         transport.listen(::dispatch)
-        val pipe = bus.pipeTo(scope, transport)
-        pipeJob = pipe
+        val pipe = synchronized(lifecycleLock) {
+            if (startAttempt !== attempt) throw kotlinx.coroutines.CancellationException("start superseded by stop")
+            pipeJob?.cancel()
+            bus.pipeTo(scope, transport).also { pipeJob = it }
+        }
         val uri = transport.bind(port)
         val stale = synchronized(lifecycleLock) { startAttempt !== attempt }
         if (stale) {
@@ -254,26 +328,52 @@ class ControlPlane(
 
     /** Stop the transport and tear down event subscriptions. */
     suspend fun stop() {
-        synchronized(lifecycleLock) {
-            // Design hard rule 3: cancel an in-flight bind BEFORE clearing —
-            // otherwise the bind could complete after stop and cache a URI
-            // for a server that was already torn down. The rotated
-            // `startAttempt` is the backstop: even if the cancelled bind
-            // still runs to completion (cancellation is cooperative), its
-            // cache writes are rejected as stale.
-            startJob?.cancel()
-            startJob = null
-            startAttempt = Any()
-            startResult = null
-            startFailure = null
+        if (currentCoroutineContext()[PageInvocation] != null) throw IllegalStateException("scope_close_reentrant")
+        val (owner, completion, drainIds) = synchronized(lock) {
+            val current = stopCompletion
+            if (current != null) return@synchronized Triple(false, current, emptyList<String>())
+            val result = CompletableDeferred<Unit>()
+            stopCompletion = result
+            stoppingRegistry = true
+            val pages = _capabilities.values.filter { it.scope.type == CapabilityScopeType.PAGE }
+            pages.forEach { closeBegin(it.scope, it.capability.id) }
+            Triple(true, result, closing.keys.toList())
         }
-        transport.close()
-        pipeJob?.cancel()
-        pipeJob = null
-        synchronized(lock) {
-            _eventSubscriptions.values.forEach { it.cancel() }
-            _eventSubscriptions.clear()
-            _capabilities.clear()
+        if (!owner) { completion.await(); return }
+        withContext(NonCancellable) {
+            var failure: Throwable? = null
+            try {
+                synchronized(lifecycleLock) {
+                    startJob?.cancel(); startJob = null; startAttempt = Any()
+                    startResult = null; startFailure = null
+                }
+                val pipe = synchronized(lifecycleLock) { pipeJob.also { pipeJob = null } }
+                pipe?.cancel()
+                try { transport.close() } catch (error: Throwable) { failure = error }
+                pipe?.join()
+                val jobs = synchronized(lock) {
+                    val copy = _eventSubscriptions.values.toList()
+                    copy.forEach { it.cancel() }
+                    _eventSubscriptions.clear()
+                    if (_capabilities.isNotEmpty()) scopeRevision++
+                    _capabilities.clear()
+                    copy
+                }
+                jobs.forEach { it.join() }
+                for (id in drainIds) {
+                    val item = synchronized(lock) { closing[id] }
+                    val job = synchronized(lock) { closingJobs[id] }
+                    item?.second?.await(); job?.join()
+                    synchronized(lock) { if (closing[id] === item) { closing.remove(id); closingJobs.remove(id) } }
+                }
+                if (failure != null) throw failure
+                completion.complete(Unit)
+            } catch (error: Throwable) {
+                completion.completeExceptionally(error)
+                throw error
+            } finally {
+                synchronized(lock) { stoppingRegistry = false; if (stopCompletion === completion) stopCompletion = null }
+            }
         }
     }
 
@@ -286,14 +386,23 @@ class ControlPlane(
      * declaration. Public so transports (and tests) can drive the plane
      * without going through [Transport.listen].
      */
-    suspend fun dispatch(req: RouteRequest): RouteResult {
+    suspend fun dispatch(req: RouteRequest): RouteResult = dispatchInternal(req, hub = false)
+
+    /** Hub-only entry: never invokes the legacy auth gate or exposes auth routes. */
+    suspend fun dispatchHub(req: RouteRequest): RouteResult = dispatchInternal(req, hub = true)
+
+    private suspend fun dispatchInternal(req: RouteRequest, hub: Boolean): RouteResult {
         return try {
             val routeClass = DebugAuth.classifyRoute(req.method, req.segments)
+            if (hub && req.segments.firstOrNull() == "auth") return RouteResult.error(404, "not_found", "Endpoint was not found.")
+            if (hub && req.method == "GET" && req.segments == listOf("hello")) return RouteResult.Ok(fullHello(req))
+            if (hub && req.method == "GET" && req.segments == listOf("state")) return RouteResult.Ok(handleState(req))
+            if (hub && req.method == "GET" && req.segments == listOf("events")) return RouteResult.Ok(handleEvents(req))
             // System routes — handled by the plane itself, GET-only, exact
             // segment match, priority over capability routes (§1.1).
-            matchSystemRoute(req.method, req.segments)?.let { return it(req) }
+            if (!hub) matchSystemRoute(req.method, req.segments)?.let { return it(req) }
 
-            if (routeClass == DebugAuthRouteClass.SENSITIVE) {
+            if (!hub && routeClass == DebugAuthRouteClass.SENSITIVE) {
                 authorize(req)?.let { denied ->
                     return RouteResult.error(denied.statusCode, denied.code, denied.message)
                 }
@@ -308,6 +417,8 @@ class ControlPlane(
             RouteResult.error(404, "not_found", "Endpoint was not found.")
         } catch (error: RouteFailure) {
             RouteResult.error(error.statusCode, error.code, error.message ?: "route failure")
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Throwable) {
             RouteResult.error(500, "internal_error", error.toString())
         }
@@ -515,7 +626,7 @@ class ControlPlane(
 
     private fun RouteDecl.toDeclMap(): Map<String, Any?> = buildMap {
         put("method", method)
-        put("path", path)
+        put("path", path.toList())
         if (description != null) put("description", description)
     }
 
@@ -545,25 +656,41 @@ class ControlPlane(
         }
 
         val result = dispatchFlat(req, listOf(entry))
+        if (result == null && key.scope == CapabilityScopeType.PAGE && synchronized(lock) { _capabilities[key] !== entry }) {
+            return RouteResult.error(410, "page_capability_gone", "Page capability is no longer available. Refresh /hello before invoking tools.")
+        }
         return result ?: RouteResult.error(404, "not_found", "Endpoint was not found.")
     }
 
     private suspend fun dispatchFlat(req: RouteRequest, entries: List<CapabilityEntry>): RouteResult? {
-        return when (req.method) {
-            "GET" -> {
-                for (entry in entries) {
-                    dispatchResources(req, entry.capability)?.let { return it }
+        if (req.method != "GET" && req.method != "POST") return null
+        for (entry in entries) {
+            val page = entry.scope.type == CapabilityScopeType.PAGE
+            val invocation = if (page) synchronized(lock) {
+                val key = ScopedCapabilityKey.from(entry.scope, entry.capability.id)
+                if (_capabilities[key] !== entry) null else {
+                    entry.inFlight++
+                    val id = "invocation-${++nextInvocationId}"
+                    invocations[id] = entry
+                    id
                 }
-                null
-            }
-            "POST" -> {
-                for (entry in entries) {
-                    dispatchCommands(req, entry.capability)?.let { return it }
+            } else null
+            if (page && invocation == null) continue
+            try {
+                val invoke: suspend () -> RouteResult? = {
+                    if (req.method == "GET") dispatchResources(req, entry.capability) else dispatchCommands(req, entry.capability)
                 }
-                null
+                val result = if (page) withContext(PageInvocation(entry, invocation!!)) { invoke() } else invoke()
+                if (result != null) return result
+            } finally {
+                if (page) synchronized(lock) {
+                    invocations.remove(invocation)
+                    entry.inFlight--
+                    if (entry.inFlight == 0) closing.values.filter { it.first === entry }.forEach { it.second.complete(Unit) }
+                }
             }
-            else -> null
         }
+        return null
     }
 
     private suspend fun dispatchResources(req: RouteRequest, cap: Capability): RouteResult? {
@@ -630,11 +757,24 @@ class ControlPlane(
     }
 }
 
-private data class CapabilityEntry(
+private class PageInvocation(val entry: CapabilityEntry, val id: String) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<PageInvocation>
+}
+
+private fun deepCopyDeclaration(value: Any?): Any? = when (value) {
+    is Map<*, *> -> value.entries.associate { it.key to deepCopyDeclaration(it.value) }
+    is List<*> -> value.map { deepCopyDeclaration(it) }
+    else -> value
+}
+
+private class CapabilityEntry(
     val capability: Capability,
     val scope: CapabilityScope,
     val scopeRevision: Long,
-)
+) {
+    lateinit var declaration: Map<String, Any?>
+    var inFlight: Int = 0
+}
 
 private data class ScopedCapabilityKey(
     val scope: CapabilityScopeType,

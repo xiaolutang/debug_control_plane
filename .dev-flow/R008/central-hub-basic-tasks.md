@@ -269,7 +269,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
   ```
 - 改动理由/上下文：实现来源功能节点，接口及失败边界以已审查 design 和 test 设计为准，保持可独立验证。
 
-## R008-BF006：python/debug_control_plane/hub/stdio_bridge.py — 实现只转发 MCP JSON-RPC 消息的 stdio 到本机 WebSocket 薄入口和关闭传播 `⬜ 待处理`
+## R008-BF006：python/debug_control_plane/hub/stdio_bridge.py — 实现只转发 MCP JSON-RPC 消息的 stdio 到本机 WebSocket 薄入口和关闭传播 `✅ 已完成`
 
 - 文件: `python/debug_control_plane/hub/stdio_bridge.py` + `python/tests/test_hub_stdio_bridge.py` + `python/pyproject.toml`
 - 改动类型: 新建
@@ -280,7 +280,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF201", "BF202"]
 - sourceSlices: ["S02-mcp"]
 - sourceDesigns: [".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md", ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"]
