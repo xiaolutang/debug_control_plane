@@ -1,0 +1,88 @@
+---
+type: test-log
+task_id: R008-BF013
+layer: unit
+domain: flutter
+run_at: 2026-11-30T17:40:27Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R008-BF013 (unit.flutter)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.unit.flutter
+
+## Test Command Source
+- path: .dev-flow/R008/test-overrides/R008-BF013/unit-flutter.sh
+- command: bash .dev-flow/R008/test-overrides/R008-BF013/unit-flutter.sh
+
+## Setup
+- command: （跳过）
+- exit: N/A
+
+## Test
+- command: bash .dev-flow/R008/test-overrides/R008-BF013/unit-flutter.sh
+- exit: 0
+- passed: 85
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+PASS native_control_plane_bridge_test.dart: event pump lifecycle dispose stops all event pumps
+PASS channel_protocol_alignment_test.dart: channel names aligned
+PASS channel_protocol_alignment_test.dart: forward methods (Dart -> native) aligned
+PASS channel_protocol_alignment_test.dart: reverse invokes (native -> Dart) aligned
+PASS channel_protocol_alignment_test.dart: hub lifecycle constants aligned
+PASS channel_protocol_alignment_test.dart: routeKind literals aligned
+PASS page_capability_scope_test.dart: PageCapabilityScope construction blank pageId throws ArgumentError before any channel traffic
+PASS channel_protocol_alignment_test.dart: PlatformException codes aligned
+PASS page_capability_scope_test.dart: PageCapabilityScope construction valid pageId exposes identity and initial state getters
+PASS channel_protocol_alignment_test.dart: authPolicy arg name and wire values aligned (R006-FF001)
+PASS native_hub_bridge_test.dart: start uses native channel and rejects concurrent start
+PASS page_capability_scope_test.dart: registerAll payloads sends capability.register with scope=page/pageId/pageName per cap
+PASS page_capability_scope_test.dart: registerAll payloads omits pageName payload field when null
+PASS native_hub_bridge_test.dart: hub stop and restart preserve engine identity and registrations
+PASS page_capability_scope_test.dart: registerAll payloads eager state push carries the same page identity
+PASS page_capability_scope_test.dart: dispose payloads and cross-scope isolation unregisters each capId with {capId, scope=page, pageId}
+PASS native_hub_bridge_test.dart: legacy registration survives hub start and waits for close drain
+PASS page_capability_scope_test.dart: dispose payloads and cross-scope isolation disposing page A leaves page B (same capIds) and app entries intact
+PASS native_hub_bridge_test.dart: stop invalidates a late hub start response
+PASS page_capability_scope_test.dart: dispose payloads and cross-scope isolation multiple page scopes coexist independently across full lifecycle
+PASS page_capability_scope_test.dart: idempotence and pre-check errors (KD-2) identical capId sequence replay is a no-op (zero messages)
+PASS native_hub_bridge_test.dart: queued event retains original registration across re-registration
+PASS page_capability_scope_test.dart: idempotence and pre-check errors (KD-2) reordered or extended sequences throw StateError with zero messages
+PASS page_capability_scope_test.dart: idempotence and pre-check errors (KD-2) duplicate capId inside the input list throws in pre-check (zero messages)
+PASS native_hub_bridge_test.dart: event pump exposes native rejection and overflow without uncaught errors
+PASS page_capability_scope_test.dart: idempotence and pre-check errors (KD-2) input overlapping registered list throws in pre-check (zero messages)
+PASS native_hub_bridge_test.dart: unknown registration retains handler until native abort is confirmed
+PASS page_capability_scope_test.dart: idempotence and pre-check errors (KD-2) registerAll after dispose throws StateError (zero messages)
+PASS native_hub_bridge_test.dart: committed registration is retained until closeAwait completes
+PASS page_capability_scope_test.dart: idempotence and pre-check errors (KD-2) second dispose is a no-op with zero messages
+PASS native_hub_bridge_test.dart: prepared handler accepts matching callback before commit reply and rejects stale epoch
+PASS page_capability_scope_test.dart: send-phase bridge failure (partial registration accepted) failure on second cap wraps StateError listing registered capIds; list stays consistent
+PASS page_capability_scope_test.dart: registeredCount / isDisposed consistency (KD-5 data source) tracks full lifecycle step by step
+PASS bridge_capability_test.dart: BridgeCapability forwards id/resources/commands/state from inner
+PASS bridge_capability_test.dart: D2 single-subscription: first events access returns the stream
+PASS bridge_capability_test.dart: D2 single-subscription: second events access throws StateError
+PASS bridge_capability_test.dart: D2 single-subscription: throws even if first stream never listened
+PASS hub_registration_test.dart: prepare before start serves committed calls and live state before register reply
+PASS hub_registration_test.dart: lost commit and absent resolution keep original handler; committed activates exactly once
+PASS hub_registration_test.dart: Zone sends the original invocation through both close phases after await
+PASS hub_registration_test.dart: pending stop retains admitted handler; restart publishes only desired declarations and rotates event identities
+PASS hub_registration_test.dart: queries and notifications reject stale native operations and epochs before handshake
+85 passed, 0 failed (Flutter test events)
+376accaed71691437e63a6f426dd556cd6095e2592899899c7c1d390fd09d7bf  dart/pubspec.lock
+absent  dart/pubspec_overrides.yaml
+9470ae0bab7057b95cfcbbdfc98b8578bfe8ea297b49e2dc84ac264cd0cbdbb7  flutter_debug_control_plane/pubspec.lock
+absent  flutter_debug_control_plane/pubspec_overrides.yaml
+a0e33c83684be7b586dfff500c287902642af8ba35cc8fb6067a120d5f840d9c  flutter_debug_control_plane/example/pubspec.lock
+absent  flutter_debug_control_plane/example/pubspec_overrides.yaml
+PASS temporary workspace removed; source locks and overrides verified against pre-run snapshot
+```

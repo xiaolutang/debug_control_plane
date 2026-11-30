@@ -33,6 +33,13 @@ class _RouteCap extends _Cap {
       ];
 }
 
+int _operation = 0;
+Map<String, Object?> _starting(int epoch) => {
+      'engineEpoch': epoch,
+      'operationId': 'start-${++_operation}',
+      'phase': 'connecting'
+    };
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final messenger =
@@ -54,7 +61,7 @@ void main() {
     final bridge = NativeControlPlaneBridge();
     final first = start(bridge);
     await expectLater(start(bridge), throwsStateError);
-    pending.complete({'engineEpoch': 7});
+    pending.complete(_starting(7));
     expect(await first, 7);
     await bridge.stop();
     await bridge.dispose();
@@ -67,9 +74,12 @@ void main() {
       sent.add(call.method);
       switch (call.method) {
         case kMethodPlaneStartHub:
-          return {'engineEpoch': 7};
+          return _starting(7);
         case kMethodCapabilityRegister:
-          return {'status': 'committed'};
+          return {
+            'status': 'committed',
+            'eventToken': (call.arguments as Map)['eventToken']
+          };
         case kMethodCapabilityCloseBegin:
           return {'closeId': 'c'};
         default:
@@ -96,7 +106,7 @@ void main() {
       calls.add(call);
       switch (call.method) {
         case kMethodPlaneStartHub:
-          return {'engineEpoch': 7};
+          return _starting(7);
         case kMethodCapabilityCloseBegin:
           return {'closeId': 'legacy-close'};
         case kMethodCapabilityCloseAwait:
@@ -149,7 +159,7 @@ void main() {
     final error = expectLater(startResult, throwsStateError);
     await bridge.stop();
     expect(sent, contains('plane.stopHub'));
-    pending.complete({'engineEpoch': 7});
+    pending.complete(_starting(7));
     await error;
     await bridge.dispose();
   });
@@ -162,10 +172,13 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       switch (call.method) {
         case kMethodPlaneStartHub:
-          return {'engineEpoch': 7};
+          return _starting(7);
         case kMethodCapabilityRegister:
           sent.add(Map.from(call.arguments as Map));
-          return {'status': 'committed'};
+          return {
+            'status': 'committed',
+            'eventToken': (call.arguments as Map)['eventToken']
+          };
         case kMethodEventsEmit:
           sent.add(Map.from(call.arguments as Map));
           return pendingEvent.future;
@@ -197,6 +210,8 @@ void main() {
         throwsStateError);
     expect(sent[1]['registrationId'], sent[0]['registrationId']);
     expect(sent[1]['engineEpoch'], 7);
+    expect(sent[0]['eventToken'], oldBinding.registrationId);
+    expect(sent[1]['eventToken'], oldBinding.registrationId);
     expect(sent[2]['registrationId'], isNot(sent[0]['registrationId']));
     pendingEvent.complete(null);
     await bridge.closeAwait(await bridge.closeBegin('demo'));
@@ -212,9 +227,12 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       switch (call.method) {
         case kMethodPlaneStartHub:
-          return {'engineEpoch': 7};
+          return _starting(7);
         case kMethodCapabilityRegister:
-          return {'status': 'committed'};
+          return {
+            'status': 'committed',
+            'eventToken': (call.arguments as Map)['eventToken']
+          };
         case kMethodCapabilityCloseBegin:
           return {'closeId': 'c'};
         case kMethodEventsEmit:
@@ -251,7 +269,7 @@ void main() {
     var resolution = 'indeterminate';
     String? registrationId;
     messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == kMethodPlaneStartHub) return {'engineEpoch': 7};
+      if (call.method == kMethodPlaneStartHub) return _starting(7);
       if (call.method == kMethodCapabilityRegister) {
         registrationId = (call.arguments as Map)['registrationId'] as String;
         throw PlatformException(code: 'lost_response');
@@ -279,9 +297,12 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       switch (call.method) {
         case kMethodPlaneStartHub:
-          return {'engineEpoch': 9};
+          return _starting(9);
         case kMethodCapabilityRegister:
-          return {'status': 'committed'};
+          return {
+            'status': 'committed',
+            'eventToken': (call.arguments as Map)['eventToken']
+          };
         case kMethodCapabilityCloseBegin:
           return {'closeId': 'close-1'};
         case kMethodCapabilityCloseAwait:
@@ -313,7 +334,7 @@ void main() {
       calls.add(call);
       switch (call.method) {
         case kMethodPlaneStartHub:
-          return {'engineEpoch': 5};
+          return _starting(5);
         case kMethodCapabilityRegister:
           registrationId = (call.arguments as Map)['registrationId'] as String;
           return pending.future;
@@ -369,7 +390,7 @@ void main() {
         .last
         .arguments as Map;
     expect((stale['error'] as Map)['code'], 'page_capability_gone');
-    pending.complete({'status': 'committed'});
+    pending.complete({'status': 'committed', 'eventToken': registrationId});
     await registering;
     final close = await bridge.closeBegin('demo');
     await bridge.closeAwait(close);
