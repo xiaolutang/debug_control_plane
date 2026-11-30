@@ -1,0 +1,51 @@
+---
+type: test-log
+task_id: R008-BF008
+layer: unit
+domain: android
+run_at: 2026-11-30T08:06:21Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R008-BF008 (unit.android)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.unit.android
+
+## Test Command Source
+- path: .dev-flow/R008/test-overrides/R008-BF008/unit-android.sh
+- command: bash .dev-flow/R008/test-overrides/R008-BF008/unit-android.sh
+
+## Setup
+- command: （跳过）
+- exit: N/A
+
+## Test
+- command: bash .dev-flow/R008/test-overrides/R008-BF008/unit-android.sh
+- exit: 0
+- passed: 186
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+> Task :kotlin:test
+> Task :kotlin:build
+BUILD SUCCESSFUL in 10s
+_kotlin_test: 18 JUnit XML reports, tests=186, failures=0, errors=0, skipped=0
+HubClientTest.cancelBeforeCollectionUnregistersOnStopDisconnectAndUnsubscribe PASS
+HubClientTest.hostStartsDirectLocalSessionAndOwnsQueriesEventsAndReconnect PASS
+HubClientTest.identityUsesSixteenBytesAndPropagatesRandomSourceFailure PASS
+HubClientTest.inFlightLimitIncludesHandlersFromPreviousConnections PASS
+HubClientTest.nonLoopbackOrChangedPathIsRejectedBeforeDial PASS
+HubClientTest.reconnectsWhileOldHandlerHoldsLeaseAndStopWaitsForCleanup PASS
+HubClientTest.redirectDoesNotOpenAnotherLocalEndpoint PASS
+HubClientTest.thirtySecondSilenceReconnectsAndStopCancelsBackoff PASS
+186 passed, 0 failed
+```
