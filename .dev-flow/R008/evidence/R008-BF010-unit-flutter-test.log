@@ -1,0 +1,46 @@
+---
+type: test-log
+task_id: R008-BF010
+layer: unit
+domain: flutter
+run_at: 2026-11-30T10:03:58Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R008-BF010 (unit.flutter)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.unit.flutter
+
+## Test Command Source
+- path: .dev-flow/R008/test-overrides/R008-BF010/unit-flutter.sh
+- command: bash .dev-flow/R008/test-overrides/R008-BF010/unit-flutter.sh
+
+## Setup
+- command: （跳过）
+- exit: N/A
+
+## Test
+- command: bash .dev-flow/R008/test-overrides/R008-BF010/unit-flutter.sh
+- exit: 0
+- passed: 141
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+PASS Dart Hub source, drivers, exports and callers removed; Kotlin interop peer retained
+Running fvm flutter test in /var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r008-flutter.CXvsTa7c/dart
+success ControlPlane register/unregister snapshots contain a single committed revision and isolated declarations
+success ControlPlane capability dispatch selector headers dispatch to the requested page capability
+success close hides the page and drains only the old registration after caller timeout
+success HttpSseTransport bind/listen/close GET routes flow through handler and produce JSON body
+success HttpSseTransport /events hijack null preflight preserves connected first frame
+141 passed, 0 failed, 0 skipped
+```
