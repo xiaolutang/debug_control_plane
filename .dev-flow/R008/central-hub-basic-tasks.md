@@ -200,7 +200,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
   ```
 - 改动理由/上下文：实现来源功能节点，接口及失败边界以已审查 design 和 test 设计为准，保持可独立验证。
 
-## R008-BF004：python/debug_control_plane/hub/server.py — 实现中心 WebSocket /app 与 /mcp、握手、请求分发、订阅/确认超时、心跳及 CLI 启停 `⬜ 待处理`
+## R008-BF004：python/debug_control_plane/hub/server.py — 实现中心 WebSocket /app 与 /mcp、握手、请求分发、订阅/确认超时、心跳及 CLI 启停 `✅ 已完成`
 
 - 文件: `python/debug_control_plane/hub/server.py` + `python/tests/test_hub_server.py`
 - 改动类型: 新建
@@ -211,7 +211,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF101", "BF103", "BF104", "BF105", "BF106", "BF203", "BF204"]
 - sourceSlices: ["S01-connection", "S02-mcp"]
 - sourceDesigns: [".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md", ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"]
