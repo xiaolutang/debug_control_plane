@@ -72,6 +72,8 @@ open class NativeControlPlaneBridge(
 
     /** Per-scoped-key hot event flows (Dart -> native upstream) — R003-FF002 KD-4. */
     val eventFlows = ConcurrentHashMap<BridgeCapabilityIdentity, MutableSharedFlow<DebugEvent>>()
+    private val overflowedEvents = mutableSetOf<BridgeCapabilityIdentity>()
+    private val failedPlanes = mutableMapOf<BridgeCapabilityIdentity, ControlPlane>()
 
     /** Monotonic reqId allocator (starts at 1; 0 is never a valid reqId). */
     private val nextReqId = AtomicLong(1)
@@ -93,13 +95,30 @@ open class NativeControlPlaneBridge(
     fun registeredEventFlow(identity: BridgeCapabilityIdentity): MutableSharedFlow<DebugEvent>? =
         eventFlows[identity]
 
+    @Synchronized
+    fun emitEvent(identity: BridgeCapabilityIdentity, flow: MutableSharedFlow<DebugEvent>, event: DebugEvent): Boolean {
+        if (identity in overflowedEvents || eventFlows[identity] !== flow) return false
+        if (!flow.tryEmit(event)) {
+            overflowedEvents.add(identity)
+            PlaneCarrier.plane?.let { plane ->
+                failedPlanes[identity] = plane
+                plane.failHubEventSource(this to identity)
+            }
+            return false
+        }
+        return true
+    }
+
     /**
      * Drop a capability's event flow + fail **its own** pending invokes
      * (unregister path), keyed by the full scoped [identity] — R003-FF002
      * KD-4: an app teardown must not touch a page capability sharing the
      * same capId, and vice versa.
      */
+    @Synchronized
     fun teardownCapability(identity: BridgeCapabilityIdentity) {
+        overflowedEvents.remove(identity)
+        failedPlanes.remove(identity)?.clearHubEventSource(this to identity)
         eventFlows.remove(identity)
         // Only the invokes belonging to this scoped key fail — killing every
         // pending entry here would also abort in-flight reverse invokes of
@@ -133,6 +152,30 @@ open class NativeControlPlaneBridge(
         ),
     )
 
+    override suspend fun invokeLegacyHandler(
+        identity: BridgeCapabilityIdentity, routeKind: String, routeIndex: Int, context: RouteContext, invocationId: String?,
+    ): Map<String, Any?> = reverseInvoke(
+        ChannelProtocol.CAPABILITY_INVOKE,
+        scopeAwarePayload(identity) + mapOf(
+            "routeKind" to routeKind, "routeIndex" to routeIndex,
+            "pathParams" to context.pathParams, "body" to context.body,
+            ChannelProtocol.INVOCATION_ID to invocationId,
+        ),
+    )
+
+    override suspend fun invokeHubHandler(
+        identity: BridgeCapabilityIdentity, routeKind: String, routeIndex: Int, context: RouteContext,
+        registrationId: String, engineEpoch: Long, invocationId: String?,
+    ): Map<String, Any?> = reverseInvoke(
+        ChannelProtocol.CAPABILITY_INVOKE,
+        scopeAwarePayload(identity) + mapOf(
+            "routeKind" to routeKind, "routeIndex" to routeIndex,
+            "pathParams" to context.pathParams, "body" to context.body,
+            ChannelProtocol.REGISTRATION_ID to registrationId, ChannelProtocol.ENGINE_EPOCH to engineEpoch,
+            ChannelProtocol.INVOCATION_ID to invocationId,
+        ),
+    )
+
     // -------------------------------------------------------------------------
     // Reverse invoke: state pull (rare — Dart pushes eagerly, §3.2.4)
     // -------------------------------------------------------------------------
@@ -140,6 +183,11 @@ open class NativeControlPlaneBridge(
     override suspend fun pullState(identity: BridgeCapabilityIdentity): Map<String, Any?> = reverseInvoke(
         ChannelProtocol.CAPABILITY_STATE_PULL,
         scopeAwarePayload(identity),
+    )
+
+    override suspend fun pullHubState(identity: BridgeCapabilityIdentity, registrationId: String, engineEpoch: Long): Map<String, Any?> = reverseInvoke(
+        ChannelProtocol.CAPABILITY_STATE_PULL,
+        scopeAwarePayload(identity) + mapOf(ChannelProtocol.REGISTRATION_ID to registrationId, ChannelProtocol.ENGINE_EPOCH to engineEpoch),
     )
 
     /**
@@ -170,7 +218,8 @@ open class NativeControlPlaneBridge(
     private suspend fun reverseInvoke(method: String, args: Map<String, Any?>): Map<String, Any?> {
         val reqId = nextReqId.getAndIncrement()
         val owner = reverseInvokeOwner(args)
-        val deferred = OwnedDeferred(owner)
+        val deferred = OwnedDeferred(owner, args[ChannelProtocol.REGISTRATION_ID] as? String,
+            (args[ChannelProtocol.ENGINE_EPOCH] as? Number)?.toLong(), args[ChannelProtocol.INVOCATION_ID] as? String)
         // Register BEFORE the post: a fill-in racing back on the main thread
         // must already find its reqId here (never "unknown reqId").
         pending[reqId] = deferred
@@ -238,7 +287,13 @@ open class NativeControlPlaneBridge(
 
     /** `capability.invoke.result` `{reqId, result | error}`. */
     fun completeInvoke(reqId: Long, payload: Map<String, Any?>): Boolean {
-        val deferred = pending.remove(reqId) ?: return false
+        val deferred = pending[reqId] ?: return false
+        if (deferred.registrationId != null && (
+                payload[ChannelProtocol.REGISTRATION_ID] != deferred.registrationId ||
+                (payload[ChannelProtocol.ENGINE_EPOCH] as? Number)?.toLong() != deferred.engineEpoch ||
+                payload[ChannelProtocol.INVOCATION_ID] != deferred.invocationId
+            )) return false
+        if (!pending.remove(reqId, deferred)) return false
         val error = payload["error"]
         return if (error != null) {
             deferred.completeExceptionally(error.asRouteFailure())
@@ -249,8 +304,13 @@ open class NativeControlPlaneBridge(
     }
 
     /** `capability.state.result` `{reqId, state}`. */
-    fun completeState(reqId: Long, state: Map<String, Any?>): Boolean {
-        val deferred = pending.remove(reqId) ?: return false
+    fun completeState(reqId: Long, state: Map<String, Any?>, payload: Map<String, Any?> = emptyMap()): Boolean {
+        val deferred = pending[reqId] ?: return false
+        if (deferred.registrationId != null && (
+                payload[ChannelProtocol.REGISTRATION_ID] != deferred.registrationId ||
+                (payload[ChannelProtocol.ENGINE_EPOCH] as? Number)?.toLong() != deferred.engineEpoch
+            )) return false
+        if (!pending.remove(reqId, deferred)) return false
         return deferred.complete(state)
     }
 }
@@ -271,6 +331,9 @@ private fun scopeAwarePayload(identity: BridgeCapabilityIdentity): Map<String, A
 class OwnedDeferred(
     /** The scoped identity the reverse invoke was issued for. */
     val owner: BridgeCapabilityIdentity,
+    val registrationId: String? = null,
+    val engineEpoch: Long? = null,
+    val invocationId: String? = null,
 ) : CompletableDeferred<Map<String, Any?>> by CompletableDeferred()
 
 /**
@@ -304,8 +367,16 @@ interface DartReverseInvoker {
         context: RouteContext,
     ): Map<String, Any?>
 
+    suspend fun invokeLegacyHandler(identity: BridgeCapabilityIdentity, routeKind: String, routeIndex: Int, context: RouteContext, invocationId: String?): Map<String, Any?> =
+        invokeHandler(identity, routeKind, routeIndex, context)
+    suspend fun invokeHubHandler(
+        identity: BridgeCapabilityIdentity, routeKind: String, routeIndex: Int, context: RouteContext,
+        registrationId: String, engineEpoch: Long, invocationId: String?,
+    ): Map<String, Any?> = invokeHandler(identity, routeKind, routeIndex, context)
+
     /** Reverse-invoke a Dart state pull (rare fallback, §3.2.4). */
     suspend fun pullState(identity: BridgeCapabilityIdentity): Map<String, Any?>
+    suspend fun pullHubState(identity: BridgeCapabilityIdentity, registrationId: String, engineEpoch: Long): Map<String, Any?> = pullState(identity)
 }
 
 /**

@@ -19,7 +19,10 @@ allprojects {
     }
 }
 
-val flutterDebugJar = projectDir.resolve("libs/flutter-debug.jar")
+// Standalone builds can use an already installed Flutter embedding without
+// copying SDK artifacts into the project; host builds retain their default.
+val flutterDebugJar = providers.gradleProperty("flutterDebugJar").orNull
+    ?.let { file(it) } ?: projectDir.resolve("libs/flutter-debug.jar")
 val flutterProfileJar = projectDir.resolve("libs/flutter-profile.jar")
 val flutterReleaseJar = projectDir.resolve("libs/flutter-release.jar")
 

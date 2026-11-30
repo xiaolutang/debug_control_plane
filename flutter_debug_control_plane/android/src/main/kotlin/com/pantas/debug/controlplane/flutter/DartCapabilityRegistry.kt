@@ -51,6 +51,8 @@ class DartCapabilityRegistry(
     private val reverseInvoker: DartReverseInvoker,
 ) {
     private val caps = LinkedHashMap<BridgeCapabilityIdentity, BridgeCapability>()
+    private val legacyKeys = mutableSetOf<BridgeCapabilityIdentity>()
+    private val legacyEventTokens = mutableMapOf<BridgeCapabilityIdentity, String?>()
 
     /** All registered **app** capability ids, in registration order (legacy app-only debug view — KD-2; page ids never enter). */
     val registeredIds: Set<String> get() = synchronized(caps) {
@@ -67,6 +69,10 @@ class DartCapabilityRegistry(
         capId: String,
         decl: CapabilityDecl,
         scope: CapabilityScope = CapabilityScope.app(),
+        registrationId: String? = null,
+        engineEpoch: Long? = null,
+        eventToken: String? = null,
+        invocationId: suspend () -> String? = { null },
     ): Capability {
         val identity = BridgeCapabilityIdentity(scope.type, scope.pageId, capId)
         val cap = BridgeCapability(
@@ -75,21 +81,47 @@ class DartCapabilityRegistry(
             resources = decl.resources,
             commands = decl.commands,
             events = reverseInvoker.eventFlow(identity),
-            stateProvider = { reverseInvoker.pullState(identity) },
+            stateProvider = {
+                if (registrationId == null || engineEpoch == null) reverseInvoker.pullState(identity)
+                else reverseInvoker.pullHubState(identity, registrationId, engineEpoch)
+            },
             invokeDart = { routeKind, routeIndex, ctx ->
-                reverseInvoker.invokeHandler(identity, routeKind, routeIndex, ctx)
+                if (registrationId == null || engineEpoch == null) {
+                    reverseInvoker.invokeLegacyHandler(identity, routeKind, routeIndex, ctx, invocationId())
+                } else {
+                    reverseInvoker.invokeHubHandler(identity, routeKind, routeIndex, ctx, registrationId, engineEpoch, invocationId())
+                }
             },
         )
         synchronized(caps) {
             require(!caps.containsKey(identity)) { "Capability already registered: $identity" }
             caps[identity] = cap
+            if (registrationId == null) {
+                legacyKeys.add(identity)
+                legacyEventTokens[identity] = eventToken
+            }
         }
         return cap
     }
 
+    internal fun hasLegacyRegistrations(): Boolean = synchronized(caps) { legacyKeys.isNotEmpty() }
+    internal fun isLegacy(identity: BridgeCapabilityIdentity): Boolean = synchronized(caps) { identity in legacyKeys }
+    internal fun emitLegacy(identity: BridgeCapabilityIdentity, token: String?, emit: () -> Unit): Boolean = synchronized(caps) {
+        if (identity !in legacyKeys || legacyEventTokens[identity] != token) return@synchronized false
+        emit()
+        true
+    }
+
+    internal fun identities(): List<BridgeCapabilityIdentity> = synchronized(caps) { caps.keys.toList() }
+
     /** Remove the `(scope, capId)` entry; returns the removed capability (null when absent). */
     fun remove(scope: CapabilityScope, capId: String): Capability? =
-        synchronized(caps) { caps.remove(BridgeCapabilityIdentity(scope.type, scope.pageId, capId)) }
+        synchronized(caps) {
+            val identity = BridgeCapabilityIdentity(scope.type, scope.pageId, capId)
+            legacyKeys.remove(identity)
+            legacyEventTokens.remove(identity)
+            caps.remove(identity)
+        }
 
     /** The capability registered under the scoped key (null when absent). */
     fun get(scope: CapabilityScope, capId: String): Capability? =
@@ -175,4 +207,76 @@ class BridgeCapability(
 
     override suspend fun handleCommand(command: Command, context: RouteContext): Map<String, Any?> =
         invokeDart(ChannelProtocol.ROUTE_KIND_COMMAND, commands.indexOf(command), context)
+}
+
+/**
+ * Engine-local transaction primitive for the R008 registration handshake.
+ * The ledger lives for one engine attachment.
+ */
+internal class EngineRegistrationLedger(private val epoch: Long, private val limit: Int = 1024) {
+    private sealed interface State {
+        data class Committed(val identity: BridgeCapabilityIdentity, val declaration: CapabilityDecl) : State
+        data object Aborted : State
+        data object Closed : State
+    }
+    private val states = LinkedHashMap<String, State>()
+    private val activeKeys = mutableMapOf<BridgeCapabilityIdentity, String>()
+
+    init { require(epoch > 0 && limit > 0) }
+
+    @Synchronized
+    fun register(
+        requestEpoch: Long,
+        registrationId: String,
+        identity: BridgeCapabilityIdentity,
+        declaration: CapabilityDecl,
+        commit: () -> Unit,
+    ): String {
+        require(requestEpoch == epoch) { "stale_engine_epoch" }
+        require(registrationId.isNotBlank()) { "invalid_registration_id" }
+        val frozen = declaration.copy(
+            resources = declaration.resources.map { it.copy(path = it.path.toList()) },
+            commands = declaration.commands.map { it.copy(path = it.path.toList()) },
+        )
+        when (val previous = states[registrationId]) {
+            is State.Committed -> {
+                require(previous.identity == identity && previous.declaration == frozen) { "registration_conflict" }
+                return ChannelProtocol.REGISTRATION_COMMITTED
+            }
+            State.Aborted -> throw IllegalStateException("registration_aborted")
+            State.Closed -> throw IllegalStateException("registration_closed")
+            null -> Unit
+        }
+        check(states.size < limit) { "registration_limit" }
+        require(!activeKeys.containsKey(identity)) { "duplicate" }
+        commit()
+        states[registrationId] = State.Committed(identity, frozen)
+        activeKeys[identity] = registrationId
+        return ChannelProtocol.REGISTRATION_COMMITTED
+    }
+
+    @Synchronized
+    fun emitIfActive(requestEpoch: Long?, registrationId: String?, identity: BridgeCapabilityIdentity, emit: () -> Unit): Boolean {
+        if (requestEpoch != epoch || registrationId == null || activeKeys[identity] != registrationId) return false
+        emit()
+        return true
+    }
+
+    @Synchronized
+    fun release(identity: BridgeCapabilityIdentity) { activeKeys.remove(identity)?.let { states[it] = State.Closed } }
+
+    @Synchronized
+    fun resolveOrAbort(requestEpoch: Long, registrationId: String): String {
+        require(requestEpoch == epoch) { "stale_engine_epoch" }
+        require(registrationId.isNotBlank()) { "invalid_registration_id" }
+        return when (states[registrationId]) {
+            is State.Committed -> ChannelProtocol.REGISTRATION_COMMITTED
+            State.Aborted -> ChannelProtocol.REGISTRATION_ABORTED
+            State.Closed -> throw IllegalStateException("registration_closed")
+            null -> {
+                if (states.size >= limit) ChannelProtocol.REGISTRATION_INDETERMINATE
+                else { states[registrationId] = State.Aborted; ChannelProtocol.REGISTRATION_ABORTED }
+            }
+        }
+    }
 }

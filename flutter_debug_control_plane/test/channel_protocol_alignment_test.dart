@@ -56,6 +56,27 @@ void main() {
     expectKtContains(kMethodCapabilityStateResult, 'CAPABILITY_STATE_RESULT');
   });
 
+  test('hub lifecycle constants aligned', () {
+    expectKtContains(kMethodPlaneStartHub, 'PLANE_START_HUB');
+    expectKtContains(kMethodCapabilityResolveOrAbort, 'CAPABILITY_RESOLVE_OR_ABORT');
+    expectKtContains(kMethodCapabilityCloseBegin, 'CAPABILITY_CLOSE_BEGIN');
+    expectKtContains(kMethodCapabilityCloseAwait, 'CAPABILITY_CLOSE_AWAIT');
+    expectKtContains(kRegistrationId, 'REGISTRATION_ID');
+    expectKtContains(kEngineEpoch, 'ENGINE_EPOCH');
+    expectKtContains(kInvocationId, 'INVOCATION_ID');
+    expectKtContains(kCloseId, 'CLOSE_ID');
+    expectKtContains(kHubUrl, 'HUB_URL');
+    expectKtContains(kDeviceId, 'DEVICE_ID');
+    expectKtContains(kDeviceName, 'DEVICE_NAME');
+    expectKtContains(kAppId, 'APP_ID');
+    expectKtContains(kAppName, 'APP_NAME');
+    expectKtContains(kRegistrationCommitted, 'REGISTRATION_COMMITTED');
+    expectKtContains(kRegistrationAborted, 'REGISTRATION_ABORTED');
+    expectKtContains(kRegistrationIndeterminate, 'REGISTRATION_INDETERMINATE');
+    expectKtContains(kErrorCodeRegistrationLimit, 'ERROR_REGISTRATION_LIMIT');
+    expectKtContains(kErrorCodeScopeCloseReentrant, 'ERROR_SCOPE_CLOSE_REENTRANT');
+  });
+
   test('routeKind literals aligned', () {
     expectKtContains(kRouteKindResource, 'ROUTE_KIND_RESOURCE');
     expectKtContains(kRouteKindCommand, 'ROUTE_KIND_COMMAND');

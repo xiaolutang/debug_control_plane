@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.pantas.debug.controlplane.flutter.SharedHubOwnerTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-11-28T01:15:38.427Z" hostname="txl-shMac-mini.local" time="0.031">
+  <properties/>
+  <testcase name="concurrent engines create one resource" classname="com.pantas.debug.controlplane.flutter.SharedHubOwnerTest" time="0.026"/>
+  <testcase name="same config shares one resource and final release stops it" classname="com.pantas.debug.controlplane.flutter.SharedHubOwnerTest" time="0.0"/>
+  <testcase name="acquire cannot cross a pending final stop" classname="com.pantas.debug.controlplane.flutter.SharedHubOwnerTest" time="0.001"/>
+  <testcase name="failure after resource creation is cleaned before retry" classname="com.pantas.debug.controlplane.flutter.SharedHubOwnerTest" time="0.002"/>
+  <testcase name="conflicting config and duplicate engine do not change references" classname="com.pantas.debug.controlplane.flutter.SharedHubOwnerTest" time="0.0"/>
+  <testcase name="failed start leaves owner reusable" classname="com.pantas.debug.controlplane.flutter.SharedHubOwnerTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

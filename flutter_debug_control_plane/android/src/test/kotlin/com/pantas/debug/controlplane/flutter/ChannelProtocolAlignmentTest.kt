@@ -52,6 +52,24 @@ class ChannelProtocolAlignmentTest {
         "ERROR_DUPLICATE" -> "kErrorCodeDuplicate"
         "ERROR_NOT_REGISTERED" -> "kErrorCodeNotRegistered"
         "ERROR_BIND_FAILED" -> "kErrorCodeBindFailed"
+        "PLANE_START_HUB" -> "kMethodPlaneStartHub"
+        "CAPABILITY_RESOLVE_OR_ABORT" -> "kMethodCapabilityResolveOrAbort"
+        "CAPABILITY_CLOSE_BEGIN" -> "kMethodCapabilityCloseBegin"
+        "CAPABILITY_CLOSE_AWAIT" -> "kMethodCapabilityCloseAwait"
+        "REGISTRATION_ID" -> "kRegistrationId"
+        "ENGINE_EPOCH" -> "kEngineEpoch"
+        "INVOCATION_ID" -> "kInvocationId"
+        "CLOSE_ID" -> "kCloseId"
+        "HUB_URL" -> "kHubUrl"
+        "DEVICE_ID" -> "kDeviceId"
+        "DEVICE_NAME" -> "kDeviceName"
+        "APP_ID" -> "kAppId"
+        "APP_NAME" -> "kAppName"
+        "REGISTRATION_COMMITTED" -> "kRegistrationCommitted"
+        "REGISTRATION_ABORTED" -> "kRegistrationAborted"
+        "REGISTRATION_INDETERMINATE" -> "kRegistrationIndeterminate"
+        "ERROR_REGISTRATION_LIMIT" -> "kErrorCodeRegistrationLimit"
+        "ERROR_SCOPE_CLOSE_REENTRANT" -> "kErrorCodeScopeCloseReentrant"
         else -> throw IllegalArgumentException("unmapped constant $ktName")
     }
 
@@ -97,4 +115,26 @@ class ChannelProtocolAlignmentTest {
         expectDartContains(ChannelProtocol.ERROR_NOT_REGISTERED, "ERROR_NOT_REGISTERED")
         expectDartContains(ChannelProtocol.ERROR_BIND_FAILED, "ERROR_BIND_FAILED")
     }
+    @Test
+    fun `hub lifecycle constants aligned`() {
+        expectDartContains(ChannelProtocol.PLANE_START_HUB, "PLANE_START_HUB")
+        expectDartContains(ChannelProtocol.CAPABILITY_RESOLVE_OR_ABORT, "CAPABILITY_RESOLVE_OR_ABORT")
+        expectDartContains(ChannelProtocol.CAPABILITY_CLOSE_BEGIN, "CAPABILITY_CLOSE_BEGIN")
+        expectDartContains(ChannelProtocol.CAPABILITY_CLOSE_AWAIT, "CAPABILITY_CLOSE_AWAIT")
+        expectDartContains(ChannelProtocol.REGISTRATION_ID, "REGISTRATION_ID")
+        expectDartContains(ChannelProtocol.ENGINE_EPOCH, "ENGINE_EPOCH")
+        expectDartContains(ChannelProtocol.INVOCATION_ID, "INVOCATION_ID")
+        expectDartContains(ChannelProtocol.CLOSE_ID, "CLOSE_ID")
+        expectDartContains(ChannelProtocol.HUB_URL, "HUB_URL")
+        expectDartContains(ChannelProtocol.DEVICE_ID, "DEVICE_ID")
+        expectDartContains(ChannelProtocol.DEVICE_NAME, "DEVICE_NAME")
+        expectDartContains(ChannelProtocol.APP_ID, "APP_ID")
+        expectDartContains(ChannelProtocol.APP_NAME, "APP_NAME")
+        expectDartContains(ChannelProtocol.REGISTRATION_COMMITTED, "REGISTRATION_COMMITTED")
+        expectDartContains(ChannelProtocol.REGISTRATION_ABORTED, "REGISTRATION_ABORTED")
+        expectDartContains(ChannelProtocol.REGISTRATION_INDETERMINATE, "REGISTRATION_INDETERMINATE")
+        expectDartContains(ChannelProtocol.ERROR_REGISTRATION_LIMIT, "ERROR_REGISTRATION_LIMIT")
+        expectDartContains(ChannelProtocol.ERROR_SCOPE_CLOSE_REENTRANT, "ERROR_SCOPE_CLOSE_REENTRANT")
+    }
+
 }

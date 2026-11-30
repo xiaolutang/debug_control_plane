@@ -1,0 +1,190 @@
+{
+  "schema_version": "1.0",
+  "manifest_revision": 13,
+  "topic": "native-hub-connection",
+  "requirement_cycle": "R010",
+  "analysis_protocol": "v1",
+  "protocol_application": "standard",
+  "analysis_state": "analyzed",
+  "blocked_reason": null,
+  "blocked_slice": null,
+  "slices": [
+    {
+      "id": "S01-native",
+      "path": ".dev-flow/R010/analysis/S01-native.md",
+      "status": "completed",
+      "revision": 4,
+      "checkpoint": {
+        "completed_sections": [
+          "交互链",
+          "逻辑树",
+          "功能编号",
+          "验收",
+          "SliceSummary"
+        ]
+      },
+      "digest": "129a52d36fd5c23bd158b97d8b5168f1116898c574e31707069201c6963f231e",
+      "evidence": {
+        "execution_id": "xlf-subagent:R010:analysis-slice:S01-native:5",
+        "provider": "direct",
+        "isolation": "independent_context",
+        "skill_loaded": false
+      },
+      "deps": [],
+      "owners": [
+        "SC-NATIVE",
+        "SC-INSTANCE",
+        "BF401",
+        "BF402",
+        "BF403",
+        "BF404",
+        "BF405",
+        "BF406"
+      ],
+      "context_refs": [
+        ".dev-flow/architecture.md",
+        ".dev-flow/R010/analysis/scope-inventory.md",
+        ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md",
+        ".dev-flow/R008/analysis/S01-connection.md"
+      ],
+      "source_analysis_slices": [
+        "S01-native"
+      ]
+    },
+    {
+      "id": "S02-bridge",
+      "path": ".dev-flow/R010/analysis/S02-bridge.md",
+      "status": "completed",
+      "revision": 4,
+      "checkpoint": {
+        "completed_sections": [
+          "交互链",
+          "逻辑树",
+          "功能编号",
+          "验收",
+          "SliceSummary"
+        ]
+      },
+      "digest": "7c46a4bbab03384cbb6c388ca886b557e482f61bc37b141b26416b4647068db1",
+      "evidence": {
+        "execution_id": "xlf-subagent:R010:analysis-slice:S02-bridge:4",
+        "provider": "direct",
+        "isolation": "independent_context",
+        "skill_loaded": false
+      },
+      "deps": [],
+      "owners": [
+        "SC-BRIDGE",
+        "SC-DYNAMIC",
+        "FF401",
+        "FF402",
+        "FF403",
+        "BF407",
+        "BF408",
+        "BF409"
+      ],
+      "context_refs": [
+        ".dev-flow/architecture.md",
+        ".dev-flow/R010/analysis/scope-inventory.md",
+        ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md",
+        ".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-client.md"
+      ],
+      "source_analysis_slices": [
+        "S02-bridge"
+      ]
+    }
+  ],
+  "integration": {
+    "path": ".dev-flow/R010/analysis/integration.md",
+    "digest": "409462f0d9c2c3e14e0a54635a26c9397133b007418b0189d495a7a39a315b20"
+  },
+  "consumer_refs": {
+    "design_seed": [
+      ".dev-flow/R010/analysis/S01-native.md",
+      ".dev-flow/R010/analysis/S02-bridge.md",
+      ".dev-flow/R010/analysis/integration.md"
+    ]
+  },
+  "artifact_slots": {
+    "design": [
+      ".dev-flow/R010/analysis/2026-11-27--native-hub-connection-design.md",
+      ".dev-flow/R010/analysis/2026-11-27--native-hub-connection-frontend.md"
+    ],
+    "test": [
+      ".dev-flow/R010/analysis/2026-11-27--native-hub-connection-test.md"
+    ]
+  },
+  "review": {
+    "verdict": "PASS",
+    "manifest_revision": 13,
+    "manifest_digest": "cf9edfb5b364af0ff554e9d1695c5046930ff44ea3f56484990e16d3c5e63643",
+    "release_eligible": true,
+    "gate_verdicts": {
+      "index": "PASS",
+      "slice": "PASS",
+      "integration": "PASS"
+    },
+    "execution_evidence": {
+      "execution_id": "xlf-subagent:R010:analysis-review:06",
+      "provider": "direct",
+      "isolation": "independent_context",
+      "subagent_role": "xlfoundry-analysis-review",
+      "skill_loaded": false
+    },
+    "degraded": false,
+    "degraded_reason": null,
+    "report_path": ".dev-flow/R010/analysis/reviews/2026-11-27-analysis-review-06-PASS.md"
+  },
+  "bootstrap_legacy": false,
+  "capability_coverage": [
+    {
+      "id": "BF401",
+      "must_plan": true
+    },
+    {
+      "id": "BF402",
+      "must_plan": true
+    },
+    {
+      "id": "BF403",
+      "must_plan": true
+    },
+    {
+      "id": "BF404",
+      "must_plan": true
+    },
+    {
+      "id": "BF405",
+      "must_plan": true
+    },
+    {
+      "id": "BF406",
+      "must_plan": true
+    },
+    {
+      "id": "FF401",
+      "must_plan": true
+    },
+    {
+      "id": "FF402",
+      "must_plan": true
+    },
+    {
+      "id": "FF403",
+      "must_plan": true
+    },
+    {
+      "id": "BF407",
+      "must_plan": true
+    },
+    {
+      "id": "BF408",
+      "must_plan": true
+    },
+    {
+      "id": "BF409",
+      "must_plan": true
+    }
+  ],
+  "manifest_digest": "cf9edfb5b364af0ff554e9d1695c5046930ff44ea3f56484990e16d3c5e63643"
+}

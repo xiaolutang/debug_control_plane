@@ -1,8 +1,14 @@
 {
   "version": "3.0",
   "project": "debug_control_plane",
-  "active_rc": null,
-  "default_workflow": null,
+  "active_rc": "R008",
+  "default_workflow": {
+    "name": "xlfoundry",
+    "mode": "user-invoked",
+    "runtime": "direct_subagent",
+    "evaluate_provider": "direct_subagent",
+    "risk_provider": "direct_subagent"
+  },
   "project_capabilities": {
     "schema_version": 2,
     "stack": {
@@ -178,6 +184,125 @@
           "provider": "direct_subagent",
           "subagent_role": "xlfoundry-plan-review",
           "execution_id": "xlf-subagent:R006:plan-review:01",
+          "degraded_review": false,
+          "degraded_reason": null
+        }
+      }
+    },
+    {
+      "id": "R008",
+      "requirement_cycle": "R008",
+      "status": "active",
+      "name": "central-hub-basic",
+      "topic": "central-hub-basic",
+      "analysis_topic": "central-hub-basic",
+      "workflow": {
+        "evaluate_provider": "direct_subagent",
+        "mode": "user-invoked"
+      },
+      "source": {
+        "tasks": ".dev-flow/R008/central-hub-basic-tasks.md",
+        "analysis_manifest": ".dev-flow/R008/analysis/manifest.json",
+        "design": [
+          ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md",
+          ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"
+        ],
+        "test": [
+          ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-test.md"
+        ]
+      },
+      "review_evidence": {
+        "type": "plan_review",
+        "verdict": "PASS",
+        "report_path": ".dev-flow/R008/analysis/reviews/2026-11-27-plan-review-12-PASS.md",
+        "manifest_revision": 17,
+        "manifest_digest": "e2da154ffee435bf59461825371c11dced9606cdd1fa05ddfe858aed41ef8f97",
+        "execution_evidence": {
+          "isolation": "independent_context",
+          "provider": "direct",
+          "subagent_role": "xlfoundry-plan-review",
+          "execution_id": "xlf-subagent:R008:plan-review:12",
+          "degraded_review": false,
+          "degraded_reason": null
+        },
+        "tasks_digest": "bc8cc7aeb47785985cfb235f8b5bebabdb9afaf3182094d8552587222d3933f9"
+      }
+    },
+    {
+      "id": "R009",
+      "requirement_cycle": "R009",
+      "status": "planned",
+      "name": "dynamic-page-capabilities",
+      "depends_on": ["R008"],
+      "topic": "dynamic-page-capabilities",
+      "analysis_topic": "dynamic-page-capabilities",
+      "workflow": {
+        "evaluate_provider": "direct_subagent",
+        "mode": "user-invoked"
+      },
+      "source": {
+        "tasks": ".dev-flow/R009/dynamic-page-capabilities-tasks.md",
+        "analysis_manifest": ".dev-flow/R009/analysis/manifest.json",
+        "design": [
+          ".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-backend.md",
+          ".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-client.md"
+        ],
+        "test": [
+          ".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-test.md"
+        ]
+      },
+      "review_evidence": {
+        "type": "plan_review",
+        "verdict": "PASS",
+        "report_path": ".dev-flow/R009/analysis/reviews/2026-11-27-plan-review-07-PASS.md",
+        "manifest_revision": 11,
+        "manifest_digest": "a0b8591b346144f88b3d49bce7006dd0a3eaa435239e66c1ffee9885e8fa339c",
+        "tasks_digest": "4572d54ec2d6ce339813b4708002dc20d7caaa31fcaec99d0af7a26b331c8545",
+        "execution_evidence": {
+          "isolation": "independent_context",
+          "provider": "direct",
+          "subagent_role": "xlfoundry-plan-review",
+          "execution_id": "xlf-subagent:R009:plan-review:07",
+          "degraded_review": false,
+          "degraded_reason": null
+        }
+      }
+    },
+    {
+      "id": "R010",
+      "requirement_cycle": "R010",
+      "status": "planned",
+      "name": "native-hub-connection",
+      "topic": "native-hub-connection",
+      "analysis_topic": "native-hub-connection",
+      "depends_on": ["R008", "R009"],
+      "workflow": {
+        "evaluate_provider": "direct_subagent",
+        "mode": "user-invoked"
+      },
+      "source": {
+        "tasks": ".dev-flow/R010/native-hub-connection-tasks.md",
+        "analysis_manifest": ".dev-flow/R010/analysis/manifest.json",
+        "design": [
+          ".dev-flow/R010/analysis/2026-11-27--native-hub-connection-design.md",
+          ".dev-flow/R010/analysis/2026-11-27--native-hub-connection-frontend.md"
+        ],
+        "test": [
+          ".dev-flow/R010/analysis/2026-11-27--native-hub-connection-test.md"
+        ]
+      },
+      "review_evidence": {
+        "type": "plan_review",
+        "verdict": "PASS",
+        "report_path": ".dev-flow/R010/analysis/reviews/2026-11-28-plan-review-08-PASS.md",
+        "manifest_revision": 13,
+        "manifest_digest": "cf9edfb5b364af0ff554e9d1695c5046930ff44ea3f56484990e16d3c5e63643",
+        "tasks_digest": "19efa052b87b1869657cb7e019257be42c90156dbe71cc670f5991d0f7dc34b0",
+        "execution_evidence": {
+          "isolation": "independent_context",
+          "provider": "direct",
+          "subagent_role": "xlfoundry-plan-review",
+          "execution_id": "xlf-subagent:R010:plan-review:08",
           "degraded_review": false,
           "degraded_reason": null
         }

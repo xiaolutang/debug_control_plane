@@ -1,1 +1,1 @@
-/Users/tangxiaolu/project/ai_rules/scripts/xlfoundry-timing.py
+/Users/shzj/txl/ai_rules/scripts/xlfoundry-timing.py

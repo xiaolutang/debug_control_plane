@@ -21,6 +21,11 @@ plugins {
 
 rootProject.name = "flutter_debug_control_plane_android"
 
-// Kotlin core as a composite build — substitutes the
-// com.pantas.debug.controlplane:core coordinate with locally built outputs
-// (path-first, no JitPack release yet).
+// Standalone verification uses the workspace core; a consuming Flutter host
+// supplies its own settings and is unaffected by this composite build.
+includeBuild("../../kotlin") {
+    dependencySubstitution {
+        substitute(module("com.github.xiaolutang:debug_control_plane"))
+            .using(project(":"))
+    }
+}

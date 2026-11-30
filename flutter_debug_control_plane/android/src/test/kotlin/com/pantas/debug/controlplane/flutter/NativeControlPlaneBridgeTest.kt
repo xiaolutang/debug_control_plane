@@ -96,6 +96,22 @@ class NativeControlPlaneBridgeTest {
     }
 
     @Test
+    fun `hub state rejects missing and wrong identity without consuming request`() = runBlocking {
+        val channel = FakeMethodChannel()
+        val bridge = newBridge(channel)
+        channel.dartAnswer = { record ->
+            assertEquals("registration", record.arguments[ChannelProtocol.REGISTRATION_ID])
+            assertEquals(7L, record.arguments[ChannelProtocol.ENGINE_EPOCH])
+            assertFalse(bridge.completeState(record.reqId, mapOf("wrong" to true)))
+            assertFalse(bridge.completeState(record.reqId, emptyMap(), mapOf(ChannelProtocol.REGISTRATION_ID to "other", ChannelProtocol.ENGINE_EPOCH to 7L)))
+            assertFalse(bridge.completeState(record.reqId, emptyMap(), mapOf(ChannelProtocol.REGISTRATION_ID to "registration", ChannelProtocol.ENGINE_EPOCH to 8L)))
+            assertTrue(bridge.completeState(record.reqId, mapOf("ok" to true), mapOf(ChannelProtocol.REGISTRATION_ID to "registration", ChannelProtocol.ENGINE_EPOCH to 7L)))
+            assertFalse(bridge.completeState(record.reqId, emptyMap(), mapOf(ChannelProtocol.REGISTRATION_ID to "registration", ChannelProtocol.ENGINE_EPOCH to 7L)))
+        }
+        assertEquals(mapOf("ok" to true), bridge.pullHubState(appIdentity("gamepad"), "registration", 7L))
+    }
+
+    @Test
     fun `timeout resolves 500 internal_error`() = runBlocking {
         val channel = FakeMethodChannel()
         val bridge = newBridge(channel).apply { invokeTimeoutMs = 50 }

@@ -1,1 +1,1 @@
-/Users/tangxiaolu/project/ai_rules/rules/loading-protocol.md
+/Users/shzj/txl/ai_rules/rules/loading-protocol.md

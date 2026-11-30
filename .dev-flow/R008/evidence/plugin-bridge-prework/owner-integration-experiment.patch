@@ -1,0 +1,1805 @@
+--- a/kotlin/src/main/kotlin/com/pantas/debug/controlplane/ControlPlane.kt
++++ b/kotlin/src/main/kotlin/com/pantas/debug/controlplane/ControlPlane.kt
+@@ -101,7 +101,7 @@
+     private val closing = mutableMapOf<String, Pair<CapabilityEntry, CompletableDeferred<Unit>>>()
+     private val closingJobs = mutableMapOf<String, Job?>()
+     private var nextInvocationId = 0L
+-    private val invocations = mutableMapOf<String, CapabilityEntry>()
++    private val invocations = mutableMapOf<String, InvocationRecord>()
+     private var stoppingRegistry = false
+     private var stopCompletion: CompletableDeferred<Unit>? = null
+ 
+@@ -216,7 +216,7 @@
+         if (current != null && invocationId != null && current.id != invocationId) throw IllegalStateException("invocation_identity_mismatch")
+         val id = current?.id ?: invocationId
+         if (id != null) {
+-            val entry = synchronized(lock) { invocations[id] } ?: throw IllegalStateException("unknown_invocation_id")
++            val entry = synchronized(lock) { invocations[id]?.entry } ?: throw IllegalStateException("unknown_invocation_id")
+             if (entry === item.first) throw IllegalStateException("scope_close_reentrant")
+         }
+         val collector = synchronized(lock) { closingJobs[closeId] }
+@@ -389,10 +389,10 @@
+      * declaration. Public so transports (and tests) can drive the plane
+      * without going through [Transport.listen].
+      */
+-    suspend fun dispatch(req: RouteRequest): RouteResult = dispatchInternal(req, hub = false)
++    suspend fun dispatch(req: RouteRequest): RouteResult = withContext(DispatchOriginContext(DispatchOrigin.LEGACY_HTTP)) { dispatchInternal(req, hub = false) }
+ 
+     /** Hub-only entry: never invokes the legacy auth gate or exposes auth routes. */
+-    suspend fun dispatchHub(req: RouteRequest): RouteResult = dispatchInternal(req, hub = true)
++    suspend fun dispatchHub(req: RouteRequest): RouteResult = withContext(DispatchOriginContext(DispatchOrigin.HUB)) { dispatchInternal(req, hub = true) }
+ 
+     private suspend fun dispatchInternal(req: RouteRequest, hub: Boolean): RouteResult {
+         return try {
+@@ -674,7 +674,7 @@
+                 if (_capabilities[key] !== entry) null else {
+                     entry.inFlight++
+                     val id = "invocation-${++nextInvocationId}"
+-                    invocations[id] = entry
++                    invocations[id] = InvocationRecord(entry)
+                     id
+                 }
+             } else null
+@@ -683,17 +683,40 @@
+                 val invoke: suspend () -> RouteResult? = {
+                     if (req.method == "GET") dispatchResources(req, entry.capability) else dispatchCommands(req, entry.capability)
+                 }
+-                val result = if (page) withContext(PageInvocation(entry, invocation!!)) { invoke() } else invoke()
++                val result = if (page) withContext(PageInvocation(entry, invocation!!) { retainPageInvocation(entry, invocation) }) { invoke() } else invoke()
+                 if (result != null) return result
+             } finally {
+                 if (page) synchronized(lock) {
+-                    invocations.remove(invocation)
+-                    entry.inFlight--
+-                    if (entry.inFlight == 0) closing.values.filter { it.first === entry }.forEach { it.second.complete(Unit) }
++                    releasePageInvocation(entry, invocation!!)
+                 }
+             }
+         }
+         return null
++    }
++
++    private fun retainPageInvocation(entry: CapabilityEntry, id: String): AutoCloseable {
++        synchronized(lock) {
++            val record = invocations[id]
++            check(record?.entry === entry) { "unknown_invocation_id" }
++            record!!.references++
++            entry.inFlight++
++        }
++        val released = java.util.concurrent.atomic.AtomicBoolean(false)
++        return AutoCloseable {
++            if (released.compareAndSet(false, true)) synchronized(lock) {
++                releasePageInvocation(entry, id)
++            }
++        }
++    }
++
++    // Caller holds lock; each original or retained lease is released exactly once.
++    private fun releasePageInvocation(entry: CapabilityEntry, id: String) {
++        val record = invocations[id]
++        check(record?.entry === entry && record.references > 0) { "unknown_invocation_id" }
++        record!!.references--
++        if (record.references == 0) invocations.remove(id)
++        entry.inFlight--
++        if (entry.inFlight == 0) closing.values.filter { it.first === entry }.forEach { it.second.complete(Unit) }
+     }
+ 
+     private suspend fun dispatchResources(req: RouteRequest, cap: Capability): RouteResult? {
+@@ -760,7 +783,19 @@
+     }
+ }
+ 
+-private class PageInvocation(val entry: CapabilityEntry, val id: String) : AbstractCoroutineContextElement(Key) {
++enum class DispatchOrigin { HUB, LEGACY_HTTP }
++
++private class DispatchOriginContext(val origin: DispatchOrigin) : AbstractCoroutineContextElement(Key) {
++    companion object Key : CoroutineContext.Key<DispatchOriginContext>
++}
++
++/** Obtained from the plane's entry point, never from request payloads or headers. */
++suspend fun currentDispatchOrigin(): DispatchOrigin? = currentCoroutineContext()[DispatchOriginContext]?.origin
++
++/** Retain the current page invocation until external execution is confirmed complete. */
++suspend fun retainCurrentPageInvocation(): AutoCloseable? = currentCoroutineContext()[PageInvocation]?.retain?.invoke()
++
++private class PageInvocation(val entry: CapabilityEntry, val id: String, val retain: () -> AutoCloseable) : AbstractCoroutineContextElement(Key) {
+     companion object Key : CoroutineContext.Key<PageInvocation>
+ }
+ 
+@@ -769,6 +804,8 @@
+     is List<*> -> value.map { deepCopyDeclaration(it) }
+     else -> value
+ }
++
++private class InvocationRecord(val entry: CapabilityEntry, var references: Int = 1)
+ 
+ private class CapabilityEntry(
+     val capability: Capability,
+--- a/kotlin/src/main/kotlin/com/pantas/debug/controlplane/EventBus.kt
++++ b/kotlin/src/main/kotlin/com/pantas/debug/controlplane/EventBus.kt
+@@ -1,5 +1,6 @@
+ package com.pantas.debug.controlplane
+ 
++import kotlinx.coroutines.CoroutineStart
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Job
+ import kotlinx.coroutines.Dispatchers
+@@ -119,7 +120,9 @@
+      * can cancel it (transport close path).
+      */
+     fun pipeTo(scope: CoroutineScope, transport: Transport): Job =
+-        scope.launch {
++        scope.launch(start = CoroutineStart.UNDISPATCHED) {
++            // Enter collect before start() can return, even when the owner
++            // dispatcher has not yet scheduled its worker.
+             shared.collect { transport.broadcast(it) }
+         }
+ 
+--- a/flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/NativeControlPlaneBridge.kt
++++ b/flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/NativeControlPlaneBridge.kt
+@@ -69,6 +69,11 @@
+ 
+     /** In-flight reverse invokes, keyed by reqId. */
+     val pending = ConcurrentHashMap<Long, OwnedDeferred>()
++    internal var admitHubHandler: (suspend (BridgeCapabilityIdentity) -> (() -> Unit))? = null
++
++    // Waiter cancellation is not evidence that Dart has stopped executing.
++    // Retain the identity independently until a matching result arrives.
++    internal val unconfirmed = ConcurrentHashMap<Long, OwnedDeferred>()
+ 
+     /** Per-scoped-key hot event flows (Dart -> native upstream) — R003-FF002 KD-4. */
+     val eventFlows = ConcurrentHashMap<BridgeCapabilityIdentity, MutableSharedFlow<DebugEvent>>()
+@@ -126,6 +131,7 @@
+         val doomed = pending.entries.filter { it.value.owner == identity }
+         doomed.forEach { (reqId, deferred) ->
+             if (pending.remove(reqId, deferred) && !deferred.isCompleted) {
++                abandonQueued(reqId, deferred)
+                 deferred.completeExceptionally(
+                     RouteFailure(500, "internal_error", "capability $identity torn down"),
+                 )
+@@ -218,11 +224,20 @@
+     private suspend fun reverseInvoke(method: String, args: Map<String, Any?>): Map<String, Any?> {
+         val reqId = nextReqId.getAndIncrement()
+         val owner = reverseInvokeOwner(args)
++        val origin = com.pantas.debug.controlplane.currentDispatchOrigin()
++        val confirmHub = if (origin == com.pantas.debug.controlplane.DispatchOrigin.HUB) admitHubHandler?.invoke(owner) else null
++        val retained = try { com.pantas.debug.controlplane.retainCurrentPageInvocation() }
++        catch (error: Throwable) { confirmHub?.invoke(); throw error }
+         val deferred = OwnedDeferred(owner, args[ChannelProtocol.REGISTRATION_ID] as? String,
+-            (args[ChannelProtocol.ENGINE_EPOCH] as? Number)?.toLong(), args[ChannelProtocol.INVOCATION_ID] as? String)
++            (args[ChannelProtocol.ENGINE_EPOCH] as? Number)?.toLong(), args[ChannelProtocol.INVOCATION_ID] as? String, method, retained,
++            origin, confirmHub)
+         // Register BEFORE the post: a fill-in racing back on the main thread
+         // must already find its reqId here (never "unknown reqId").
+         pending[reqId] = deferred
++        synchronized(deferred) {
++            // Teardown may have finished this queued call during pending.put.
++            if (deferred.state != DispatchState.FINISHED) unconfirmed[reqId] = deferred
++        }
+         val callback = object : MethodChannel.Result {
+             override fun success(result: Any?) {
+                 // Dart replies null to the reverse call itself; the
+@@ -256,13 +271,19 @@
+         // (the Kotlin core parses POST bodies with org.json) — the codec
+         // rejects them with IllegalArgumentException (FATAL). Convert to
+         // codec-safe plain types at this outgoing boundary (FlutterWire.kt).
+-        val wireArgs = args.toFlutterWire()
+         return try {
++            val wireArgs = args.toFlutterWire()
+             // Inside the try/finally so an executor rejection (rejected/closed
+             // executor) still drops the pending entry — otherwise it would sit
+             // there until the 30s timeout sweep that never fires for it.
+             mainExecutor.execute {
+-                channel.invokeMethod(method, mapOf("reqId" to reqId) + wireArgs, callback)
++                val dispatch = synchronized(deferred) {
++                    if (deferred.state != DispatchState.QUEUED) false else {
++                        deferred.state = DispatchState.DISPATCHED
++                        true
++                    }
++                }
++                if (dispatch) channel.invokeMethod(method, mapOf("reqId" to reqId) + wireArgs, callback)
+             }
+             withTimeout(invokeTimeoutMs) { deferred.await() }
+         } catch (e: TimeoutCancellationException) {
+@@ -270,6 +291,29 @@
+             throw RouteFailure(500, "internal_error", "reverse invoke timed out after ${invokeTimeoutMs}ms")
+         } finally {
+             pending.remove(reqId)
++            abandonQueued(reqId, deferred)
++        }
++    }
++
++    private fun abandonQueued(reqId: Long, deferred: OwnedDeferred) {
++        synchronized(deferred) {
++            if (deferred.state == DispatchState.QUEUED) {
++                deferred.state = DispatchState.FINISHED
++                unconfirmed.remove(reqId, deferred)
++                deferred.retained?.close()
++                deferred.confirmHub?.invoke()
++            }
++        }
++    }
++
++    private fun confirm(reqId: Long, deferred: OwnedDeferred): Boolean = synchronized(deferred) {
++        if (deferred.state != DispatchState.DISPATCHED || !unconfirmed.remove(reqId, deferred)) false
++        else {
++            deferred.state = DispatchState.FINISHED
++            pending.remove(reqId, deferred)
++            deferred.retained?.close()
++            deferred.confirmHub?.invoke()
++            true
+         }
+     }
+ 
+@@ -287,32 +331,47 @@
+ 
+     /** `capability.invoke.result` `{reqId, result | error}`. */
+     fun completeInvoke(reqId: Long, payload: Map<String, Any?>): Boolean {
+-        val deferred = pending[reqId] ?: return false
++        val deferred = unconfirmed[reqId] ?: return false
++        if (deferred.method != ChannelProtocol.CAPABILITY_INVOKE) return false
+         if (deferred.registrationId != null && (
+                 payload[ChannelProtocol.REGISTRATION_ID] != deferred.registrationId ||
+-                (payload[ChannelProtocol.ENGINE_EPOCH] as? Number)?.toLong() != deferred.engineEpoch ||
++                strictWireLong(payload[ChannelProtocol.ENGINE_EPOCH]) != deferred.engineEpoch ||
+                 payload[ChannelProtocol.INVOCATION_ID] != deferred.invocationId
+             )) return false
+-        if (!pending.remove(reqId, deferred)) return false
++        if (payload.containsKey("result") == payload.containsKey("error")) return false
+         val error = payload["error"]
+-        return if (error != null) {
++        val result = payload["result"]
++        if ((payload.containsKey("result") && result !is Map<*, *>) ||
++            (payload.containsKey("error") && error !is Map<*, *>)) return false
++        if (!confirm(reqId, deferred)) return false
++        if (error != null) {
+             deferred.completeExceptionally(error.asRouteFailure())
+         } else {
+             @Suppress("UNCHECKED_CAST")
+             deferred.complete(payload["result"] as? Map<String, Any?> ?: emptyMap())
+         }
++        return true
+     }
+ 
+     /** `capability.state.result` `{reqId, state}`. */
+     fun completeState(reqId: Long, state: Map<String, Any?>, payload: Map<String, Any?> = emptyMap()): Boolean {
+-        val deferred = pending[reqId] ?: return false
++        val deferred = unconfirmed[reqId] ?: return false
++        if (deferred.method != ChannelProtocol.CAPABILITY_STATE_PULL) return false
+         if (deferred.registrationId != null && (
+                 payload[ChannelProtocol.REGISTRATION_ID] != deferred.registrationId ||
+-                (payload[ChannelProtocol.ENGINE_EPOCH] as? Number)?.toLong() != deferred.engineEpoch
++                strictWireLong(payload[ChannelProtocol.ENGINE_EPOCH]) != deferred.engineEpoch
+             )) return false
+-        if (!pending.remove(reqId, deferred)) return false
+-        return deferred.complete(state)
+-    }
++        if (!confirm(reqId, deferred)) return false
++        deferred.complete(state)
++        return true
++    }
++}
++
++/** StandardMethodCodec represents integer values as Int or Long, never Double. */
++private fun strictWireLong(value: Any?): Long? = when (value) {
++    is Int -> value.toLong()
++    is Long -> value
++    else -> null
+ }
+ 
+ /** Reverse-invoke payload head shared by `capability.invoke` / `capability.state.pull` (KD-4): capId + scope, pageId only for a page key. */
+@@ -328,13 +387,21 @@
+  * belong to the unregistered `(scope, pageId?, capId)` key (previously it
+  * killed every entry; KD-4 narrows that to the exact scoped key).
+  */
++internal enum class DispatchState { QUEUED, DISPATCHED, FINISHED }
++
+ class OwnedDeferred(
+     /** The scoped identity the reverse invoke was issued for. */
+     val owner: BridgeCapabilityIdentity,
+     val registrationId: String? = null,
+     val engineEpoch: Long? = null,
+     val invocationId: String? = null,
+-) : CompletableDeferred<Map<String, Any?>> by CompletableDeferred()
++    val method: String,
++    internal val retained: AutoCloseable?,
++    internal val origin: com.pantas.debug.controlplane.DispatchOrigin?,
++    internal val confirmHub: (() -> Unit)?,
++) : CompletableDeferred<Map<String, Any?>> by CompletableDeferred() {
++    internal var state = DispatchState.QUEUED
++}
+ 
+ /**
+  * Decode an error envelope `{statusCode, code, message}` (the single
+--- a/flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt
++++ b/flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt
+@@ -52,13 +52,16 @@
+     private var authUpgraded = false
+     private var engineEpoch: Long = 0
+     private var registrationLedger: EngineRegistrationLedger? = null
+-    private var hubClient: HubClient? = null
++    private var hubClient: HubClient? = null // retained only for source compatibility in this experiment
++    private var sharedHubActor: SharedStartup.Engine? = null
++    private var sharedHubLease: SharedStartup.Lease? = null
+     private val hubLock = Any()
+     private var hubRevision = 0L
+     private var hubStartPending = false
+     private val pendingCloses = java.util.concurrent.ConcurrentHashMap<String, BridgeCapabilityIdentity>()
+ 
+     companion object {
++        internal var processHub = ProcessHubCoordinator()
+         private val nextEngineEpoch = java.util.concurrent.atomic.AtomicLong(1)
+         private var processAuthStore: PluginDebugAuthStore = InMemoryPluginDebugAuthStore()
+ 
+@@ -119,6 +122,7 @@
+                 android.os.Handler(android.os.Looper.getMainLooper()).post(command)
+             },
+         )
++        installHubAdmission(pluginBridge)
+         channel = methodChannel
+         scope = pluginScope
+         bridge = pluginBridge
+@@ -133,11 +137,11 @@
+         val oldScope = scope
+         val oldPlane = PlaneCarrier.plane
+         val oldOwned = ownsPlane
+-        val oldClient = synchronized(hubLock) {
++        val oldHub = synchronized(hubLock) {
+             engineEpoch = 0
+             hubRevision++
+             registrationLedger = null
+-            hubClient.also { hubClient = null }
++            (sharedHubActor to sharedHubLease).also { sharedHubActor = null; sharedHubLease = null }
+         }
+         channel = null
+         registry = null
+@@ -158,12 +162,9 @@
+         }
+         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+             try {
+-                oldClient?.stop()
++                if (oldHub.first != null && oldHub.second != null) processHub.stop(oldHub.first!!, oldHub.second!!)
+                 closes.forEach { id -> try { oldPlane?.closeAwait(id) } catch (_: Exception) { } }
+-                if (oldOwned && PlaneCarrier.plane === oldPlane) {
+-                    oldPlane?.stop()
+-                    if (PlaneCarrier.plane === oldPlane) PlaneCarrier.unmount()
+-                }
++                ProcessFallbackPlanes.release(this@DebugControlPlaneFlutterPlugin, oldPlane, oldOwned)
+             } finally { oldScope?.cancel() }
+         }
+     }
+@@ -187,31 +188,40 @@
+                         call.argument<String>(ChannelProtocol.APP_ID) ?: error("missing appId"),
+                         call.argument<String>(ChannelProtocol.APP_NAME) ?: error("missing appName"),
+                     ).also { it.validate() }
+-                } catch (error: Exception) {
+-                    result.error(ChannelProtocol.ERROR_INVALID_ARGUMENTS, error.message, null); return
+-                }
++                } catch (error: Exception) { result.error(ChannelProtocol.ERROR_INVALID_ARGUMENTS, error.message, null); return }
+                 val expected = synchronized(hubLock) {
+-                    when {
+-                        hubStartPending || hubClient != null -> null
+-                        else -> { hubStartPending = true; engineEpoch to hubRevision }
++                    if (hubStartPending || sharedHubLease != null) null else {
++                        hubStartPending = true; engineEpoch to hubRevision
+                     }
+                 }
+-                if (expected == null) {
+-                    result.error("hub_start_failed", "hub_already_started", null)
+-                    return
+-                }
++                if (expected == null) { result.error("hub_start_failed", "hub_already_started", null); return }
+                 val (expectedEpoch, expectedRevision) = expected
+-                pluginScope.launch {
++                val coordinator = processHub
++                coordinator.scope.launch {
+                     try {
+                         val plane = ensurePlane(pluginScope, 0, null, ChannelProtocol.AUTH_POLICY_NONE)
+-                        synchronized(hubLock) {
+-                            check(expectedEpoch != 0L && engineEpoch == expectedEpoch && hubRevision == expectedRevision && scope === pluginScope) { "engine_not_attached" }
+-                            check(hubClient == null) { "hub_already_started" }
+-                            val client = HubClient(config, plane)
+-                            client.start()
+-                            hubClient = client
++                        val actor = synchronized(hubLock) { sharedHubActor } ?: coordinator.attach().let { fresh ->
++                            val accepted = synchronized(hubLock) {
++                                if (engineEpoch == expectedEpoch && hubRevision == expectedRevision && scope === pluginScope) {
++                                    sharedHubActor = fresh; true
++                                } else false
++                            }
++                            if (!accepted) { coordinator.detach(fresh); error("engine_not_attached") }
++                            fresh
+                         }
+-                        result.success(mapOf(ChannelProtocol.ENGINE_EPOCH to expectedEpoch))
++                        val operation = java.util.UUID.randomUUID().toString()
++                        val lease = try { coordinator.start(actor, config, plane, operation) }
++                        catch (error: Exception) { coordinator.abort(actor, operation); throw error }
++                        val accepted = synchronized(hubLock) {
++                            if (expectedEpoch != 0L && engineEpoch == expectedEpoch && hubRevision == expectedRevision && scope === pluginScope) {
++                                sharedHubLease = lease; true
++                            } else false
++                        }
++                        if (accepted) {
++                            installHubAdmission(pluginBridge)
++                            result.success(mapOf(ChannelProtocol.ENGINE_EPOCH to expectedEpoch))
++                        }
++                        else { coordinator.stop(actor, lease); result.error("hub_start_failed", "engine_not_attached", null) }
+                     } catch (error: Exception) { result.error("hub_start_failed", error.message, null) }
+                     finally { synchronized(hubLock) { hubStartPending = false } }
+                 }
+@@ -304,32 +314,32 @@
+             }
+ 
+             ChannelProtocol.PLANE_STOP_HUB -> {
+-                val client = synchronized(hubLock) { hubRevision++; hubClient.also { hubClient = null } }
+-                pluginScope.launch {
+-                    try { client?.stop(); result.success(null) }
+-                    catch (error: Exception) { result.error("hub_stop_failed", error.message, null) }
++                val held = synchronized(hubLock) { hubRevision++; sharedHubActor to sharedHubLease }
++                processHub.scope.launch {
++                    try {
++                        val stopped = if (held.first != null && held.second != null) processHub.stop(held.first!!, held.second!!) else SharedStartup.StopResult.STILL_IN_USE
++                        if (stopped == SharedStartup.StopResult.PENDING) result.error("hub_close_pending", "handler drain confirmation unavailable", null)
++                        else {
++                            synchronized(hubLock) { if (sharedHubLease === held.second) sharedHubLease = null }
++                            result.success(null)
++                        }
++                    } catch (error: Exception) { result.error("hub_stop_failed", error.message, null) }
+                 }
+             }
+ 
+             ChannelProtocol.PLANE_STOP -> {
+-                val client = synchronized(hubLock) { hubRevision++; hubClient.also { hubClient = null } }
+-                pluginScope.launch {
++                val held = synchronized(hubLock) { hubRevision++; sharedHubActor to sharedHubLease }
++                processHub.scope.launch {
+                     try {
+-                        // R026 ownership (design §1.3): only a plane this
+-                        // plugin mounted (fallback) is stopped+unmounted here.
+-                        // A Service-mounted carrier plane outlives a Dart
+-                        // dispose — its lifecycle belongs to the Service's
+-                        // onDestroy.
+-                        client?.stop()
+-                        if (ownsPlane) {
+-                            PlaneCarrier.plane?.stop()
+-                            PlaneCarrier.unmount()
+-                            ownsPlane = false
+-                        }
+-                        result.success(null)
+-                    } catch (e: Throwable) {
+-                        result.error("internal_error", e.toString(), null)
+-                    }
++                        val hubStopped = if (held.first != null && held.second != null) processHub.stop(held.first!!, held.second!!) else SharedStartup.StopResult.STILL_IN_USE
++                        if (hubStopped != SharedStartup.StopResult.PENDING) synchronized(hubLock) { if (sharedHubLease === held.second) sharedHubLease = null }
++                        val plane = PlaneCarrier.plane
++                        val disposition = ProcessFallbackPlanes.release(this@DebugControlPlaneFlutterPlugin, plane, ownsPlane)
++                        ownsPlane = false
++                        if (hubStopped == SharedStartup.StopResult.PENDING || disposition == ProcessFallbackPlanes.Release.PENDING)
++                            result.error("plane_close_pending", "drain confirmation unavailable", null)
++                        else result.success(null)
++                    } catch (e: Throwable) { result.error("internal_error", e.toString(), null) }
+                 }
+             }
+ 
+@@ -351,11 +361,12 @@
+                     return
+                 }
+                 try {
++                    ProcessFallbackPlanes.acquire(this, plane, ownsPlane)
+                     val registrationId = call.argument<String>(ChannelProtocol.REGISTRATION_ID)
+                     val epoch = call.argument<Number>(ChannelProtocol.ENGINE_EPOCH)?.toLong()
+                     if (registrationId == null && epoch == null) {
+                         synchronized(hubLock) {
+-                            check(!hubStartPending && hubClient == null) { "hub_registration_identity_required" }
++                            check(!hubStartPending && sharedHubLease == null) { "hub_registration_identity_required" }
+                             val eventToken = call.argument<String>("eventToken")
+                             require(eventToken == null || eventToken.isNotBlank()) { "invalid event token" }
+                             val cap = pluginRegistry.register(capId, decl, decl.scope, eventToken = eventToken, invocationId = { plane.currentPageInvocationId() })
+@@ -470,15 +481,15 @@
+             }
+ 
+             ChannelProtocol.CAPABILITY_INVOKE_RESULT -> {
+-                val reqId = call.argument<Int>("reqId")
++                val reqId = strictRequestId((call.arguments as? Map<*, *>)?.get("reqId"))
+                 if (reqId == null) {
+-                    result.error("invalid_request", "missing reqId", null)
++                    result.error("invalid_request", "reqId must be a positive integer", null)
+                     return
+                 }
+                 @Suppress("UNCHECKED_CAST")
+                 val payload = call.arguments as? Map<String, Any?>
+                     ?: emptyMap<String, Any?>()
+-                if (pluginBridge.completeInvoke(reqId.toLong(), payload)) {
++                if (pluginBridge.completeInvoke(reqId, payload)) {
+                     result.success(null)
+                 } else {
+                     result.error("invalid_request", "unknown reqId $reqId", null)
+@@ -486,16 +497,18 @@
+             }
+ 
+             ChannelProtocol.CAPABILITY_STATE_RESULT -> {
+-                val reqId = call.argument<Int>("reqId")
++                val raw = call.arguments as? Map<*, *>
++                val reqId = strictRequestId(raw?.get("reqId"))
++                val value = raw?.get("state")
++                if (reqId == null || value !is Map<*, *> || value.keys.any { it !is String }) {
++                    result.error("invalid_request", "expected positive integer reqId and state map", null)
++                    return
++                }
+                 @Suppress("UNCHECKED_CAST")
+-                val state = call.argument<Map<String, Any?>>("state") ?: emptyMap()
+-                if (reqId == null) {
+-                    result.error("invalid_request", "missing reqId", null)
+-                    return
+-                }
++                val state = value as Map<String, Any?>
+                 @Suppress("UNCHECKED_CAST")
+-                val payload = call.arguments as? Map<String, Any?> ?: emptyMap()
+-                if (pluginBridge.completeState(reqId.toLong(), state, payload)) {
++                val payload = raw as Map<String, Any?>
++                if (pluginBridge.completeState(reqId, state, payload)) {
+                     result.success(null)
+                 } else {
+                     result.error("invalid_request", "unknown reqId $reqId", null)
+@@ -558,6 +571,16 @@
+     // -------------------------------------------------------------------------
+     // Internals
+     // -------------------------------------------------------------------------
++
++    private fun installHubAdmission(pluginBridge: NativeControlPlaneBridge) {
++        pluginBridge.admitHubHandler = { identity ->
++            val actor = synchronized(hubLock) { sharedHubActor } ?: error("hub_unavailable")
++            val coordinator = processHub
++            val lease = coordinator.begin(actor, identity)
++            val completion: () -> Unit = { coordinator.confirm(lease) }
++            completion
++        }
++    }
+ 
+     private suspend fun ensurePlane(
+         pluginScope: CoroutineScope,
+@@ -573,6 +596,7 @@
+         // R006: the policy of an already-mounted plane is immutable — a JOIN
+         // never rebuilds its auth manager (start-time assembly semantics).
+         PlaneCarrier.plane?.let {
++            ProcessFallbackPlanes.acquire(this, it, ownsPlane)
+             it.updateAppMeta(appMeta?.let { meta -> { meta } })
+             return it
+         }
+@@ -591,9 +615,11 @@
+             }
+             else -> authManager
+         }
+-        val transport = HttpSseTransport(pluginScope, port)
+-        val plane = PlaneCarrier.mount(transport, pluginScope, manager) { appMeta ?: emptyMap() }
+-        ownsPlane = true
++        val (plane, created) = ProcessFallbackPlanes.obtain(this) { ownerScope ->
++            val transport = fallbackTransportFactory(ownerScope, port)
++            PlaneCarrier.mount(transport, ownerScope, manager) { appMeta ?: emptyMap() }
++        }
++        if (created) ownsPlane = true
+         return plane
+     }
+ 
+@@ -662,3 +688,54 @@
+         )
+     }
+ }
++
++private fun strictRequestId(value: Any?): Long? = when (value) {
++    is Int -> value.toLong().takeIf { it > 0L }
++    is Long -> value.takeIf { it > 0L }
++    else -> null
++}
++
++/** Experimental fallback-plane owner. Service-mounted planes are never retired here. */
++private object ProcessFallbackPlanes {
++    private val lock = Any()
++    private val ownerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
++    private var current: ControlPlane? = null
++    private var fallback = false
++    private var closing = false
++    enum class Release { RETAINED, PENDING }
++    private val members = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<DebugControlPlaneFlutterPlugin, Boolean>())
++
++    fun obtain(actor: DebugControlPlaneFlutterPlugin, create: (CoroutineScope) -> ControlPlane): Pair<ControlPlane, Boolean> = synchronized(lock) {
++        val existing = PlaneCarrier.plane
++        if (existing != null) {
++            acquireLocked(actor, existing, false)
++            existing to false
++        } else {
++            val plane = create(ownerScope)
++            current = plane; fallback = true; closing = false; members.clear(); members.add(actor)
++            plane to true
++        }
++    }
++    fun acquire(actor: DebugControlPlaneFlutterPlugin, plane: ControlPlane, owned: Boolean) = synchronized(lock) {
++        acquireLocked(actor, plane, owned)
++    }
++    private fun acquireLocked(actor: DebugControlPlaneFlutterPlugin, plane: ControlPlane, owned: Boolean) {
++        if (current !== plane) { current = plane; fallback = owned; closing = false; members.clear() }
++        check(!closing) { "plane_close_pending" }
++        if (owned) fallback = true
++        members.add(actor)
++    }
++    fun release(actor: DebugControlPlaneFlutterPlugin, plane: ControlPlane?, owned: Boolean): Release = synchronized(lock) {
++        if (plane == null || current !== plane) return@synchronized Release.RETAINED
++        if (owned) fallback = true
++        members.remove(actor)
++        if (!fallback || members.isNotEmpty()) return@synchronized Release.RETAINED
++        // Until bridge and dispatch admission are connected to the shared
++        // owner, final closure has no proof that all handlers are drained.
++        closing = true
++        Release.PENDING
++    }
++}
++
++// Isolated candidate seam for deterministic local JVM tests; not a product API.
++internal var fallbackTransportFactory: (CoroutineScope, Int) -> com.pantas.debug.controlplane.Transport = { scope, port -> HttpSseTransport(scope, port) }
+--- /dev/null
++++ b/flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/SharedStartup.kt
+@@ -0,0 +1,443 @@
++package com.pantas.debug.controlplane.flutter
++
++import kotlinx.coroutines.*
++import kotlinx.coroutines.sync.Mutex
++import kotlinx.coroutines.sync.withLock
++
++/** Experimental only. FactoryCleanFailure explicitly certifies that all partial allocations are cleaned. */
++internal class SharedStartup(private val factory: (String) -> Resource, private val trustedHost: HostAuthority) {
++    private var terminationVerifier: (Engine, Any) -> Boolean = { _, _ -> false }
++    class HostAuthority internal constructor()
++    constructor(factory: (String) -> Resource, verifier: (Engine, Any) -> Boolean, authority: HostAuthority): this(factory,authority) { terminationVerifier=verifier }
++    suspend fun resolveForHost(authority:HostAuthority, engine:Engine, operation:String):Resolution? = lock.withLock {
++        if (trustedHost !== authority) return@withLock null
++        val key=engine to operation
++        val detached=detachedRecoveries[key]
++        if (detached!=null) return@withLock when {
++            detached.relinquished -> Resolution.Aborted
++            detached.token.terminal==StopResult.STOPPED -> Resolution.Stopped
++            else -> Resolution.PendingCleanup(detached.token)
++        }
++        if (engine !in engines) return@withLock null
++        val old=operations[key] ?: return@withLock null
++        resolutionLocked(engine,operation,old)
++    }
++    suspend fun acknowledgeDetached(authority:HostAuthority, engine:Engine, operation:String):Boolean = lock.withLock {
++        if (trustedHost !== authority) return@withLock false
++        val key=engine to operation
++        val record=detachedRecoveries[key] ?: return@withLock false
++        if (!record.relinquished && record.token.terminal!=StopResult.STOPPED) return@withLock false
++        detachedRecoveries.remove(key)
++        true
++    }
++    suspend fun retryCleanupFromHost(authority:HostAuthority, token:CleanupToken, waitMillis:Long=2000):StopResult {
++        val allowed=lock.withLock { trustedHost === authority && token.owner === this }
++        if (!allowed) return StopResult.STALE
++        return retryCleanup(token,waitMillis)
++    }
++    enum class CloseOutcome { SUCCESS, RETRYABLE, UNKNOWN }
++    enum class StopResult { STOPPED, STILL_IN_USE, PENDING, STALE }
++    /** Owns only the hub connection; it must not stop the shared plane or legacy HTTP. */
++    interface Resource { fun start(); suspend fun stop(): CloseOutcome }
++    class Registration internal constructor(internal val owner: SharedStartup, internal val engine: Engine, internal val id: String) {
++        internal var closing=false
++        internal var terminal=false
++        internal val handlers=mutableSetOf<HandlerLease>()
++        internal val drained=CompletableDeferred<StopResult>()
++    }
++    enum class HandlerPath { HUB, LEGACY_HTTP }
++    class HandlerLease internal constructor(internal val registration: Registration, internal val path: HandlerPath)
++
++    suspend fun register(engine: Engine, id: String): Registration=lock.withLock {
++        require(id.isNotBlank() && id.length<=128)
++        check(engine in engines && !engine.terminated) { "engine_detached" }
++        val key=engine to id
++        check(!registrations.containsKey(key)) { "registration_exists" }
++        Registration(this,engine,id).also { registrations[key]=it }
++    }
++    suspend fun beginHandler(registration: Registration, path: HandlerPath): HandlerLease=lock.withLock {
++        check(registration.owner===this && registration.engine in engines && !registration.engine.terminated &&
++            registrations[registration.engine to registration.id]===registration && !registration.closing) { "registration_closed" }
++        if (path==HandlerPath.HUB) check(resource!=null && closing==null && leases[registration.engine]!=null) { "hub_unavailable" }
++        HandlerLease(registration,path).also {
++            registration.handlers.add(it); registration.engine.handlers.add(it); inFlight.add(it)
++            if (path==HandlerPath.HUB) { registration.engine.hubHandlers.add(it); hubInFlight.add(it) }
++        }
++    }
++    private fun completeHandlerLocked(handler: HandlerLease): Boolean {
++        if (!inFlight.remove(handler)) return false
++        val registration=handler.registration
++        val engine=registration.engine
++        registration.handlers.remove(handler)
++        engine.handlers.remove(handler)
++        if (handler.path==HandlerPath.HUB) { engine.hubHandlers.remove(handler); hubInFlight.remove(handler) }
++        if (registration.closing && registration.handlers.isEmpty()) {
++            registration.terminal=true
++            registrations.remove(engine to registration.id)
++            registration.drained.complete(StopResult.STOPPED)
++        }
++        val lease=engineDraining[engine]
++        lease?.drainingHandlers?.remove(handler)
++        if (lease!=null && lease.drainingHandlers.isEmpty() && closing?.lease !== lease) {
++            lease.terminal=StopResult.STILL_IN_USE
++            operations[engine to lease.operation]?.state=Resolution.Stopped
++            engineDraining.remove(engine)
++            lease.drained.complete(StopResult.STILL_IN_USE)
++        }
++        if (hubInFlight.isEmpty()) closing?.drain?.complete(Unit)
++        return true
++    }
++    suspend fun confirmHandlerCompleted(handler: HandlerLease): Boolean=lock.withLock { completeHandlerLocked(handler) }
++    suspend fun confirmEnvironmentTerminated(registration: Registration, proof: Any): Boolean {
++        fun eligible(): Boolean = registration.owner===this && registration.engine in engines && !registration.engine.terminated &&
++            registrations[registration.engine to registration.id]===registration && registration.handlers.isNotEmpty() &&
++            (registration.closing || registration.engine in engineDraining ||
++                (closing!=null && registration.handlers.any { it.path==HandlerPath.HUB }))
++        if (!lock.withLock { eligible() }) return false
++        val confirmed=try { terminationVerifier(registration.engine,proof) } catch (_: Exception) { false }
++        if (!confirmed) return false
++        return lock.withLock {
++            if (!eligible()) return@withLock false
++            val engine=registration.engine
++            engine.terminated=true
++            leases[engine]?.let { owned ->
++                operations[engine to owned.operation]?.state=Resolution.Closing
++                scope.launch { releaseInternal(owned) }
++            }
++            operations.filterKeys { it.first === engine }.values.forEach { op ->
++                if (op.state==Resolution.Starting) {
++                    op.state=Resolution.Aborted
++                    op.result.completeExceptionally(IllegalStateException("engine_terminated"))
++                }
++            }
++            registrations.values.filter { it.engine===engine }.toList().forEach { current ->
++                current.closing=true
++                current.handlers.toList().forEach { completeHandlerLocked(it) }
++                if (current.handlers.isEmpty() && !current.terminal) {
++                    current.terminal=true
++                    registrations.remove(engine to current.id)
++                    current.drained.complete(StopResult.STOPPED)
++                }
++            }
++            true
++        }
++    }
++
++    suspend fun closeRegistration(registration: Registration, waitMillis: Long=2000): StopResult {
++        require(waitMillis>0)
++        val result=lock.withLock {
++            if (registration.owner!==this) return StopResult.STALE
++            if (registration.terminal) return StopResult.STOPPED
++            if (registrations[registration.engine to registration.id]!==registration) return StopResult.STALE
++            registration.closing=true
++            if (registration.handlers.isEmpty()) {
++                registration.terminal=true
++                registrations.remove(registration.engine to registration.id)
++                registration.drained.complete(StopResult.STOPPED)
++            }
++            registration.drained
++        }
++        return withTimeoutOrNull(waitMillis) { result.await() } ?: StopResult.PENDING
++    }
++    class CleanupToken internal constructor(internal val owner: SharedStartup) {
++        internal val authorized=mutableSetOf<Engine>()
++        internal var terminal: StopResult?=null
++    }
++    class StartIndeterminate(val token:CleanupToken,cause:Throwable):IllegalStateException("factory_ownership_unknown",cause)
++    class FactoryCleanFailure(message:String):IllegalStateException(message)
++    class StartPending(val token:CleanupToken):IllegalStateException("start_pending")
++    class Engine internal constructor() { internal var terminated=false; internal val handlers=mutableSetOf<HandlerLease>(); internal val hubHandlers=mutableSetOf<HandlerLease>() }
++    class Lease internal constructor(internal val owner: SharedStartup, internal val engine: Engine, internal val operation: String) {
++        internal var terminal: StopResult?=null
++        internal var releasing=false
++        internal val drainingHandlers=mutableSetOf<HandlerLease>()
++        internal val drained=CompletableDeferred<StopResult>()
++    }
++    sealed interface Resolution {
++        data object Aborted: Resolution
++        data object Starting: Resolution
++        data object Failed: Resolution
++        data class Indeterminate(val token:CleanupToken): Resolution
++        data object Cleaning: Resolution
++        data class PendingCleanup(val token:CleanupToken): Resolution
++        data class Cancelled(val token:CleanupToken): Resolution
++        data object Closing: Resolution
++        data object Stopped: Resolution
++        data class Active(val lease: Lease): Resolution
++    }
++    private class Operation(val config: String?, var state: Resolution, val token: CleanupToken?=null, val result: CompletableDeferred<Lease> = CompletableDeferred())
++    private class Pending(val config: String, val token: CleanupToken)
++    private class Closing(val resource: Resource, val lease: Lease?, val failedStarts: List<Operation>, val failure: Throwable?, val token: CleanupToken, needsDrain: Boolean=false) {
++        val drain=CompletableDeferred<Unit>().apply { if (!needsDrain) complete(Unit) }
++        var outcome: CloseOutcome?=null
++        var job: Deferred<StopResult>?=null
++    }
++    private val lock=Mutex()
++    private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
++    private val engines=mutableSetOf<Engine>()
++    private class DetachedRecovery(val token: CleanupToken, var relinquished: Boolean=false)
++    private val detachedRecoveries=mutableMapOf<Pair<Engine,String>,DetachedRecovery>()
++    private val maxDetachedRecoveries=4096
++    private val operations=mutableMapOf<Pair<Engine,String>,Operation>()
++    private val leases=mutableMapOf<Engine,Lease>()
++    private val engineDraining=mutableMapOf<Engine,Lease>()
++    private val registrations=mutableMapOf<Pair<Engine,String>,Registration>()
++    private val inFlight=mutableSetOf<HandlerLease>()
++    private val hubInFlight=mutableSetOf<HandlerLease>()
++    private var pending: Pending?=null
++    private var unknownFactory: Pending?=null
++    private var resource: Resource?=null
++    private var config: String?=null
++    private var closing: Closing?=null
++
++    suspend fun cancelPendingToken(engine: Engine, operation: String): CleanupToken?=lock.withLock {
++        check(engine in engines && !engine.terminated) { "engine_detached" }
++        val op=operations[engine to operation] ?: return@withLock null
++        if (op.state!=Resolution.Starting) return@withLock null
++        op.state=Resolution.Aborted
++        op.result.completeExceptionally(IllegalStateException("operation_aborted"))
++        op.token
++    }
++
++    suspend fun detachPending(engine: Engine): CleanupToken?=lock.withLock {
++        if (engine !in engines || leases.containsKey(engine) || engine in engineDraining || registrations.keys.any { it.first === engine } || closing?.lease?.engine === engine ||
++            operations.any { it.key.first === engine && (it.value.state==Resolution.Cleaning || it.value.state==Resolution.Closing || it.value.state is Resolution.Indeterminate) }) return@withLock null
++        val entries=operations.filterKeys { it.first === engine }
++        val recoverable=entries.filterValues {
++            it.state==Resolution.Starting || (it.state==Resolution.Aborted &&
++                (it.token===pending?.token || it.token===closing?.token || it.token===unknownFactory?.token) && it.token?.terminal==null)
++        }
++        val token=recoverable.values.firstOrNull()?.token ?: return@withLock null
++        if (detachedRecoveries.size+recoverable.size>maxDetachedRecoveries) return@withLock null
++        recoverable.forEach { (key,op) -> detachedRecoveries[key]=DetachedRecovery(checkNotNull(op.token)) }
++        entries.values.forEach { if (it.state==Resolution.Starting) { it.state=Resolution.Aborted; it.result.completeExceptionally(IllegalStateException("engine_detached")) } }
++        operations.keys.removeAll { it.first === engine }
++        engines.remove(engine)
++        token
++    }
++
++    suspend fun retryCleanupAs(engine: Engine, token: CleanupToken, waitMillis: Long=2000): StopResult {
++        val authorized=lock.withLock { token.owner===this && engine in token.authorized && engine in engines && !engine.terminated }
++        if (!authorized) return StopResult.STALE
++        val result=retryCleanup(token,waitMillis)
++        return lock.withLock { if (engine in engines && !engine.terminated) result else StopResult.STALE }
++    }
++
++    private suspend fun retryCleanup(token: CleanupToken, waitMillis: Long=2000): StopResult {
++        require(waitMillis>0)
++        val job=lock.withLock {
++            if (token.owner !== this) return StopResult.STALE
++            if (pending?.token===token || unknownFactory?.token===token) return StopResult.PENDING
++            val record=closing
++            if (record?.token!==token) return token.terminal ?: StopResult.STALE
++            val previous=checkNotNull(record.job)
++            if (!previous.isCompleted || record.outcome!=CloseOutcome.RETRYABLE) previous else startClose(record)
++        }
++        return withTimeoutOrNull(waitMillis) { job.await() } ?: StopResult.PENDING
++    }
++
++    suspend fun attach(): Engine=lock.withLock { Engine().also { engines.add(it) } }
++
++    suspend fun detach(engine: Engine): Boolean=lock.withLock {
++        if (engine !in engines || leases.containsKey(engine) || engine in engineDraining || registrations.keys.any { it.first === engine } || closing?.lease?.engine === engine ||
++            operations.any { it.key.first === engine && (it.value.state==Resolution.Starting || (it.value.state==Resolution.Aborted && (it.value.token===pending?.token || it.value.token===closing?.token || it.value.token===unknownFactory?.token) && it.value.token?.terminal==null)) } ||
++            operations.any { it.key.first === engine && (it.value.state==Resolution.Cleaning || it.value.state==Resolution.Closing || it.value.state is Resolution.Indeterminate) }) return@withLock false
++        operations.filterKeys { it.first === engine }.values.forEach {
++            if (it.state==Resolution.Starting) {
++                it.state=Resolution.Aborted
++                it.result.completeExceptionally(IllegalStateException("engine_detached"))
++            }
++        }
++        operations.keys.removeAll { it.first === engine }
++        engines.remove(engine)
++        true
++    }
++
++    suspend fun cancelPending(engine: Engine, operation: String): Boolean = cancelPendingToken(engine,operation)!=null
++
++    suspend fun start(engine: Engine, config: String, operation: String, waitMillis: Long=2000): Lease {
++        require(waitMillis>0)
++        require(operation.isNotBlank() && operation.length<=128)
++        val result=lock.withLock {
++            check(engine in engines && !engine.terminated) { "engine_detached" }
++            val key=engine to operation
++            val prior=operations[key]
++            if (prior!=null) {
++                require(prior.config==null || prior.config==config) { "operation_config_conflict" }
++                when (prior.state) {
++                    Resolution.Aborted -> error("operation_aborted")
++                    Resolution.Failed -> error("operation_failed")
++                    Resolution.Cleaning, Resolution.Closing -> error("operation_cleaning")
++                    Resolution.Stopped -> error("operation_stopped")
++                    else -> return@withLock prior
++                }
++            }
++            check(unknownFactory==null) { "factory_ownership_unknown" }
++            check(closing==null) { "hub_closing" }
++            check(operations.none { it.key.first === engine && it.value.state==Resolution.Closing }) { "engine_closing" }
++            check(engine !in leases && operations.none { it.key.first === engine && it.value.state == Resolution.Starting }) { "hub_already_started" }
++            check(operations.keys.count { it.first === engine }<1024) { "operation_limit" }
++            if (resource!=null) {
++                require(this.config==config) { "hub_config_conflict" }
++                val lease=Lease(this,engine,operation)
++                leases[engine]=lease
++                val op=Operation(config,Resolution.Active(lease))
++                op.result.complete(lease)
++                operations[key]=op
++                return@withLock op
++            }
++            val existing=pending
++            if (existing!=null) require(existing.config==config) { "hub_config_conflict" }
++            val reservation=existing ?: Pending(config,CleanupToken(this)).also { pending=it }
++            reservation.token.authorized.add(engine)
++            val op=Operation(config,Resolution.Starting,reservation.token)
++            operations[key]=op
++            if (existing==null) scope.launch { create(reservation) }
++            op
++        }
++        return withTimeoutOrNull(waitMillis) { result.result.await() } ?: throw StartPending(checkNotNull(result.token))
++    }
++
++    private fun resolutionLocked(engine: Engine, operation:String, old:Operation): Resolution = when {
++        old.state==Resolution.Closing && closing?.lease?.engine===engine && closing?.lease?.operation==operation -> Resolution.PendingCleanup(checkNotNull(closing).token)
++        old.state==Resolution.Cleaning && old.token!=null -> Resolution.PendingCleanup(old.token)
++        old.state==Resolution.Aborted && old.token!=null -> Resolution.Cancelled(old.token)
++        else -> old.state
++    }
++
++    suspend fun resolveOrAbort(engine: Engine,operation: String): Resolution=lock.withLock {
++        require(operation.isNotBlank() && operation.length<=128)
++        check(engine in engines && !engine.terminated) { "engine_detached" }
++        val key=engine to operation
++        val old=operations[key]
++        if (old!=null) return@withLock resolutionLocked(engine,operation,old)
++        check(operations.keys.count { it.first === engine }<1024) { "operation_limit" }
++        operations[key]=Operation(null,Resolution.Aborted)
++        Resolution.Aborted
++    }
++
++    private suspend fun create(reservation: Pending) {
++        var candidate: Resource?=null
++        var error: Throwable?=null
++        try {
++            candidate=factory(reservation.config)
++            val wanted=lock.withLock { pending===reservation && operations.any { it.value.config==reservation.config && it.value.state==Resolution.Starting } }
++            if (wanted) candidate.start() else error=IllegalStateException("startup_abandoned")
++        } catch (e: Throwable) {
++            rethrowUnrecoverable(e)
++            error=e
++        }
++        lock.withLock {
++            check(pending===reservation)
++            pending=null
++            operations.filter { (key,op) -> op.config==reservation.config && op.state==Resolution.Starting && (key.first !in engines || key.first.terminated) }.values.forEach { op ->
++                op.state=Resolution.Aborted
++                op.result.completeExceptionally(IllegalStateException("engine_terminated"))
++            }
++            val affected=operations.filter { (key,op) -> op.config==reservation.config && op.state==Resolution.Starting && key.first in engines && !key.first.terminated }
++            if (error!=null && candidate==null) {
++                if (error is FactoryCleanFailure) {
++                    reservation.token.terminal=StopResult.STOPPED
++                    affected.values.forEach { it.state=Resolution.Failed; it.result.completeExceptionally(IllegalStateException("hub_start_failed",error)) }
++                } else {
++                    unknownFactory=reservation
++                    affected.values.forEach { it.state=Resolution.Indeterminate(reservation.token); it.result.completeExceptionally(StartIndeterminate(reservation.token,error)) }
++                }
++                return
++            }
++            val actual=checkNotNull(candidate)
++            resource=actual
++            if (error!=null || affected.isEmpty()) {
++                affected.values.forEach { it.state=Resolution.Cleaning }
++                val record=Closing(actual,null,affected.values.toList(),error,reservation.token)
++                closing=record
++                startClose(record)
++                return
++            }
++            config=reservation.config
++            detachedRecoveries.values.filter { it.token===reservation.token }.forEach { it.relinquished=true }
++            affected.forEach { (key,op) ->
++                val lease=Lease(this,key.first,key.second)
++                leases[key.first]=lease
++                op.state=Resolution.Active(lease)
++                op.result.complete(lease)
++            }
++        }
++    }
++
++    private fun rethrowUnrecoverable(error: Throwable) {
++        if (error is VirtualMachineError || error is ThreadDeath) throw error
++    }
++
++    private fun startClose(record: Closing): Deferred<StopResult> = scope.async(start=CoroutineStart.LAZY) {
++        record.drain.await()
++        val result=try { record.resource.stop() } catch (error: Throwable) { rethrowUnrecoverable(error); CloseOutcome.UNKNOWN }
++        lock.withLock {
++            if (closing===record) {
++                record.outcome=result
++                if (result==CloseOutcome.SUCCESS) {
++                    resource=null; config=null; closing=null
++                    record.token.terminal=StopResult.STOPPED
++                    record.lease?.let { lease ->
++                        lease.terminal=StopResult.STOPPED
++                        engineDraining.remove(lease.engine)
++                        operations[lease.engine to lease.operation]?.state=Resolution.Stopped
++                    }
++                }
++                record.failedStarts.forEach {
++                    it.state=if (result==CloseOutcome.SUCCESS) Resolution.Failed else Resolution.Cleaning
++                    it.result.completeExceptionally(IllegalStateException("hub_start_failed",record.failure))
++                }
++            }
++        }
++        if (result==CloseOutcome.SUCCESS) StopResult.STOPPED else StopResult.PENDING
++    }.also { record.job=it; it.start() }
++
++    suspend fun releaseAs(actor: Engine,lease: Lease,waitMillis: Long=2000): StopResult = releaseInternal(lease,waitMillis,actor)
++
++    private suspend fun releaseInternal(lease: Lease,waitMillis: Long=2000,actor: Engine?=null): StopResult {
++        require(waitMillis>0)
++        val job=lock.withLock {
++            if (lease.owner !== this || (actor!=null && (actor!==lease.engine || actor !in engines || actor.terminated))) return StopResult.STALE
++            val inProgress=closing
++            if (inProgress?.lease===lease) return@withLock checkNotNull(inProgress.job)
++            lease.terminal?.let { return it }
++            if (lease.releasing) return@withLock lease.drained
++            if (leases[lease.engine]!==lease) return lease.terminal ?: StopResult.STALE
++            lease.releasing=true
++            lease.drainingHandlers.addAll(lease.engine.hubHandlers)
++            leases.remove(lease.engine)
++            engineDraining[lease.engine]=lease
++            operations[lease.engine to lease.operation]?.state=Resolution.Closing
++            if (leases.isNotEmpty()) {
++                if (lease.drainingHandlers.isEmpty()) {
++                    lease.terminal=StopResult.STILL_IN_USE
++                    engineDraining.remove(lease.engine)
++                    operations[lease.engine to lease.operation]?.state=Resolution.Stopped
++                    lease.drained.complete(StopResult.STILL_IN_USE)
++                }
++                return@withLock lease.drained
++            }
++            val cleanupToken=CleanupToken(this).also { it.authorized.add(lease.engine) }
++            val record=Closing(checkNotNull(resource),lease,emptyList(),null,cleanupToken,needsDrain=hubInFlight.isNotEmpty())
++            closing=record
++            startClose(record)
++        }
++        val result=withTimeoutOrNull(waitMillis) { job.await() } ?: StopResult.PENDING
++        if (actor==null) return result
++        return lock.withLock { if (actor in engines && !actor.terminated && actor===lease.engine) result else StopResult.STALE }
++    }
++
++    suspend fun retryCloseAs(actor: Engine,lease: Lease,waitMillis: Long=2000): StopResult {
++        require(waitMillis>0)
++        val job=lock.withLock {
++            if (lease.owner !== this || actor!==lease.engine || actor !in engines || actor.terminated) return StopResult.STALE
++            val record=closing
++            if (record?.lease!==lease) return lease.terminal ?: StopResult.STALE
++            val previous=checkNotNull(record.job)
++            if (!previous.isCompleted || record.outcome!=CloseOutcome.RETRYABLE) previous else startClose(record)
++        }
++        val result=withTimeoutOrNull(waitMillis) { job.await() } ?: StopResult.PENDING
++        return lock.withLock { if (actor in engines && !actor.terminated && actor===lease.engine) result else StopResult.STALE }
++    }
++}
+--- /dev/null
++++ b/flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/ProcessHubCoordinator.kt
+@@ -0,0 +1,58 @@
++package com.pantas.debug.controlplane.flutter
++
++import com.google.gson.Gson
++import kotlinx.coroutines.launch
++import com.pantas.debug.controlplane.ControlPlane
++import com.pantas.debug.controlplane.HubClient
++import com.pantas.debug.controlplane.HubConfig
++
++/** Isolated experimental adapter: UNKNOWN close until handler barrier is connected. */
++internal class ProcessHubCoordinator(
++    private val make: (HubConfig, ControlPlane) -> SharedStartup.Resource = { config, plane ->
++        val client = HubClient(config, plane)
++        object : SharedStartup.Resource {
++            override fun start() = client.start()
++            override suspend fun stop(): SharedStartup.CloseOutcome = try {
++                client.stop()
++                SharedStartup.CloseOutcome.SUCCESS
++            } catch (_: Throwable) { SharedStartup.CloseOutcome.UNKNOWN }
++        }
++    },
++) {
++    val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
++    private val gson = Gson()
++    private val authority = SharedStartup.HostAuthority()
++    private val planes = java.util.concurrent.ConcurrentHashMap<String, ControlPlane>()
++    private val registrationLock = kotlinx.coroutines.sync.Mutex()
++    private val registrations = mutableMapOf<Pair<SharedStartup.Engine, BridgeCapabilityIdentity>, SharedStartup.Registration>()
++    private val owner = SharedStartup({ encoded ->
++        val plane = planes[encoded] ?: error("plane_unavailable")
++        make(gson.fromJson(encoded, HubConfig::class.java), plane)
++    }, authority)
++
++    suspend fun attach(): SharedStartup.Engine = owner.attach()
++    suspend fun detach(actor: SharedStartup.Engine): Boolean = owner.detach(actor)
++    suspend fun abort(actor: SharedStartup.Engine, operation: String) {
++        owner.cancelPending(actor, operation)
++        val resolved = owner.resolveOrAbort(actor, operation)
++        if (resolved is SharedStartup.Resolution.Active) owner.releaseAs(actor, resolved.lease)
++    }
++    suspend fun start(actor: SharedStartup.Engine, config: HubConfig, plane: ControlPlane, operation: String): SharedStartup.Lease {
++        val encoded = gson.toJson(config)
++        val old = planes.putIfAbsent(encoded, plane)
++        require(old == null || old === plane) { "plane_identity_conflict" }
++        return owner.start(actor, encoded, operation)
++    }
++    suspend fun begin(actor: SharedStartup.Engine, identity: BridgeCapabilityIdentity): SharedStartup.HandlerLease {
++        val key = actor to identity
++        registrationLock.lock()
++        val registration = try {
++            registrations[key] ?: owner.register(actor, java.util.UUID.randomUUID().toString()).also { registrations[key] = it }
++        } finally { registrationLock.unlock() }
++        return owner.beginHandler(registration, SharedStartup.HandlerPath.HUB)
++    }
++    fun confirm(lease: SharedStartup.HandlerLease) {
++        scope.launch { owner.confirmHandlerCompleted(lease) }
++    }
++    suspend fun stop(actor: SharedStartup.Engine, lease: SharedStartup.Lease): SharedStartup.StopResult = owner.releaseAs(actor, lease)
++}
+--- a/flutter_debug_control_plane/android/src/test/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPluginTest.kt
++++ b/flutter_debug_control_plane/android/src/test/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPluginTest.kt
+@@ -137,6 +137,52 @@
+     }
+ 
+     @Test
++    fun `cancelled page invocation keeps identity until Dart confirms completion`() = runBlocking {
++        val plane = PlaneCarrier.plane!!
++        for ((cap, page, path) in listOf(Triple("a", "p", "a"), Triple("b", "q", "b"), Triple("c", "r", "c"))) {
++            val registration = RecordingResult()
++            plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_REGISTER, mapOf("capId" to cap, "scope" to "page", "pageId" to page, "resources" to listOf(mapOf("path" to listOf(path))))), registration)
++            assertNull(registration.errorCode)
++        }
++        val call = async { plane.dispatchHub(com.pantas.debug.controlplane.RouteRequest("GET", listOf("a"))) }
++        channel.awaitInvokeCount(1)
++        val request = channel.invokes.single()
++        val invocation = request.arguments["invocationId"] as String
++        call.cancel(); call.join()
++        val other = plane.closeBegin(com.pantas.debug.controlplane.CapabilityScope.page("q"), "b", invocation)
++        plane.closeAwait(other, invocation)
++        val close = plane.closeBegin(com.pantas.debug.controlplane.CapabilityScope.page("p"), "a", invocation)
++        val reentrant = runCatching { plane.closeAwait(close, invocation) }.exceptionOrNull()
++        assertEquals("scope_close_reentrant", reentrant?.message)
++        assertNull(kotlinx.coroutines.withTimeoutOrNull(100) { plane.closeAwait(close); true })
++        assertTrue(bridgeOf().completeInvoke(request.reqId, mapOf("result" to emptyMap<String, Any>())))
++        kotlinx.coroutines.withTimeout(1000) { plane.closeAwait(close) }
++        val stale = runCatching { plane.closeBegin(com.pantas.debug.controlplane.CapabilityScope.page("r"), "c", invocation) }.exceptionOrNull()
++        assertEquals("unknown_invocation_id", stale?.message)
++    }
++
++    @Test
++    fun `bridge records trusted hub and legacy transport origin`() = runBlocking {
++        val plane = PlaneCarrier.plane!!
++        val registration = RecordingResult()
++        plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_REGISTER, mapOf("capId" to "route", "scope" to "page", "pageId" to "p", "resources" to listOf(mapOf("path" to listOf("route"))))), registration)
++        assertNull(registration.errorCode)
++        val hub = async { plane.dispatchHub(com.pantas.debug.controlplane.RouteRequest("GET", listOf("route"))) }
++        channel.awaitInvokeCount(1)
++        val hubId = channel.invokes[0].reqId
++        assertEquals("HUB", bridgeOf().unconfirmed[hubId]!!.origin?.name)
++        assertTrue(bridgeOf().completeInvoke(hubId, mapOf("result" to emptyMap<String, Any>())))
++        hub.await()
++        val legacy = async { plane.dispatch(com.pantas.debug.controlplane.RouteRequest("GET", listOf("route"))) }
++        channel.awaitInvokeCount(2)
++        val legacyId = channel.invokes[1].reqId
++        assertEquals("LEGACY_HTTP", bridgeOf().unconfirmed[legacyId]!!.origin?.name)
++        assertTrue(bridgeOf().completeInvoke(legacyId, mapOf("result" to emptyMap<String, Any>())))
++        legacy.await()
++        Unit
++    }
++
++    @Test
+     fun `legacy event token rejects previous registration after same key reregister`() {
+         fun register(token: String) {
+             val result = RecordingResult()
+@@ -391,6 +437,41 @@
+     }
+ 
+     @Test
++    fun `cancelled waiter still accepts actual late completion`() = runBlocking {
++        val bridge = bridgeOf()
++        val waiter = async {
++            bridge.invokeHandler(BridgeCapabilityIdentity.app("late"), ChannelProtocol.ROUTE_KIND_COMMAND, 0, com.pantas.debug.controlplane.RouteContext())
++        }
++        channel.awaitInvokeCount(1)
++        val reqId = channel.invokes.single().reqId
++        waiter.cancel()
++        waiter.join()
++        assertTrue(bridge.completeInvoke(reqId, mapOf("result" to mapOf("ok" to true))))
++        assertFalse(bridge.completeInvoke(reqId, mapOf("result" to mapOf("ok" to true))))
++    }
++
++    @Test
++    fun `late hub reply must match registration and engine after teardown`() = runBlocking {
++        val bridge = bridgeOf()
++        val identity = BridgeCapabilityIdentity.app("hub-late")
++        val waiter = async {
++            runCatching { bridge.invokeHubHandler(identity, ChannelProtocol.ROUTE_KIND_COMMAND, 0,
++                com.pantas.debug.controlplane.RouteContext(), "reg", 9L, "inv") }
++        }
++        channel.awaitInvokeCount(1)
++        val reqId = channel.invokes.single().reqId
++        bridge.teardownCapability(identity)
++        runCatching { waiter.await() }
++        val payload = mapOf(ChannelProtocol.REGISTRATION_ID to "reg", ChannelProtocol.ENGINE_EPOCH to 9L,
++            ChannelProtocol.INVOCATION_ID to "inv", "result" to emptyMap<String, Any>())
++        assertFalse(bridge.completeInvoke(reqId, payload + (ChannelProtocol.ENGINE_EPOCH to 10L)))
++        assertFalse(bridge.completeInvoke(reqId, payload + (ChannelProtocol.REGISTRATION_ID to "other")))
++        assertFalse(bridge.completeState(reqId, emptyMap(), payload))
++        assertTrue(bridge.completeInvoke(reqId, payload))
++        assertFalse(bridge.completeInvoke(reqId, payload))
++    }
++
++    @Test
+     fun `unknown method replies notImplemented`() {
+         val result = RecordingResult()
+         plugin.onMethodCall(methodCall("bogus", emptyMap<String, Any?>()), result)
+--- /dev/null
++++ b/flutter_debug_control_plane/android/src/test/kotlin/com/pantas/debug/controlplane/flutter/BridgeAuditTest.kt
+@@ -0,0 +1,166 @@
++package com.pantas.debug.controlplane.flutter
++
++import com.pantas.debug.controlplane.RouteContext
++import kotlinx.coroutines.*
++import java.util.concurrent.Executor
++import java.util.concurrent.RejectedExecutionException
++import org.junit.Assert.*
++import org.junit.Test
++
++class BridgeAuditTest {
++    @Test fun rejectedExecutorShouldNotLeaveUndispatchedUnconfirmedEntry() = runBlocking {
++        val channel = FakeMethodChannel()
++        val bridge = NativeControlPlaneBridge(channel, this, Executor { throw RejectedExecutionException("rejected") })
++        try {
++            bridge.invokeHubHandler(BridgeCapabilityIdentity.app("cap"), ChannelProtocol.ROUTE_KIND_COMMAND, 0, RouteContext(), "reg", 7L, "inv")
++            fail("should fail on rejection")
++        } catch (_: RejectedExecutionException) {}
++        assertTrue("not dispatched: pending should be empty", bridge.pending.isEmpty())
++        assertTrue("not dispatched: unconfirmed must not retain a phantom invocation", bridge.unconfirmed.isEmpty())
++    }
++
++    @Test fun cancelledBeforeExecutorRunsShouldNotDispatchStaleInvocation() = runBlocking {
++        val channel = FakeMethodChannel()
++        var queued: Runnable? = null
++        val bridge = NativeControlPlaneBridge(channel, this, Executor { queued = it })
++        val caller = launch(start = CoroutineStart.UNDISPATCHED) {
++            bridge.invokeHubHandler(BridgeCapabilityIdentity.app("cap"), ChannelProtocol.ROUTE_KIND_COMMAND, 0, RouteContext(), "reg", 7L, "inv")
++        }
++        assertNotNull(queued)
++        caller.cancelAndJoin()
++        queued!!.run()
++        assertTrue("cancel before executor dispatch should not invoke a stale handler", channel.invokes.isEmpty())
++    }
++    @Test fun teardownBeforeExecutorRunsSuppressesDelivery() = runBlocking {
++        val channel = FakeMethodChannel()
++        var queued: Runnable? = null
++        val bridge = NativeControlPlaneBridge(channel, this, Executor { queued = it })
++        val identity = BridgeCapabilityIdentity.app("cap")
++        val caller = async(start = CoroutineStart.UNDISPATCHED) {
++            runCatching { bridge.invokeHubHandler(identity, ChannelProtocol.ROUTE_KIND_COMMAND, 0, RouteContext(), "reg", 7L, "inv") }
++        }
++        bridge.teardownCapability(identity)
++        queued!!.run()
++        assertTrue(channel.invokes.isEmpty())
++        assertTrue(bridge.unconfirmed.isEmpty())
++        assertTrue(caller.await().isFailure)
++    }
++
++    @Test fun malformedResultShouldNotConfirmOrResolveInvocation() = runBlocking {
++        val channel = FakeMethodChannel()
++        val bridge = NativeControlPlaneBridge(channel, this)
++        val waiter = async { bridge.invokeHubHandler(BridgeCapabilityIdentity.app("cap"), ChannelProtocol.ROUTE_KIND_COMMAND, 0, RouteContext(), "reg", 7L, "inv") }
++        channel.awaitInvokeCount(1)
++        val request = channel.invokes.single().reqId
++        val malformed = mapOf(ChannelProtocol.REGISTRATION_ID to "reg", ChannelProtocol.ENGINE_EPOCH to 7L, ChannelProtocol.INVOCATION_ID to "inv", "result" to "not-a-map")
++        try {
++            assertFalse("malformed response must not confirm execution", bridge.completeInvoke(request, malformed))
++            assertFalse("malformed response must not complete caller", waiter.isCompleted)
++        } finally { waiter.cancelAndJoin() }
++    }
++
++    @Test fun notImplementedCannotProveHandlerDidNotStart() = runBlocking {
++        val channel = object : io.flutter.plugin.common.MethodChannel(FakeBinaryMessenger(), ChannelProtocol.METHOD_CHANNEL) {
++            override fun invokeMethod(method: String, args: Any?, result: Result?) { result?.notImplemented() }
++        }
++        val bridge = NativeControlPlaneBridge(channel, this)
++        runCatching { bridge.invokeHubHandler(BridgeCapabilityIdentity.app("cap"), ChannelProtocol.ROUTE_KIND_COMMAND, 0, RouteContext(), "reg", 7L, "inv") }
++        assertEquals(1, bridge.unconfirmed.size)
++        val request = bridge.unconfirmed.keys.single()
++        val payload = mapOf(ChannelProtocol.REGISTRATION_ID to "reg", ChannelProtocol.ENGINE_EPOCH to 7L, ChannelProtocol.INVOCATION_ID to "inv", "result" to emptyMap<String, Any>())
++        assertTrue(bridge.completeInvoke(request, payload))
++        assertTrue(bridge.unconfirmed.isEmpty())
++    }
++
++    @Test fun fractionalEpochCannotConfirmStateReply() = runBlocking {
++        val channel = FakeMethodChannel()
++        val bridge = NativeControlPlaneBridge(channel, this)
++        val waiter = async { bridge.pullHubState(BridgeCapabilityIdentity.app("cap"), "reg", 7L) }
++        channel.awaitInvokeCount(1)
++        val request = channel.invokes.single().reqId
++        assertFalse(bridge.completeState(request, emptyMap(), mapOf(ChannelProtocol.REGISTRATION_ID to "reg", ChannelProtocol.ENGINE_EPOCH to 7.9)))
++        assertTrue(bridge.completeState(request, emptyMap(), mapOf(ChannelProtocol.REGISTRATION_ID to "reg", ChannelProtocol.ENGINE_EPOCH to 7)))
++        waiter.await()
++        Unit
++    }
++
++    @Test fun pluginStateResultChecksWireIdAndPreservesPending() = runBlocking {
++        val channel = FakeMethodChannel()
++        val bridge = NativeControlPlaneBridge(channel, this)
++        (NativeControlPlaneBridge::class.java.getDeclaredField("nextReqId").apply { isAccessible = true }.get(bridge) as java.util.concurrent.atomic.AtomicLong).set(Int.MAX_VALUE.toLong() + 1)
++        val plugin = DebugControlPlaneFlutterPlugin()
++        fun set(name: String, value: Any?) { DebugControlPlaneFlutterPlugin::class.java.getDeclaredField(name).apply { isAccessible = true }.set(plugin, value) }
++        set("channel", channel); set("scope", this); set("bridge", bridge)
++        set("registry", DartCapabilityRegistry(bridge)); set("authManager", PluginDebugAuthManager(bridge, InMemoryPluginDebugAuthStore()))
++        val waiter = async { bridge.pullHubState(BridgeCapabilityIdentity.app("cap"), "reg", 7L) }
++        channel.awaitInvokeCount(1)
++        val req = channel.invokes.single().reqId
++        for (bad in listOf(0, -1L, 7.9, true, java.math.BigInteger("9223372036854775808"))) {
++            val response = RecordingResult()
++            plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_STATE_RESULT, mapOf("reqId" to bad, "state" to emptyMap<String, Any>(), ChannelProtocol.REGISTRATION_ID to "reg", ChannelProtocol.ENGINE_EPOCH to 7)), response)
++            assertEquals("invalid_request", response.errorCode)
++            assertTrue(bridge.unconfirmed.containsKey(req))
++        }
++        val response = RecordingResult()
++        plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_STATE_RESULT, mapOf("reqId" to req, "state" to emptyMap<String, Any>(), ChannelProtocol.REGISTRATION_ID to "reg", ChannelProtocol.ENGINE_EPOCH to 7)), response)
++        assertNull(response.errorCode)
++        assertEquals(emptyMap<String, Any>(), waiter.await())
++    }
++
++    @Test fun teardownMustNotLetPageCloseBeforeDartActuallyCompletes() = runBlocking {
++        val channel = FakeMethodChannel()
++        val bridge = NativeControlPlaneBridge(channel, this)
++        val plugin = DebugControlPlaneFlutterPlugin()
++        fun set(name: String, value: Any?) { DebugControlPlaneFlutterPlugin::class.java.getDeclaredField(name).apply { isAccessible = true }.set(plugin, value) }
++        set("channel", channel)
++        set("scope", this)
++        set("bridge", bridge)
++        set("registry", DartCapabilityRegistry(bridge))
++        set("authManager", PluginDebugAuthManager(bridge, InMemoryPluginDebugAuthStore()))
++        val plane = PlaneCarrier.mount(FakeTransport(), this)
++        val registration = RecordingResult()
++        plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_REGISTER, mapOf("capId" to "cap", "scope" to "page", "pageId" to "p", "resources" to listOf(mapOf("path" to listOf("page"))))), registration)
++        assertNull(registration.errorCode)
++        val inflight = async { plane.dispatchHub(com.pantas.debug.controlplane.RouteRequest("GET", listOf("page"))) }
++        try {
++            channel.awaitInvokeCount(1)
++            val request = channel.invokes.single().reqId
++            bridge.teardownCapability(BridgeCapabilityIdentity.page("p", "cap"))
++            val closeId = plane.closeBegin(com.pantas.debug.controlplane.CapabilityScope.page("p"), "cap")
++            val closed = withTimeoutOrNull(100) { plane.closeAwait(closeId); true }
++            assertNull("close must await actual Dart handler completion", closed)
++            assertTrue(bridge.unconfirmed.containsKey(request))
++            assertTrue(bridge.completeInvoke(request, mapOf("result" to emptyMap<String, Any>())))
++            withTimeout(1000) { plane.closeAwait(closeId) }
++        } finally {
++            inflight.cancelAndJoin()
++            PlaneCarrier.unmount()
++        }
++    }
++
++    @Test fun callerCancellationMustNotReleaseActualPageLease() = runBlocking {
++        val channel = FakeMethodChannel()
++        val bridge = NativeControlPlaneBridge(channel, this)
++        val plugin = DebugControlPlaneFlutterPlugin()
++        fun set(name: String, value: Any?) { DebugControlPlaneFlutterPlugin::class.java.getDeclaredField(name).apply { isAccessible = true }.set(plugin, value) }
++        set("channel", channel); set("scope", this); set("bridge", bridge)
++        set("registry", DartCapabilityRegistry(bridge)); set("authManager", PluginDebugAuthManager(bridge, InMemoryPluginDebugAuthStore()))
++        val plane = PlaneCarrier.mount(FakeTransport(), this)
++        val registration = RecordingResult()
++        plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_REGISTER, mapOf("capId" to "cap", "scope" to "page", "pageId" to "p", "resources" to listOf(mapOf("path" to listOf("page"))))), registration)
++        assertNull(registration.errorCode)
++        val inflight = async { plane.dispatchHub(com.pantas.debug.controlplane.RouteRequest("GET", listOf("page"))) }
++        try {
++            channel.awaitInvokeCount(1)
++            val request = channel.invokes.single().reqId
++            inflight.cancelAndJoin()
++            val closeId = plane.closeBegin(com.pantas.debug.controlplane.CapabilityScope.page("p"), "cap")
++            val closed = withTimeoutOrNull(100) { plane.closeAwait(closeId); true }
++            assertNull("cancelled caller is not proof of Dart handler completion", closed)
++            assertTrue(bridge.unconfirmed.containsKey(request))
++            assertTrue(bridge.completeInvoke(request, mapOf("result" to emptyMap<String, Any>())))
++            withTimeout(1000) { plane.closeAwait(closeId) }
++        } finally { inflight.cancelAndJoin(); PlaneCarrier.unmount() }
++    }
++
++}
+--- /dev/null
++++ b/flutter_debug_control_plane/android/src/test/kotlin/com/pantas/debug/controlplane/flutter/BridgeExtraAuditTest.kt
+@@ -0,0 +1,109 @@
++package com.pantas.debug.controlplane.flutter
++
++import com.pantas.debug.controlplane.RouteContext
++import io.flutter.plugin.common.MethodChannel
++import kotlinx.coroutines.*
++import org.junit.Assert.*
++import org.junit.Test
++
++class BridgeExtraAuditTest {
++    @Test fun fractionalEpochMustNotAcknowledgeAnotherEngine() = runBlocking {
++        val channel = FakeMethodChannel()
++        val bridge = NativeControlPlaneBridge(channel, this)
++        val waiter = async { bridge.invokeHubHandler(BridgeCapabilityIdentity.app("cap"), ChannelProtocol.ROUTE_KIND_COMMAND, 0, RouteContext(), "reg", 7L, "inv") }
++        try {
++            channel.awaitInvokeCount(1)
++            val req = channel.invokes.single().reqId
++            val bad = mapOf(ChannelProtocol.REGISTRATION_ID to "reg", ChannelProtocol.ENGINE_EPOCH to 7.9, ChannelProtocol.INVOCATION_ID to "inv", "result" to emptyMap<String,Any>())
++            assertFalse("fractional epoch cannot identify engine 7", bridge.completeInvoke(req,bad))
++            assertTrue(bridge.unconfirmed.containsKey(req))
++        } finally { waiter.cancelAndJoin() }
++    }
++    @Test fun ambiguousResultAndErrorCannotAcknowledge() = runBlocking {
++        val channel = FakeMethodChannel()
++        val bridge = NativeControlPlaneBridge(channel, this)
++        val waiter = async { bridge.invokeHubHandler(BridgeCapabilityIdentity.app("cap"), ChannelProtocol.ROUTE_KIND_COMMAND, 0, RouteContext(), "reg", 7L, "inv") }
++        try {
++            channel.awaitInvokeCount(1)
++            val req = channel.invokes.single().reqId
++            val bad = mapOf(ChannelProtocol.REGISTRATION_ID to "reg", ChannelProtocol.ENGINE_EPOCH to 7L, ChannelProtocol.INVOCATION_ID to "inv", "result" to emptyMap<String,Any>(), "error" to mapOf("code" to "x"))
++            assertFalse("both result and error is invalid", bridge.completeInvoke(req,bad))
++            assertTrue(bridge.unconfirmed.containsKey(req))
++        } finally { waiter.cancelAndJoin() }
++    }
++    @Test fun notImplementedMustKeepOutcomeUnconfirmed() = runBlocking {
++        val channel = object : MethodChannel(FakeBinaryMessenger(), ChannelProtocol.METHOD_CHANNEL) {
++            override fun invokeMethod(method: String, args: Any?, result: Result?) { result?.notImplemented() }
++        }
++        val bridge = NativeControlPlaneBridge(channel, this)
++        try {
++            bridge.invokeHubHandler(BridgeCapabilityIdentity.app("cap"), ChannelProtocol.ROUTE_KIND_COMMAND, 0, RouteContext(), "reg", 7L, "inv")
++            fail("method must be unavailable")
++        } catch (_: com.pantas.debug.controlplane.RouteFailure) {}
++        assertFalse("notImplemented does not prove no handler was started", bridge.unconfirmed.isEmpty())
++    }
++    @Test fun fractionalRequestIdMustNotAcknowledgeAnotherRequest() = runBlocking {
++        val channel = FakeMethodChannel()
++        val bridge = NativeControlPlaneBridge(channel, this)
++        val plugin = DebugControlPlaneFlutterPlugin()
++        fun set(name: String, value: Any?) { DebugControlPlaneFlutterPlugin::class.java.getDeclaredField(name).apply { isAccessible = true }.set(plugin, value) }
++        set("channel", channel); set("scope", this); set("bridge", bridge)
++        set("registry", DartCapabilityRegistry(bridge)); set("authManager", PluginDebugAuthManager(bridge, InMemoryPluginDebugAuthStore()))
++        val waiter = async { bridge.invokeHubHandler(BridgeCapabilityIdentity.app("cap"), ChannelProtocol.ROUTE_KIND_COMMAND, 0, RouteContext(), "reg", 7L, "inv") }
++        try {
++            channel.awaitInvokeCount(1)
++            val req = channel.invokes.single().reqId
++            val bad = mapOf("reqId" to (req.toDouble() + 0.5), ChannelProtocol.REGISTRATION_ID to "reg", ChannelProtocol.ENGINE_EPOCH to 7L, ChannelProtocol.INVOCATION_ID to "inv", "result" to emptyMap<String,Any>())
++            val response = RecordingResult()
++            plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_INVOKE_RESULT, bad),response)
++            assertEquals("fractional request id must be invalid", "invalid_request", response.errorCode)
++            assertTrue(bridge.unconfirmed.containsKey(req))
++        } finally { waiter.cancelAndJoin() }
++    }
++
++    @Test fun longWireRequestIdMustBeAcceptedWithoutCrash() = runBlocking {
++        val channel = FakeMethodChannel()
++        val bridge = NativeControlPlaneBridge(channel, this)
++        val seqField = NativeControlPlaneBridge::class.java.getDeclaredField("nextReqId").apply { isAccessible = true }
++        (seqField.get(bridge) as java.util.concurrent.atomic.AtomicLong).set(Int.MAX_VALUE.toLong()+1)
++        val plugin = DebugControlPlaneFlutterPlugin()
++        fun set(name: String, value: Any?) { DebugControlPlaneFlutterPlugin::class.java.getDeclaredField(name).apply { isAccessible = true }.set(plugin, value) }
++        set("channel", channel); set("scope", this); set("bridge", bridge)
++        set("registry", DartCapabilityRegistry(bridge)); set("authManager", PluginDebugAuthManager(bridge, InMemoryPluginDebugAuthStore()))
++        val waiter = async { bridge.invokeHubHandler(BridgeCapabilityIdentity.app("cap"), ChannelProtocol.ROUTE_KIND_COMMAND, 0, RouteContext(), "reg", 7L, "inv") }
++        try {
++            channel.awaitInvokeCount(1)
++            val req = channel.invokes.single().reqId
++            val payload = mapOf("reqId" to req, ChannelProtocol.REGISTRATION_ID to "reg", ChannelProtocol.ENGINE_EPOCH to 7L, ChannelProtocol.INVOCATION_ID to "inv", "result" to emptyMap<String,Any>())
++            val result = RecordingResult()
++            plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_INVOKE_RESULT, payload),result)
++            assertNull(result.errorCode)
++            assertEquals(emptyMap<String, Any>(), waiter.await())
++        } finally { waiter.cancelAndJoin() }
++    }
++
++    @Test fun teardownBetweenMapWritesMustNotLeaveFinishedInvocation() = runBlocking {
++        val channel = FakeMethodChannel()
++        val bridge = NativeControlPlaneBridge(channel, this)
++        val inserted = java.util.concurrent.CountDownLatch(1)
++        val release = java.util.concurrent.CountDownLatch(1)
++        val map = object : java.util.concurrent.ConcurrentHashMap<Long, OwnedDeferred>() {
++            override fun put(key: Long, value: OwnedDeferred): OwnedDeferred? {
++                val result = super.put(key,value)
++                inserted.countDown()
++                check(release.await(2, java.util.concurrent.TimeUnit.SECONDS))
++                return result
++            }
++        }
++        NativeControlPlaneBridge::class.java.getDeclaredField("pending").apply { isAccessible=true }.set(bridge,map)
++        val identity = BridgeCapabilityIdentity.app("cap")
++        val waiter = async(Dispatchers.Default) { runCatching { bridge.invokeHubHandler(identity, ChannelProtocol.ROUTE_KIND_COMMAND, 0, RouteContext(), "reg", 7L, "inv") } }
++        try {
++            assertTrue(withContext(Dispatchers.IO) { inserted.await(2, java.util.concurrent.TimeUnit.SECONDS) })
++            bridge.teardownCapability(identity)
++        } finally { release.countDown() }
++        assertTrue(withTimeout(2000) { waiter.await() }.isFailure)
++        assertTrue("teardown between pending/unconfirmed insert must not retain finished entry", bridge.unconfirmed.isEmpty())
++    }
++
++}
+--- /dev/null
++++ b/flutter_debug_control_plane/android/src/test/kotlin/com/pantas/debug/controlplane/flutter/SharedHubStageTest.kt
+@@ -0,0 +1,105 @@
++package com.pantas.debug.controlplane.flutter
++
++import kotlinx.coroutines.*
++import org.junit.Assert.*
++import org.junit.Test
++import java.util.concurrent.atomic.AtomicInteger
++
++class SharedHubStageTest {
++    @Test(timeout=15000) fun hubCloseWaitsForCancelledHandlerConfirmation() = runBlocking {
++        val original = DebugControlPlaneFlutterPlugin.processHub
++        val stops = AtomicInteger()
++        DebugControlPlaneFlutterPlugin.processHub = ProcessHubCoordinator { _, _ -> object : SharedStartup.Resource {
++            override fun start() {}
++            override suspend fun stop(): SharedStartup.CloseOutcome { stops.incrementAndGet(); return SharedStartup.CloseOutcome.SUCCESS }
++        } }
++        val scopes=(1..2).map { CoroutineScope(SupervisorJob()+Dispatchers.Default) }
++        val channels=(1..2).map { FakeMethodChannel() }
++        val bridges=channels.indices.map { NativeControlPlaneBridge(channels[it], scopes[it]) }
++        fun plugin(i:Int): DebugControlPlaneFlutterPlugin {
++            val p=DebugControlPlaneFlutterPlugin()
++            fun set(n:String,v:Any?) { DebugControlPlaneFlutterPlugin::class.java.getDeclaredField(n).apply { isAccessible=true }.set(p,v) }
++            set("scope",scopes[i]);set("engineEpoch",(i+1).toLong());set("channel",channels[i]);set("bridge",bridges[i]);set("registry",DartCapabilityRegistry(bridges[i]));set("authManager",PluginDebugAuthManager(bridges[i],InMemoryPluginDebugAuthStore()))
++            return p
++        }
++        suspend fun call(p:DebugControlPlaneFlutterPlugin,method:String,args:Map<String,Any?> = emptyMap()):RecordingResult {
++            val r=RecordingResult();p.onMethodCall(methodCall(method,args),r);withTimeout(5000) { while(!r.done) delay(5) };return r
++        }
++        val args=mapOf("hubUrl" to "ws://example.test/app", "deviceId" to "d", "deviceName" to "D", "appId" to "a", "appName" to "A")
++        try {
++            val transport=FakeTransport(); val plane=PlaneCarrier.mount(transport,scopes[0]); val a=plugin(0);val b=plugin(1)
++            assertNull(call(a,ChannelProtocol.CAPABILITY_REGISTER,mapOf("capId" to "a", "scope" to "page", "pageId" to "p", "resources" to listOf(mapOf("path" to listOf("a"))))).errorCode)
++            assertNull(call(a,ChannelProtocol.PLANE_START_HUB,args).errorCode);assertNull(call(b,ChannelProtocol.PLANE_START_HUB,args).errorCode)
++            val request=scopes[0].async { plane.dispatchHub(com.pantas.debug.controlplane.RouteRequest("GET",listOf("a"))) }
++            channels[0].awaitInvokeCount(1); val id=channels[0].invokes.single().reqId
++            request.cancelAndJoin()
++            assertEquals("hub_close_pending",call(a,ChannelProtocol.PLANE_STOP_HUB).errorCode)
++            assertEquals("hub_close_pending",call(b,ChannelProtocol.PLANE_STOP_HUB).errorCode)
++            assertEquals(0,stops.get())
++            assertTrue(bridges[0].completeInvoke(id,mapOf("result" to emptyMap<String, Any>())))
++            withTimeout(3000) { while(stops.get()==0) delay(5) }
++            assertEquals(1,stops.get())
++            assertNull(call(b,ChannelProtocol.PLANE_STOP_HUB).errorCode)
++            assertNull(call(a,ChannelProtocol.PLANE_STOP_HUB).errorCode)
++            assertSame(plane, PlaneCarrier.plane)
++            assertFalse("service-owned plane stays open", transport.closed)
++        } finally { PlaneCarrier.unmount();scopes.forEach { it.cancel() };DebugControlPlaneFlutterPlugin.processHub=original }
++    }
++
++    @Test(timeout=10000) fun detachedEngineDoesNotKeepLateStartupLease() = runBlocking {
++        val original=DebugControlPlaneFlutterPlugin.processHub
++        val entered=java.util.concurrent.CountDownLatch(1);val unblock=java.util.concurrent.CountDownLatch(1);val stops=AtomicInteger()
++        DebugControlPlaneFlutterPlugin.processHub=ProcessHubCoordinator { _,_ -> object:SharedStartup.Resource {
++            override fun start() { entered.countDown(); check(unblock.await(5,java.util.concurrent.TimeUnit.SECONDS)) }
++            override suspend fun stop():SharedStartup.CloseOutcome { stops.incrementAndGet();return SharedStartup.CloseOutcome.SUCCESS }
++        } }
++        val scope=CoroutineScope(SupervisorJob()+Dispatchers.Default);val p=DebugControlPlaneFlutterPlugin();val channel=FakeMethodChannel();val bridge=NativeControlPlaneBridge(channel,scope)
++        fun set(n:String,v:Any?) { DebugControlPlaneFlutterPlugin::class.java.getDeclaredField(n).apply { isAccessible=true }.set(p,v) }
++        set("scope",scope);set("engineEpoch",1L);set("channel",channel);set("bridge",bridge);set("registry",DartCapabilityRegistry(bridge));set("authManager",PluginDebugAuthManager(bridge,InMemoryPluginDebugAuthStore()))
++        val args=mapOf("hubUrl" to "ws://example.test/app", "deviceId" to "d", "deviceName" to "D", "appId" to "a", "appName" to "A")
++        try {
++            PlaneCarrier.mount(FakeTransport(),scope)
++            val r=RecordingResult();p.onMethodCall(methodCall(ChannelProtocol.PLANE_START_HUB,args),r)
++            assertTrue(withContext(Dispatchers.IO) { entered.await(2,java.util.concurrent.TimeUnit.SECONDS) })
++            val c=Class.forName("sun.misc.Unsafe");val f=c.getDeclaredField("theUnsafe").apply { isAccessible=true }
++            val binding=c.getMethod("allocateInstance",Class::class.java).invoke(f.get(null),io.flutter.embedding.engine.plugins.FlutterPlugin.FlutterPluginBinding::class.java) as io.flutter.embedding.engine.plugins.FlutterPlugin.FlutterPluginBinding
++            p.onDetachedFromEngine(binding);unblock.countDown()
++            withTimeout(4000) { while(!r.done || stops.get()==0) delay(5) }
++            assertEquals("hub_start_failed",r.errorCode);assertEquals(1,stops.get())
++        } finally { unblock.countDown();scope.cancel();PlaneCarrier.unmount();DebugControlPlaneFlutterPlugin.processHub=original }
++    }
++
++    @Test(timeout=10000) fun pluginEnginesShareOneHubAndRejectConflictingConfig() = runBlocking {
++        val original = DebugControlPlaneFlutterPlugin.processHub
++        val count = AtomicInteger()
++        DebugControlPlaneFlutterPlugin.processHub = ProcessHubCoordinator { _, _ -> object : SharedStartup.Resource {
++            override fun start() { count.incrementAndGet() }
++            override suspend fun stop() = SharedStartup.CloseOutcome.UNKNOWN
++        } }
++        val scopes = (1..3).map { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
++        fun plugin(i:Int): DebugControlPlaneFlutterPlugin {
++            val p=DebugControlPlaneFlutterPlugin(); val channel=FakeMethodChannel(); val bridge=NativeControlPlaneBridge(channel,scopes[i])
++            fun set(n:String,v:Any?) { DebugControlPlaneFlutterPlugin::class.java.getDeclaredField(n).apply { isAccessible=true }.set(p,v) }
++            set("scope",scopes[i]); set("engineEpoch", (i+1).toLong()); set("channel",channel); set("bridge",bridge)
++            set("registry",DartCapabilityRegistry(bridge)); set("authManager",PluginDebugAuthManager(bridge,InMemoryPluginDebugAuthStore()))
++            return p
++        }
++        suspend fun call(p:DebugControlPlaneFlutterPlugin, method:String,args:Map<String,Any?>):RecordingResult {
++            val r=RecordingResult();p.onMethodCall(methodCall(method,args),r)
++            withTimeout(4000) { while(!r.done) delay(5) };return r
++        }
++        val args=mapOf("hubUrl" to "ws://example.test/app", "deviceId" to "d", "deviceName" to "D", "appId" to "a", "appName" to "A")
++        try {
++            PlaneCarrier.mount(FakeTransport(),scopes[0])
++            val a=plugin(0);val b=plugin(1);val c=plugin(2)
++            assertNull(call(a,ChannelProtocol.PLANE_START_HUB,args).errorCode)
++            assertNull(call(b,ChannelProtocol.PLANE_START_HUB,args).errorCode)
++            assertEquals(1,count.get())
++            assertEquals("hub_start_failed",call(c,ChannelProtocol.PLANE_START_HUB,args + ("appId" to "different")).errorCode)
++            assertEquals(1,count.get())
++            assertNull(call(a,ChannelProtocol.PLANE_STOP_HUB,emptyMap()).errorCode)
++            assertEquals("hub_close_pending",call(b,ChannelProtocol.PLANE_STOP_HUB,emptyMap()).errorCode)
++            assertEquals("hub_close_pending",call(b,ChannelProtocol.PLANE_STOP_HUB,emptyMap()).errorCode)
++        } finally { PlaneCarrier.unmount(); scopes.forEach { it.cancel() };DebugControlPlaneFlutterPlugin.processHub=original }
++    }
++}
+--- /dev/null
++++ b/flutter_debug_control_plane/android/src/test/kotlin/com/pantas/debug/controlplane/flutter/ProcessPlaneStageTest.kt
+@@ -0,0 +1,47 @@
++package com.pantas.debug.controlplane.flutter
++
++import com.pantas.debug.controlplane.RouteRequest
++import kotlinx.coroutines.*
++import org.junit.Assert.*
++import org.junit.Test
++
++class ProcessPlaneStageTest {
++    @Test(timeout = 7000) fun fallbackScopeSurvivesOwnerExitAndLastReleaseIsPending() = runBlocking {
++        val scopeA = CoroutineScope(SupervisorJob() + Dispatchers.Default)
++        val scopeB = CoroutineScope(SupervisorJob() + Dispatchers.Default)
++        val channelB = FakeMethodChannel()
++        val a = DebugControlPlaneFlutterPlugin()
++        val b = DebugControlPlaneFlutterPlugin()
++        val original = fallbackTransportFactory
++        fun wire(plugin: DebugControlPlaneFlutterPlugin, scope: CoroutineScope, channel: FakeMethodChannel) {
++            val bridge = NativeControlPlaneBridge(channel, scope)
++            fun set(name:String, value:Any?) { DebugControlPlaneFlutterPlugin::class.java.getDeclaredField(name).apply { isAccessible = true }.set(plugin,value) }
++            set("scope",scope); set("channel",channel); set("bridge",bridge); set("registry",DartCapabilityRegistry(bridge)); set("authManager",PluginDebugAuthManager(bridge, InMemoryPluginDebugAuthStore()))
++        }
++        suspend fun call(plugin: DebugControlPlaneFlutterPlugin, name:String, args:Map<String, Any?> = emptyMap()): RecordingResult {
++            val result=RecordingResult(); plugin.onMethodCall(methodCall(name,args),result)
++            withTimeout(2000) { while (!result.done) delay(5) }
++            return result
++        }
++        try {
++            PlaneCarrier.unmount()
++            fallbackTransportFactory = { _, _ -> FakeTransport() }
++            wire(a, scopeA, FakeMethodChannel()); wire(b, scopeB, channelB)
++            assertNull(call(a,ChannelProtocol.PLANE_START).errorCode)
++            val plane=PlaneCarrier.plane!!
++            assertNull(call(b,ChannelProtocol.PLANE_START).errorCode)
++            assertNull(call(b,ChannelProtocol.CAPABILITY_REGISTER,mapOf("capId" to "b", "scope" to "page", "pageId" to "p", "resources" to listOf(mapOf("path" to listOf("b"))))).errorCode)
++            assertNull(call(a,ChannelProtocol.PLANE_STOP).errorCode)
++            scopeA.cancel()
++            assertSame(plane,PlaneCarrier.plane)
++            val inflight=scopeB.async { plane.dispatchHub(RouteRequest("GET",listOf("b"))) }
++            channelB.awaitInvokeCount(1)
++            val bridge = DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("bridge").apply { isAccessible=true }.get(b) as NativeControlPlaneBridge
++            assertTrue(bridge.completeInvoke(channelB.invokes.single().reqId,mapOf("result" to emptyMap<String, Any>())))
++            withTimeout(2000) { inflight.await() }
++            assertEquals("plane_close_pending",call(b,ChannelProtocol.PLANE_STOP).errorCode)
++            assertSame(plane,PlaneCarrier.plane)
++            assertEquals("internal_error",call(b,ChannelProtocol.PLANE_START).errorCode)
++        } finally { fallbackTransportFactory=original; scopeA.cancel(); scopeB.cancel(); PlaneCarrier.unmount() }
++    }
++}
+--- /dev/null
++++ b/flutter_debug_control_plane/android/src/test/kotlin/com/pantas/debug/controlplane/flutter/CrossPageIdentityTest.kt
+@@ -0,0 +1,70 @@
++package com.pantas.debug.controlplane.flutter
++
++import com.pantas.debug.controlplane.CapabilityScope
++import com.pantas.debug.controlplane.RouteRequest
++import kotlinx.coroutines.*
++import org.junit.Assert.*
++import org.junit.Test
++
++class CrossPageIdentityTest {
++    @Test(timeout = 5000)
++    fun usingRunBlockingAsPlaneOwnerLeavesLiveRegistryChildrenAfterUnmount() = runBlocking {
++        val plane = PlaneCarrier.mount(FakeTransport(), this)
++        try {
++            val channel = FakeMethodChannel()
++            val bridge = NativeControlPlaneBridge(channel, this)
++            val registry = DartCapabilityRegistry(bridge)
++            val plugin = DebugControlPlaneFlutterPlugin()
++            fun set(name: String, value: Any?) { DebugControlPlaneFlutterPlugin::class.java.getDeclaredField(name).apply { isAccessible = true }.set(plugin, value) }
++            set("channel", channel); set("scope", this); set("bridge", bridge)
++            set("registry", registry); set("authManager", PluginDebugAuthManager(bridge, InMemoryPluginDebugAuthStore()))
++            val response = RecordingResult()
++            plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_REGISTER, mapOf("capId" to "later", "scope" to "page", "pageId" to "later", "resources" to listOf(mapOf("path" to listOf("later"))))), response)
++            assertNull(response.errorCode)
++            PlaneCarrier.unmount()
++            assertTrue("active page event collector remains a child of runBlocking", coroutineContext.job.children.any { it.isActive })
++        } finally {
++            PlaneCarrier.unmount()
++            coroutineContext.cancelChildren()
++        }
++    }
++
++    @Test(timeout = 7000)
++    fun cancelledCallerCanCloseOtherLivePageAndRetainsIdentityUntilConfirmation() = runBlocking {
++        val worker = CoroutineScope(SupervisorJob() + Dispatchers.Default)
++        val channel = FakeMethodChannel()
++        val bridge = NativeControlPlaneBridge(channel, worker)
++        val plugin = DebugControlPlaneFlutterPlugin()
++        fun set(name: String, value: Any?) { DebugControlPlaneFlutterPlugin::class.java.getDeclaredField(name).apply { isAccessible = true }.set(plugin, value) }
++        set("channel", channel); set("scope", worker); set("bridge", bridge)
++        set("registry", DartCapabilityRegistry(bridge)); set("authManager", PluginDebugAuthManager(bridge, InMemoryPluginDebugAuthStore()))
++        val plane = PlaneCarrier.mount(FakeTransport(), worker)
++        try {
++            for ((cap, page) in listOf("a" to "p", "b" to "q", "c" to "r")) {
++                val response = RecordingResult()
++                plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_REGISTER, mapOf("capId" to cap, "scope" to "page", "pageId" to page, "resources" to listOf(mapOf("path" to listOf(cap))))), response)
++                assertNull(response.errorCode)
++            }
++            val first = worker.async { plane.dispatchHub(RouteRequest("GET", listOf("a"))) }
++            val second = worker.async { plane.dispatchHub(RouteRequest("GET", listOf("b"))) }
++            withTimeout(2000) { channel.awaitInvokeCount(2) }
++            val a = channel.invokes.single { it.capId == "a" }
++            val b = channel.invokes.single { it.capId == "b" }
++            val aId = a.arguments["invocationId"] as String
++            withTimeout(2000) { first.cancelAndJoin() }
++            val closeB = plane.closeBegin(CapabilityScope.page("q"), "b", aId)
++            assertNull("other page remains in flight", withTimeoutOrNull(100) { plane.closeAwait(closeB, aId); true })
++            assertTrue(bridge.completeInvoke(b.reqId, mapOf("result" to emptyMap<String, Any>())))
++            withTimeout(2000) { second.await(); plane.closeAwait(closeB, aId) }
++            val closeA = plane.closeBegin(CapabilityScope.page("p"), "a", aId)
++            assertEquals("scope_close_reentrant", runCatching { plane.closeAwait(closeA, aId) }.exceptionOrNull()?.message)
++            assertNull(withTimeoutOrNull(100) { plane.closeAwait(closeA); true })
++            assertTrue(bridge.completeInvoke(a.reqId, mapOf("result" to emptyMap<String, Any>())))
++            withTimeout(2000) { plane.closeAwait(closeA) }
++            assertEquals("unknown_invocation_id", runCatching { plane.closeBegin(CapabilityScope.page("r"), "c", aId) }.exceptionOrNull()?.message)
++        } finally {
++            worker.cancel()
++            PlaneCarrier.unmount()
++        }
++    }
++}
+--- /dev/null
++++ b/kotlin/src/test/kotlin/com/pantas/debug/controlplane/BroadcastStartupBarrierTest.kt
+@@ -0,0 +1,48 @@
++package com.pantas.debug.controlplane
++
++import kotlinx.coroutines.*
++import org.junit.Assert.*
++import org.junit.Test
++import java.util.concurrent.CountDownLatch
++import java.util.concurrent.Executors
++import java.util.concurrent.TimeUnit
++
++class BroadcastStartupBarrierTest {
++    @Test fun startEstablishesSubscriberBeforeReturning() = runBlocking {
++        val executor = Executors.newSingleThreadExecutor()
++        val dispatcher = executor.asCoroutineDispatcher()
++        val scope = CoroutineScope(SupervisorJob() + dispatcher)
++        val occupied = CountDownLatch(1)
++        val unblock = CountDownLatch(1)
++        val broadcast = CountDownLatch(1)
++        val transport = object : Transport by FakeTransport() {
++            override fun broadcast(event: DebugEvent) { broadcast.countDown() }
++        }
++        val plane = ControlPlane(transport, scope)
++        try {
++            executor.execute { occupied.countDown(); unblock.await() }
++            assertTrue(occupied.await(2, TimeUnit.SECONDS))
++            plane.start(0)
++            plane.register(FakeCapability("immediate"))
++            unblock.countDown()
++            assertTrue("event emitted after start must reach pipe", withContext(Dispatchers.IO) { broadcast.await(1, TimeUnit.SECONDS) })
++        } finally {
++            unblock.countDown(); scope.cancel(); dispatcher.close()
++        }
++    }
++
++    @Test fun cancelledOwnerDoesNotLeavePipeSubscribed() = runBlocking {
++        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
++        val bus = EventBus()
++        val broadcast = CountDownLatch(1)
++        val transport = object : Transport by FakeTransport() {
++            override fun broadcast(event: DebugEvent) { broadcast.countDown() }
++        }
++        scope.cancel()
++        val pipe = bus.pipeTo(scope, transport)
++        pipe.join()
++        assertTrue(pipe.isCancelled)
++        bus.emit(DebugEvent(type = "test"))
++        assertFalse(withContext(Dispatchers.IO) { broadcast.await(100, TimeUnit.MILLISECONDS) })
++    }
++}

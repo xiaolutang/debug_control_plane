@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.pantas.debug.controlplane.flutter.SharedHubOwnerV2Test" tests="18" skipped="0" failures="0" errors="0" timestamp="2026-11-28T01:29:54.999Z" hostname="txl-shMac-mini.local" time="0.36">
+  <properties/>
+  <testcase name="lost failed start exposes cleanup state and token" classname="com.pantas.debug.controlplane.flutter.SharedHubOwnerV2Test" time="0.181"/>
+  <testcase name="operation reports closing then stopped instead of active" classname="com.pantas.debug.controlplane.flutter.SharedHubOwnerV2Test" time="0.006"/>
+  <testcase name="stale cleanup token cannot stop a later connection" classname="com.pantas.debug.controlplane.flutter.SharedHubOwnerV2Test" time="0.007"/>
+  <testcase name="failed startup cleanup can be retried" classname="com.pantas.debug.controlplane.flutter.SharedHubOwnerV2Test" time="0.001"/>
+  <testcase name="lost start reply is resolved and retry does not add a lease" classname="com.pantas.debug.controlplane.flutter.SharedHubOwnerV2Test" time="0.001"/>
+  <testcase name="stale lease cannot stop newer engine operation" classname="com.pantas.debug.controlplane.flutter.SharedHubOwnerV2Test" time="0.007"/>
+  <testcase name="cancelled caller cannot cancel final cleanup" classname="com.pantas.debug.controlplane.flutter.SharedHubOwnerV2Test" time="0.047"/>
+  <testcase name="failed close is observable and can be retried" classname="com.pantas.debug.controlplane.flutter.SharedHubOwnerV2Test" time="0.003"/>
+  <testcase name="abort before late start prevents resource creation" classname="com.pantas.debug.controlplane.flutter.SharedHubOwnerV2Test" time="0.002"/>
+  <testcase name="hung close returns pending without freeing resource" classname="com.pantas.debug.controlplane.flutter.SharedHubOwnerV2Test" time="0.072"/>
+  <testcase name="repeated stop returns same completed outcome" classname="com.pantas.debug.controlplane.flutter.SharedHubOwnerV2Test" time="0.005"/>
+  <testcase name="repeated start while same operation closes cannot return stale lease" classname="com.pantas.debug.controlplane.flutter.SharedHubOwnerV2Test" time="0.002"/>
+  <testcase name="retiring engines reclaims operation capacity without reusing identity" classname="com.pantas.debug.controlplane.flutter.SharedHubOwnerV2Test" time="0.01"/>
+  <testcase name="retired engine cannot act or leak tombstones into its replacement" classname="com.pantas.debug.controlplane.flutter.SharedHubOwnerV2Test" time="0.002"/>
+  <testcase name="failed operation retry keeps cleanup and config distinctions" classname="com.pantas.debug.controlplane.flutter.SharedHubOwnerV2Test" time="0.002"/>
+  <testcase name="unknown stop failure must not be blindly retried" classname="com.pantas.debug.controlplane.flutter.SharedHubOwnerV2Test" time="0.002"/>
+  <testcase name="failed start closes created resource" classname="com.pantas.debug.controlplane.flutter.SharedHubOwnerV2Test" time="0.002"/>
+  <testcase name="two engines share resource and first stop does not close it" classname="com.pantas.debug.controlplane.flutter.SharedHubOwnerV2Test" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

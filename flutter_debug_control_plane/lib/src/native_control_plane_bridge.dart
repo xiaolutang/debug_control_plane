@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:debug_control_plane/debug_control_plane.dart';
 import 'package:flutter/services.dart';
@@ -92,6 +93,31 @@ class DebugAuthClaim {
   final String? status;
 }
 
+/// Native registration outcome is unknown; retain the prepared handler and
+/// resolve it using [NativeControlPlaneBridge.resolveRegistration].
+class RegistrationIndeterminate implements Exception {
+  const RegistrationIndeterminate(this.registrationId);
+  final String registrationId;
+  @override
+  String toString() => 'RegistrationIndeterminate($registrationId)';
+}
+
+/// A failure forwarding a capability event to the native plane.
+class CapabilityEventForwardError {
+  const CapabilityEventForwardError(
+      this.capabilityId, this.error, this.stackTrace);
+  final String capabilityId;
+  final Object error;
+  final StackTrace stackTrace;
+}
+
+/// Identity captured by a capability owner for later event emission.
+class CapabilityEventBinding {
+  const CapabilityEventBinding(this.registrationId, this.engineEpoch);
+  final String registrationId;
+  final int engineEpoch;
+}
+
 /// FF001-3: Dart 侧 native ControlPlane 桥接（Android）。
 ///
 /// 一个 app 一个 server（server 实体在 native，由 FF002-2 Service 载体
@@ -135,6 +161,36 @@ class NativeControlPlaneBridge {
   /// through [_caps] exclusively.
   final Set<String> _registeredIds = <String>{};
   bool _attached = false;
+  int? _hubEpoch;
+  bool _hubRunning = false;
+  bool _startingHub = false;
+  int _hubOperation = 0;
+  final Map<String, _ScopedCapabilityKey> _registrationKeys = {};
+  final Map<String, _ScopedCapabilityKey> _closeKeys = {};
+  static final Object _invocationZoneKey = Object();
+  final Random _registrationRandom = Random.secure();
+  final _eventErrors =
+      StreamController<CapabilityEventForwardError>.broadcast(sync: true);
+  CapabilityEventForwardError? _lastEventError;
+
+  /// Errors from background event forwarding, including stale and overflow errors.
+  Stream<CapabilityEventForwardError> get eventErrors => _eventErrors.stream;
+
+  /// Most recent forwarding failure, retained even when no listener is attached.
+  CapabilityEventForwardError? get lastEventError => _lastEventError;
+
+  void _reportEventError(String capId, Object error, StackTrace stackTrace) {
+    final failure = CapabilityEventForwardError(capId, error, stackTrace);
+    _lastEventError = failure;
+    _eventErrors.add(failure);
+  }
+
+  String _newRegistrationId() => List.generate(
+      16,
+      (_) => _registrationRandom
+          .nextInt(256)
+          .toRadixString(16)
+          .padLeft(2, '0')).join();
   DebugAuthRequestHandler? _authRequestHandler;
 
   /// Registered app capability ids, in registration order (legacy app-only
@@ -157,12 +213,23 @@ class NativeControlPlaneBridge {
 
   /// Detach the handler and drop all registered capabilities.
   Future<void> dispose() async {
+    if (_startingHub ||
+        _hubRunning ||
+        (_hubEpoch != null && _registrationKeys.isNotEmpty)) {
+      throw StateError('Close hub registrations before disposing the bridge.');
+    }
     _channel.setMethodCallHandler(null);
     _attached = false;
     _authRequestHandler = null;
     await _cancelEventPumps(_caps.keys.toList());
     _caps.clear();
     _registeredIds.clear();
+    _registrationKeys.clear();
+    _preparedCaps.clear();
+    _preparedScopes.clear();
+    _closeKeys.clear();
+    _hubEpoch = null;
+    _hubRunning = false;
   }
 
   // ---------------------------------------------------------------------------
@@ -198,9 +265,61 @@ class NativeControlPlaneBridge {
     return uri == null ? null : Uri.parse(uri as String);
   }
 
+  /// Start the independent center connection. Native returns its engine epoch.
+  /// This API requires the matching native R008 channel implementation.
+  Future<int> startHub(
+      {required Uri hubUrl,
+      required String deviceId,
+      required String deviceName,
+      required String appId,
+      required String appName}) async {
+    if (_hubRunning || _startingHub) throw StateError('hub already started');
+    if (!['ws', 'wss'].contains(hubUrl.scheme) ||
+        hubUrl.host.isEmpty ||
+        hubUrl.path != '/app' ||
+        hubUrl.userInfo.isNotEmpty ||
+        hubUrl.hasQuery ||
+        hubUrl.hasFragment ||
+        [deviceId, deviceName, appId, appName].any((v) => v.trim().isEmpty)) {
+      throw ArgumentError('invalid hub configuration');
+    }
+    _startingHub = true;
+    final operation = ++_hubOperation;
+    try {
+      final result =
+          await _channel.invokeMethod<dynamic>(kMethodPlaneStartHub, {
+        kHubUrl: hubUrl.toString(),
+        kDeviceId: deviceId,
+        kDeviceName: deviceName,
+        kAppId: appId,
+        kAppName: appName,
+      });
+      if (operation != _hubOperation) throw StateError('hub start superseded');
+      if (result is! Map ||
+          result[kEngineEpoch] is! int ||
+          (result[kEngineEpoch] as int) < 1) {
+        throw StateError('invalid engine epoch');
+      }
+      final epoch = result[kEngineEpoch] as int;
+      if (_hubEpoch != null && _hubEpoch != epoch) {
+        throw StateError(
+            'engine epoch changed before registrations were closed');
+      }
+      _hubEpoch = epoch;
+      _hubRunning = true;
+      return epoch;
+    } finally {
+      _startingHub = false;
+    }
+  }
+
   /// Stop the native plane (`plane.stop`).
   Future<void> stop() async {
-    await _channel.invokeMethod<void>(kMethodPlaneStop, null);
+    ++_hubOperation;
+    await _channel.invokeMethod<void>(
+        _hubEpoch == null && !_startingHub ? kMethodPlaneStop : 'plane.stopHub',
+        null);
+    _hubRunning = false;
   }
 
   // ---------------------------------------------------------------------------
@@ -247,6 +366,11 @@ class NativeControlPlaneBridge {
             })
         .toList();
 
+    if (_hubEpoch != null) {
+      await _registerHub(cap, scope, key, resources, commands);
+      return;
+    }
+
     await _channel.invokeMethod<void>(kMethodCapabilityRegister, {
       'capId': cap.id,
       'resources': resources,
@@ -272,6 +396,167 @@ class NativeControlPlaneBridge {
     unawaited(pushState(cap.id, cap.state(), scope: scope));
   }
 
+  Future<void> _registerHub(
+      BridgeCapability cap,
+      CapabilityScope scope,
+      _ScopedCapabilityKey key,
+      List<Map<String, Object?>> resources,
+      List<Map<String, Object?>> commands) async {
+    final epoch = _hubEpoch!;
+    final id = _newRegistrationId();
+    final prepared = _RegisteredCapability(
+        id: cap.id,
+        hub: true,
+        resources: List<Resource>.unmodifiable(cap.resources),
+        commands: List<Command>.unmodifiable(cap.commands),
+        state: cap.state);
+    _caps[key] = prepared;
+    _registrationKeys[id] = key;
+    _preparedCaps[id] = cap;
+    _preparedScopes[id] = scope;
+    String outcome;
+    try {
+      final raw =
+          await _channel.invokeMethod<dynamic>(kMethodCapabilityRegister, {
+        'capId': cap.id,
+        'resources': resources,
+        'commands': commands,
+        'scope': scope.type.name,
+        if (scope.pageId != null) 'pageId': scope.pageId,
+        if (scope.pageName != null) 'pageName': scope.pageName,
+        kEngineEpoch: epoch,
+        kRegistrationId: id,
+      });
+      outcome = _registrationOutcome(raw);
+    } catch (_) {
+      try {
+        outcome = await _resolveNative(id, epoch);
+      } catch (_) {
+        throw RegistrationIndeterminate(id);
+      }
+    }
+    if (_hubEpoch != epoch || _registrationKeys[id] != key)
+      throw RegistrationIndeterminate(id);
+    if (outcome == kRegistrationAborted) {
+      _registrationKeys.remove(id);
+      _preparedCaps.remove(id);
+      _preparedScopes.remove(id);
+      _caps.remove(key);
+      throw StateError('registration_aborted');
+    }
+    if (outcome != kRegistrationCommitted) throw RegistrationIndeterminate(id);
+    _activateHub(cap, scope, key, prepared);
+  }
+
+  String _registrationOutcome(dynamic raw) {
+    if (raw is! Map ||
+        ![
+          kRegistrationCommitted,
+          kRegistrationAborted,
+          kRegistrationIndeterminate
+        ].contains(raw['status'])) {
+      throw StateError('invalid registration result');
+    }
+    return raw['status'] as String;
+  }
+
+  Future<String> _resolveNative(String id, int epoch) async =>
+      _registrationOutcome(await _channel.invokeMethod<dynamic>(
+          kMethodCapabilityResolveOrAbort,
+          {kRegistrationId: id, kEngineEpoch: epoch}));
+
+  /// Resolve a registration whose original response was not definitive.
+  Future<String> resolveRegistration(String registrationId) async {
+    final epoch = _hubEpoch;
+    final key = _registrationKeys[registrationId];
+    if (epoch == null || key == null) throw StateError('unknown registration');
+    final outcome = await _resolveNative(registrationId, epoch);
+    if (_hubEpoch != epoch || _registrationKeys[registrationId] != key)
+      throw StateError('engine epoch changed');
+    if (outcome == kRegistrationAborted) {
+      _registrationKeys.remove(registrationId);
+      _preparedCaps.remove(registrationId);
+      _preparedScopes.remove(registrationId);
+      _caps.remove(key);
+    }
+    // A committed handler is already present. Event pump activation needs the
+    // original capability retained until resolution, see _preparedCaps.
+    if (outcome == kRegistrationCommitted) {
+      final cap = _preparedCaps[registrationId];
+      if (cap == null) throw StateError('prepared capability missing');
+      _activateHub(cap, _preparedScopes[registrationId]!, key, _caps[key]!);
+    }
+    return outcome;
+  }
+
+  final Map<String, BridgeCapability> _preparedCaps = {};
+  final Map<String, CapabilityScope> _preparedScopes = {};
+
+  void _activateHub(BridgeCapability cap, CapabilityScope scope,
+      _ScopedCapabilityKey key, _RegisteredCapability prepared) {
+    if (prepared.active) return;
+    prepared.active = true;
+    if (scope.type == CapabilityScopeType.app) _registeredIds.add(cap.id);
+    cap.bindScope(scope);
+    _startEventPump(cap, key);
+    unawaited(pushState(cap.id, cap.state(), scope: scope));
+  }
+
+  /// First phase hides native registration without waiting for active handlers.
+  Future<String> closeBegin(String id, {CapabilityScope? scope}) async {
+    final epoch = _hubEpoch;
+    if (epoch == null) throw StateError('hub not started');
+    final effective = scope ?? const CapabilityScope.app();
+    final key = _ScopedCapabilityKey.fromScope(effective, id);
+    if (!_caps.containsKey(key)) throw StateError('capability not registered');
+    final result =
+        await _channel.invokeMethod<dynamic>(kMethodCapabilityCloseBegin, {
+      'capId': id,
+      'scope': effective.type.name,
+      if (effective.pageId != null) 'pageId': effective.pageId,
+      kEngineEpoch: epoch,
+      if (Zone.current[_invocationZoneKey] != null)
+        kInvocationId: Zone.current[_invocationZoneKey],
+    });
+    if (_hubEpoch != epoch ||
+        result is! Map ||
+        result[kCloseId] is! String ||
+        (result[kCloseId] as String).isEmpty)
+      throw StateError('invalid close result');
+    final closeId = result[kCloseId] as String;
+    _closeKeys[closeId] = key;
+    return closeId;
+  }
+
+  /// Second phase removes local handlers only after native confirms drain.
+  Future<void> closeAwait(String closeId) async {
+    final epoch = _hubEpoch;
+    final key = _closeKeys[closeId];
+    if (epoch == null || key == null) throw StateError('unknown close');
+    await _channel.invokeMethod<void>(kMethodCapabilityCloseAwait, {
+      kCloseId: closeId,
+      kEngineEpoch: epoch,
+      if (Zone.current[_invocationZoneKey] != null)
+        kInvocationId: Zone.current[_invocationZoneKey],
+    });
+    if (_hubEpoch != epoch || _closeKeys[closeId] != key)
+      throw StateError('engine epoch changed');
+    _closeKeys.remove(closeId);
+    final ids = _registrationKeys.entries
+        .where((entry) => entry.value == key)
+        .map((entry) => entry.key)
+        .toList();
+    for (final id in ids) {
+      _registrationKeys.remove(id);
+      _preparedCaps.remove(id);
+      _preparedScopes.remove(id);
+    }
+    _caps.remove(key);
+    if (key.scopeType == CapabilityScopeType.app)
+      _registeredIds.remove(key.capId);
+    await _cancelEventPumps([key]);
+  }
+
   /// Unregister the capability with [id] (`capability.unregister`).
   ///
   /// [scope] defaults to app-only (KD-4): the legacy `unregister(id)` call
@@ -281,6 +566,11 @@ class NativeControlPlaneBridge {
   Future<void> unregister(String id, {CapabilityScope? scope}) async {
     final effective = scope ?? const CapabilityScope.app();
     final key = _ScopedCapabilityKey.fromScope(effective, id);
+    if (_hubEpoch != null) {
+      final closeId = await closeBegin(id, scope: effective);
+      await closeAwait(closeId);
+      return;
+    }
     await _channel.invokeMethod<void>(kMethodCapabilityUnregister, {
       'capId': id,
       'scope': effective.type.name,
@@ -299,9 +589,40 @@ class NativeControlPlaneBridge {
   /// global monotonic sequence (PROTOCOL.md §3.1). [scope] overrides the
   /// registration-time scope snapshot; when omitted, the first registration
   /// matching [capId] (app entries first) supplies the scope identity.
+  /// In hub mode callers must pass the identity captured for their registration.
+  CapabilityEventBinding eventBinding(String capId, {CapabilityScope? scope}) {
+    final epoch = _hubEpoch;
+    final key = _ScopedCapabilityKey.fromScope(
+        scope ?? const CapabilityScope.app(), capId);
+    final id = _registrationKeys.entries
+        .where((entry) => entry.value == key)
+        .firstOrNull
+        ?.key;
+    if (epoch == null || id == null || _caps[key]?.active != true) {
+      throw StateError('active hub registration required');
+    }
+    return CapabilityEventBinding(id, epoch);
+  }
+
   Future<void> emitEvent(String capId, DebugEvent event,
-      {CapabilityScope? scope}) async {
+      {CapabilityScope? scope,
+      String? registrationId,
+      int? engineEpoch}) async {
     final effective = scope ?? _scopeFor(capId) ?? const CapabilityScope.app();
+    final key = _ScopedCapabilityKey.fromScope(effective, capId);
+    if (_caps[key]?.hub == true &&
+        (registrationId == null ||
+            engineEpoch != _hubEpoch ||
+            _registrationKeys[registrationId] != key)) {
+      throw StateError('matching hub registration identity required');
+    }
+    await _emitEvent(capId, event, effective, registrationId, engineEpoch);
+  }
+
+  Future<void> _emitEvent(String capId, DebugEvent event,
+      CapabilityScope effective, String? registrationId, int? epoch) async {
+    if (epoch != null && registrationId == null)
+      throw StateError('unknown hub registration');
     await _channel.invokeMethod<void>(kMethodEventsEmit, {
       'capId': capId,
       'event': {
@@ -310,6 +631,8 @@ class NativeControlPlaneBridge {
       },
       'scope': effective.type.name,
       if (effective.pageId != null) 'pageId': effective.pageId,
+      if (registrationId != null) kRegistrationId: registrationId,
+      if (epoch != null) kEngineEpoch: epoch,
     });
   }
 
@@ -448,9 +771,22 @@ class NativeControlPlaneBridge {
         .map((k, v) => MapEntry(k as String, v as String));
     final bodyRaw = args['body'] as Map<Object?, Object?>?;
     final body = bodyRaw?.cast<String, Object?>() ?? const <String, Object?>{};
+    final registrationId = args[kRegistrationId] as String?;
+    final epoch = args[kEngineEpoch];
+    final invocationId = args[kInvocationId] as String?;
 
     try {
-      final cap = _caps[_routeKeyFromPayload(scopeName, pageId, capId)];
+      final key = _routeKeyFromPayload(scopeName, pageId, capId);
+      if (_caps[key]?.hub == true &&
+          (epoch != _hubEpoch ||
+              registrationId == null ||
+              (key.scopeType == CapabilityScopeType.page &&
+                  (invocationId == null || invocationId.isEmpty)) ||
+              _registrationKeys[registrationId] != key)) {
+        throw RouteFailure(
+            410, 'page_capability_gone', 'Registration is unavailable.');
+      }
+      final cap = _caps[key];
       if (cap == null) {
         throw RouteFailure(404, 'not_registered',
             'Capability not registered on the Dart side: $capId');
@@ -466,20 +802,34 @@ class NativeControlPlaneBridge {
         throw RouteFailure(
             500, 'internal_error', 'Unknown routeKind: $routeKind');
       }
-      final result = await handler(ctx);
-      await _fillInvokeResult(reqId, result: result);
+      final result = await runZoned(() => handler(ctx),
+          zoneValues:
+              invocationId == null ? null : {_invocationZoneKey: invocationId});
+      await _fillInvokeResult(reqId,
+          result: result,
+          registrationId: registrationId,
+          epoch: epoch,
+          invocationId: invocationId);
     } on RouteFailure catch (error) {
-      await _fillInvokeResult(reqId, error: (
-        statusCode: error.statusCode,
-        code: error.code,
-        message: error.message
-      ));
+      await _fillInvokeResult(reqId,
+          registrationId: registrationId,
+          epoch: epoch,
+          invocationId: invocationId,
+          error: (
+            statusCode: error.statusCode,
+            code: error.code,
+            message: error.message
+          ));
     } catch (error) {
-      await _fillInvokeResult(reqId, error: (
-        statusCode: 500,
-        code: 'internal_error',
-        message: error.toString()
-      ));
+      await _fillInvokeResult(reqId,
+          registrationId: registrationId,
+          epoch: epoch,
+          invocationId: invocationId,
+          error: (
+            statusCode: 500,
+            code: 'internal_error',
+            message: error.toString()
+          ));
     }
   }
 
@@ -491,9 +841,15 @@ class NativeControlPlaneBridge {
     int reqId, {
     Map<String, Object?>? result,
     ({int statusCode, String code, String message})? error,
+    String? registrationId,
+    Object? epoch,
+    String? invocationId,
   }) async {
     await _channel.invokeMethod<void>(kMethodCapabilityInvokeResult, {
       'reqId': reqId,
+      if (registrationId != null) kRegistrationId: registrationId,
+      if (epoch != null) kEngineEpoch: epoch,
+      if (invocationId != null) kInvocationId: invocationId,
       if (error == null) 'result': result ?? const <String, Object?>{},
       if (error != null)
         'error': {
@@ -513,11 +869,21 @@ class NativeControlPlaneBridge {
     // `scope` reads the app entry.
     final scopeName = args['scope'] as String?;
     final pageId = args['pageId'] as String?;
-    final state = _caps[_routeKeyFromPayload(scopeName, pageId, capId)]?.state() ??
-        const <String, Object?>{};
+    final key = _routeKeyFromPayload(scopeName, pageId, capId);
+    if (_caps[key]?.hub == true &&
+        (args[kEngineEpoch] != _hubEpoch ||
+            args[kRegistrationId] is! String ||
+            _registrationKeys[args[kRegistrationId]] != key)) {
+      throw PlatformException(
+          code: 'page_capability_gone',
+          message: 'Registration is unavailable.');
+    }
+    final state = _caps[key]?.state() ?? const <String, Object?>{};
     await _channel.invokeMethod<void>(kMethodCapabilityStateResult, {
       'reqId': reqId,
       'state': state,
+      if (args[kRegistrationId] != null) kRegistrationId: args[kRegistrationId],
+      if (args[kEngineEpoch] != null) kEngineEpoch: args[kEngineEpoch],
     });
     return null;
   }
@@ -551,9 +917,24 @@ class NativeControlPlaneBridge {
     late final StreamSubscription<DebugEvent> subscription;
     try {
       final boundScope = cap.boundScope;
+      final registrationId = _registrationKeys.entries
+          .where((entry) => entry.value == key)
+          .firstOrNull
+          ?.key;
+      final epoch = _hubEpoch;
       subscription = cap.events.listen(
-        (event) => unawaited(
-            emitEvent(cap.id, event, scope: boundScope ?? const CapabilityScope.app())),
+        (event) => unawaited(_emitEvent(
+                cap.id,
+                event,
+                boundScope ?? const CapabilityScope.app(),
+                registrationId,
+                epoch)
+            .catchError((Object error, StackTrace stackTrace) {
+          _reportEventError(cap.id, error, stackTrace);
+        })),
+        onError: (Object error, StackTrace stackTrace) {
+          _reportEventError(cap.id, error, stackTrace);
+        },
       );
     } on StateError {
       // D2 single-subscription: the producer's events stream was already
@@ -614,12 +995,15 @@ class _ScopedCapabilityKey {
 class _RegisteredCapability {
   _RegisteredCapability({
     required this.id,
+    this.hub = false,
     required this.resources,
     required this.commands,
     required this.state,
   });
 
   final String id;
+  final bool hub;
+  bool active = false;
   final List<Resource> resources;
   final List<Command> commands;
   final Map<String, Object?> Function() state;

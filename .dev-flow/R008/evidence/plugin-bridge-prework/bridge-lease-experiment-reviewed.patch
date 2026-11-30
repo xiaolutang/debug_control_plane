@@ -1,0 +1,594 @@
+--- a/kotlin/src/main/kotlin/com/pantas/debug/controlplane/ControlPlane.kt
++++ b/kotlin/src/main/kotlin/com/pantas/debug/controlplane/ControlPlane.kt
+@@ -683,7 +683,7 @@
+                 val invoke: suspend () -> RouteResult? = {
+                     if (req.method == "GET") dispatchResources(req, entry.capability) else dispatchCommands(req, entry.capability)
+                 }
+-                val result = if (page) withContext(PageInvocation(entry, invocation!!)) { invoke() } else invoke()
++                val result = if (page) withContext(PageInvocation(entry, invocation!!) { retainPageInvocation(entry, invocation) }) { invoke() } else invoke()
+                 if (result != null) return result
+             } finally {
+                 if (page) synchronized(lock) {
+@@ -694,6 +694,20 @@
+             }
+         }
+         return null
++    }
++
++    private fun retainPageInvocation(entry: CapabilityEntry, id: String): AutoCloseable {
++        synchronized(lock) {
++            check(invocations[id] === entry) { "unknown_invocation_id" }
++            entry.inFlight++
++        }
++        val released = java.util.concurrent.atomic.AtomicBoolean(false)
++        return AutoCloseable {
++            if (released.compareAndSet(false, true)) synchronized(lock) {
++                entry.inFlight--
++                if (entry.inFlight == 0) closing.values.filter { it.first === entry }.forEach { it.second.complete(Unit) }
++            }
++        }
+     }
+ 
+     private suspend fun dispatchResources(req: RouteRequest, cap: Capability): RouteResult? {
+@@ -760,7 +774,10 @@
+     }
+ }
+ 
+-private class PageInvocation(val entry: CapabilityEntry, val id: String) : AbstractCoroutineContextElement(Key) {
++/** Retain the current page invocation until external execution is confirmed complete. */
++suspend fun retainCurrentPageInvocation(): AutoCloseable? = currentCoroutineContext()[PageInvocation]?.retain?.invoke()
++
++private class PageInvocation(val entry: CapabilityEntry, val id: String, val retain: () -> AutoCloseable) : AbstractCoroutineContextElement(Key) {
+     companion object Key : CoroutineContext.Key<PageInvocation>
+ }
+ 
+--- a/flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/NativeControlPlaneBridge.kt
++++ b/flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/NativeControlPlaneBridge.kt
+@@ -69,6 +69,10 @@
+ 
+     /** In-flight reverse invokes, keyed by reqId. */
+     val pending = ConcurrentHashMap<Long, OwnedDeferred>()
++
++    // Waiter cancellation is not evidence that Dart has stopped executing.
++    // Retain the identity independently until a matching result arrives.
++    internal val unconfirmed = ConcurrentHashMap<Long, OwnedDeferred>()
+ 
+     /** Per-scoped-key hot event flows (Dart -> native upstream) — R003-FF002 KD-4. */
+     val eventFlows = ConcurrentHashMap<BridgeCapabilityIdentity, MutableSharedFlow<DebugEvent>>()
+@@ -126,6 +130,7 @@
+         val doomed = pending.entries.filter { it.value.owner == identity }
+         doomed.forEach { (reqId, deferred) ->
+             if (pending.remove(reqId, deferred) && !deferred.isCompleted) {
++                abandonQueued(reqId, deferred)
+                 deferred.completeExceptionally(
+                     RouteFailure(500, "internal_error", "capability $identity torn down"),
+                 )
+@@ -218,11 +223,16 @@
+     private suspend fun reverseInvoke(method: String, args: Map<String, Any?>): Map<String, Any?> {
+         val reqId = nextReqId.getAndIncrement()
+         val owner = reverseInvokeOwner(args)
++        val retained = com.pantas.debug.controlplane.retainCurrentPageInvocation()
+         val deferred = OwnedDeferred(owner, args[ChannelProtocol.REGISTRATION_ID] as? String,
+-            (args[ChannelProtocol.ENGINE_EPOCH] as? Number)?.toLong(), args[ChannelProtocol.INVOCATION_ID] as? String)
++            (args[ChannelProtocol.ENGINE_EPOCH] as? Number)?.toLong(), args[ChannelProtocol.INVOCATION_ID] as? String, method, retained)
+         // Register BEFORE the post: a fill-in racing back on the main thread
+         // must already find its reqId here (never "unknown reqId").
+         pending[reqId] = deferred
++        synchronized(deferred) {
++            // Teardown may have finished this queued call during pending.put.
++            if (deferred.state != DispatchState.FINISHED) unconfirmed[reqId] = deferred
++        }
+         val callback = object : MethodChannel.Result {
+             override fun success(result: Any?) {
+                 // Dart replies null to the reverse call itself; the
+@@ -256,13 +266,19 @@
+         // (the Kotlin core parses POST bodies with org.json) — the codec
+         // rejects them with IllegalArgumentException (FATAL). Convert to
+         // codec-safe plain types at this outgoing boundary (FlutterWire.kt).
+-        val wireArgs = args.toFlutterWire()
+         return try {
++            val wireArgs = args.toFlutterWire()
+             // Inside the try/finally so an executor rejection (rejected/closed
+             // executor) still drops the pending entry — otherwise it would sit
+             // there until the 30s timeout sweep that never fires for it.
+             mainExecutor.execute {
+-                channel.invokeMethod(method, mapOf("reqId" to reqId) + wireArgs, callback)
++                val dispatch = synchronized(deferred) {
++                    if (deferred.state != DispatchState.QUEUED) false else {
++                        deferred.state = DispatchState.DISPATCHED
++                        true
++                    }
++                }
++                if (dispatch) channel.invokeMethod(method, mapOf("reqId" to reqId) + wireArgs, callback)
+             }
+             withTimeout(invokeTimeoutMs) { deferred.await() }
+         } catch (e: TimeoutCancellationException) {
+@@ -270,6 +286,27 @@
+             throw RouteFailure(500, "internal_error", "reverse invoke timed out after ${invokeTimeoutMs}ms")
+         } finally {
+             pending.remove(reqId)
++            abandonQueued(reqId, deferred)
++        }
++    }
++
++    private fun abandonQueued(reqId: Long, deferred: OwnedDeferred) {
++        synchronized(deferred) {
++            if (deferred.state == DispatchState.QUEUED) {
++                deferred.state = DispatchState.FINISHED
++                unconfirmed.remove(reqId, deferred)
++                deferred.retained?.close()
++            }
++        }
++    }
++
++    private fun confirm(reqId: Long, deferred: OwnedDeferred): Boolean = synchronized(deferred) {
++        if (deferred.state != DispatchState.DISPATCHED || !unconfirmed.remove(reqId, deferred)) false
++        else {
++            deferred.state = DispatchState.FINISHED
++            pending.remove(reqId, deferred)
++            deferred.retained?.close()
++            true
+         }
+     }
+ 
+@@ -287,32 +324,47 @@
+ 
+     /** `capability.invoke.result` `{reqId, result | error}`. */
+     fun completeInvoke(reqId: Long, payload: Map<String, Any?>): Boolean {
+-        val deferred = pending[reqId] ?: return false
++        val deferred = unconfirmed[reqId] ?: return false
++        if (deferred.method != ChannelProtocol.CAPABILITY_INVOKE) return false
+         if (deferred.registrationId != null && (
+                 payload[ChannelProtocol.REGISTRATION_ID] != deferred.registrationId ||
+-                (payload[ChannelProtocol.ENGINE_EPOCH] as? Number)?.toLong() != deferred.engineEpoch ||
++                strictWireLong(payload[ChannelProtocol.ENGINE_EPOCH]) != deferred.engineEpoch ||
+                 payload[ChannelProtocol.INVOCATION_ID] != deferred.invocationId
+             )) return false
+-        if (!pending.remove(reqId, deferred)) return false
++        if (payload.containsKey("result") == payload.containsKey("error")) return false
+         val error = payload["error"]
+-        return if (error != null) {
++        val result = payload["result"]
++        if ((payload.containsKey("result") && result !is Map<*, *>) ||
++            (payload.containsKey("error") && error !is Map<*, *>)) return false
++        if (!confirm(reqId, deferred)) return false
++        if (error != null) {
+             deferred.completeExceptionally(error.asRouteFailure())
+         } else {
+             @Suppress("UNCHECKED_CAST")
+             deferred.complete(payload["result"] as? Map<String, Any?> ?: emptyMap())
+         }
++        return true
+     }
+ 
+     /** `capability.state.result` `{reqId, state}`. */
+     fun completeState(reqId: Long, state: Map<String, Any?>, payload: Map<String, Any?> = emptyMap()): Boolean {
+-        val deferred = pending[reqId] ?: return false
++        val deferred = unconfirmed[reqId] ?: return false
++        if (deferred.method != ChannelProtocol.CAPABILITY_STATE_PULL) return false
+         if (deferred.registrationId != null && (
+                 payload[ChannelProtocol.REGISTRATION_ID] != deferred.registrationId ||
+-                (payload[ChannelProtocol.ENGINE_EPOCH] as? Number)?.toLong() != deferred.engineEpoch
++                strictWireLong(payload[ChannelProtocol.ENGINE_EPOCH]) != deferred.engineEpoch
+             )) return false
+-        if (!pending.remove(reqId, deferred)) return false
+-        return deferred.complete(state)
+-    }
++        if (!confirm(reqId, deferred)) return false
++        deferred.complete(state)
++        return true
++    }
++}
++
++/** StandardMethodCodec represents integer values as Int or Long, never Double. */
++private fun strictWireLong(value: Any?): Long? = when (value) {
++    is Int -> value.toLong()
++    is Long -> value
++    else -> null
+ }
+ 
+ /** Reverse-invoke payload head shared by `capability.invoke` / `capability.state.pull` (KD-4): capId + scope, pageId only for a page key. */
+@@ -328,13 +380,19 @@
+  * belong to the unregistered `(scope, pageId?, capId)` key (previously it
+  * killed every entry; KD-4 narrows that to the exact scoped key).
+  */
++internal enum class DispatchState { QUEUED, DISPATCHED, FINISHED }
++
+ class OwnedDeferred(
+     /** The scoped identity the reverse invoke was issued for. */
+     val owner: BridgeCapabilityIdentity,
+     val registrationId: String? = null,
+     val engineEpoch: Long? = null,
+     val invocationId: String? = null,
+-) : CompletableDeferred<Map<String, Any?>> by CompletableDeferred()
++    val method: String,
++    internal val retained: AutoCloseable?,
++) : CompletableDeferred<Map<String, Any?>> by CompletableDeferred() {
++    internal var state = DispatchState.QUEUED
++}
+ 
+ /**
+  * Decode an error envelope `{statusCode, code, message}` (the single
+--- a/flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt
++++ b/flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt
+@@ -470,15 +470,15 @@
+             }
+ 
+             ChannelProtocol.CAPABILITY_INVOKE_RESULT -> {
+-                val reqId = call.argument<Int>("reqId")
++                val reqId = strictRequestId((call.arguments as? Map<*, *>)?.get("reqId"))
+                 if (reqId == null) {
+-                    result.error("invalid_request", "missing reqId", null)
++                    result.error("invalid_request", "reqId must be a positive integer", null)
+                     return
+                 }
+                 @Suppress("UNCHECKED_CAST")
+                 val payload = call.arguments as? Map<String, Any?>
+                     ?: emptyMap<String, Any?>()
+-                if (pluginBridge.completeInvoke(reqId.toLong(), payload)) {
++                if (pluginBridge.completeInvoke(reqId, payload)) {
+                     result.success(null)
+                 } else {
+                     result.error("invalid_request", "unknown reqId $reqId", null)
+@@ -486,16 +486,18 @@
+             }
+ 
+             ChannelProtocol.CAPABILITY_STATE_RESULT -> {
+-                val reqId = call.argument<Int>("reqId")
++                val raw = call.arguments as? Map<*, *>
++                val reqId = strictRequestId(raw?.get("reqId"))
++                val value = raw?.get("state")
++                if (reqId == null || value !is Map<*, *> || value.keys.any { it !is String }) {
++                    result.error("invalid_request", "expected positive integer reqId and state map", null)
++                    return
++                }
+                 @Suppress("UNCHECKED_CAST")
+-                val state = call.argument<Map<String, Any?>>("state") ?: emptyMap()
+-                if (reqId == null) {
+-                    result.error("invalid_request", "missing reqId", null)
+-                    return
+-                }
++                val state = value as Map<String, Any?>
+                 @Suppress("UNCHECKED_CAST")
+-                val payload = call.arguments as? Map<String, Any?> ?: emptyMap()
+-                if (pluginBridge.completeState(reqId.toLong(), state, payload)) {
++                val payload = raw as Map<String, Any?>
++                if (pluginBridge.completeState(reqId, state, payload)) {
+                     result.success(null)
+                 } else {
+                     result.error("invalid_request", "unknown reqId $reqId", null)
+@@ -662,3 +664,9 @@
+         )
+     }
+ }
++
++private fun strictRequestId(value: Any?): Long? = when (value) {
++    is Int -> value.toLong().takeIf { it > 0L }
++    is Long -> value.takeIf { it > 0L }
++    else -> null
++}
+--- a/flutter_debug_control_plane/android/src/test/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPluginTest.kt
++++ b/flutter_debug_control_plane/android/src/test/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPluginTest.kt
+@@ -391,6 +391,41 @@
+     }
+ 
+     @Test
++    fun `cancelled waiter still accepts actual late completion`() = runBlocking {
++        val bridge = bridgeOf()
++        val waiter = async {
++            bridge.invokeHandler(BridgeCapabilityIdentity.app("late"), ChannelProtocol.ROUTE_KIND_COMMAND, 0, com.pantas.debug.controlplane.RouteContext())
++        }
++        channel.awaitInvokeCount(1)
++        val reqId = channel.invokes.single().reqId
++        waiter.cancel()
++        waiter.join()
++        assertTrue(bridge.completeInvoke(reqId, mapOf("result" to mapOf("ok" to true))))
++        assertFalse(bridge.completeInvoke(reqId, mapOf("result" to mapOf("ok" to true))))
++    }
++
++    @Test
++    fun `late hub reply must match registration and engine after teardown`() = runBlocking {
++        val bridge = bridgeOf()
++        val identity = BridgeCapabilityIdentity.app("hub-late")
++        val waiter = async {
++            runCatching { bridge.invokeHubHandler(identity, ChannelProtocol.ROUTE_KIND_COMMAND, 0,
++                com.pantas.debug.controlplane.RouteContext(), "reg", 9L, "inv") }
++        }
++        channel.awaitInvokeCount(1)
++        val reqId = channel.invokes.single().reqId
++        bridge.teardownCapability(identity)
++        runCatching { waiter.await() }
++        val payload = mapOf(ChannelProtocol.REGISTRATION_ID to "reg", ChannelProtocol.ENGINE_EPOCH to 9L,
++            ChannelProtocol.INVOCATION_ID to "inv", "result" to emptyMap<String, Any>())
++        assertFalse(bridge.completeInvoke(reqId, payload + (ChannelProtocol.ENGINE_EPOCH to 10L)))
++        assertFalse(bridge.completeInvoke(reqId, payload + (ChannelProtocol.REGISTRATION_ID to "other")))
++        assertFalse(bridge.completeState(reqId, emptyMap(), payload))
++        assertTrue(bridge.completeInvoke(reqId, payload))
++        assertFalse(bridge.completeInvoke(reqId, payload))
++    }
++
++    @Test
+     fun `unknown method replies notImplemented`() {
+         val result = RecordingResult()
+         plugin.onMethodCall(methodCall("bogus", emptyMap<String, Any?>()), result)
+--- /dev/null
++++ b/flutter_debug_control_plane/android/src/test/kotlin/com/pantas/debug/controlplane/flutter/BridgeAuditTest.kt
+@@ -0,0 +1,166 @@
++package com.pantas.debug.controlplane.flutter
++
++import com.pantas.debug.controlplane.RouteContext
++import kotlinx.coroutines.*
++import java.util.concurrent.Executor
++import java.util.concurrent.RejectedExecutionException
++import org.junit.Assert.*
++import org.junit.Test
++
++class BridgeAuditTest {
++    @Test fun rejectedExecutorShouldNotLeaveUndispatchedUnconfirmedEntry() = runBlocking {
++        val channel = FakeMethodChannel()
++        val bridge = NativeControlPlaneBridge(channel, this, Executor { throw RejectedExecutionException("rejected") })
++        try {
++            bridge.invokeHubHandler(BridgeCapabilityIdentity.app("cap"), ChannelProtocol.ROUTE_KIND_COMMAND, 0, RouteContext(), "reg", 7L, "inv")
++            fail("should fail on rejection")
++        } catch (_: RejectedExecutionException) {}
++        assertTrue("not dispatched: pending should be empty", bridge.pending.isEmpty())
++        assertTrue("not dispatched: unconfirmed must not retain a phantom invocation", bridge.unconfirmed.isEmpty())
++    }
++
++    @Test fun cancelledBeforeExecutorRunsShouldNotDispatchStaleInvocation() = runBlocking {
++        val channel = FakeMethodChannel()
++        var queued: Runnable? = null
++        val bridge = NativeControlPlaneBridge(channel, this, Executor { queued = it })
++        val caller = launch(start = CoroutineStart.UNDISPATCHED) {
++            bridge.invokeHubHandler(BridgeCapabilityIdentity.app("cap"), ChannelProtocol.ROUTE_KIND_COMMAND, 0, RouteContext(), "reg", 7L, "inv")
++        }
++        assertNotNull(queued)
++        caller.cancelAndJoin()
++        queued!!.run()
++        assertTrue("cancel before executor dispatch should not invoke a stale handler", channel.invokes.isEmpty())
++    }
++    @Test fun teardownBeforeExecutorRunsSuppressesDelivery() = runBlocking {
++        val channel = FakeMethodChannel()
++        var queued: Runnable? = null
++        val bridge = NativeControlPlaneBridge(channel, this, Executor { queued = it })
++        val identity = BridgeCapabilityIdentity.app("cap")
++        val caller = async(start = CoroutineStart.UNDISPATCHED) {
++            runCatching { bridge.invokeHubHandler(identity, ChannelProtocol.ROUTE_KIND_COMMAND, 0, RouteContext(), "reg", 7L, "inv") }
++        }
++        bridge.teardownCapability(identity)
++        queued!!.run()
++        assertTrue(channel.invokes.isEmpty())
++        assertTrue(bridge.unconfirmed.isEmpty())
++        assertTrue(caller.await().isFailure)
++    }
++
++    @Test fun malformedResultShouldNotConfirmOrResolveInvocation() = runBlocking {
++        val channel = FakeMethodChannel()
++        val bridge = NativeControlPlaneBridge(channel, this)
++        val waiter = async { bridge.invokeHubHandler(BridgeCapabilityIdentity.app("cap"), ChannelProtocol.ROUTE_KIND_COMMAND, 0, RouteContext(), "reg", 7L, "inv") }
++        channel.awaitInvokeCount(1)
++        val request = channel.invokes.single().reqId
++        val malformed = mapOf(ChannelProtocol.REGISTRATION_ID to "reg", ChannelProtocol.ENGINE_EPOCH to 7L, ChannelProtocol.INVOCATION_ID to "inv", "result" to "not-a-map")
++        try {
++            assertFalse("malformed response must not confirm execution", bridge.completeInvoke(request, malformed))
++            assertFalse("malformed response must not complete caller", waiter.isCompleted)
++        } finally { waiter.cancelAndJoin() }
++    }
++
++    @Test fun notImplementedCannotProveHandlerDidNotStart() = runBlocking {
++        val channel = object : io.flutter.plugin.common.MethodChannel(FakeBinaryMessenger(), ChannelProtocol.METHOD_CHANNEL) {
++            override fun invokeMethod(method: String, args: Any?, result: Result?) { result?.notImplemented() }
++        }
++        val bridge = NativeControlPlaneBridge(channel, this)
++        runCatching { bridge.invokeHubHandler(BridgeCapabilityIdentity.app("cap"), ChannelProtocol.ROUTE_KIND_COMMAND, 0, RouteContext(), "reg", 7L, "inv") }
++        assertEquals(1, bridge.unconfirmed.size)
++        val request = bridge.unconfirmed.keys.single()
++        val payload = mapOf(ChannelProtocol.REGISTRATION_ID to "reg", ChannelProtocol.ENGINE_EPOCH to 7L, ChannelProtocol.INVOCATION_ID to "inv", "result" to emptyMap<String, Any>())
++        assertTrue(bridge.completeInvoke(request, payload))
++        assertTrue(bridge.unconfirmed.isEmpty())
++    }
++
++    @Test fun fractionalEpochCannotConfirmStateReply() = runBlocking {
++        val channel = FakeMethodChannel()
++        val bridge = NativeControlPlaneBridge(channel, this)
++        val waiter = async { bridge.pullHubState(BridgeCapabilityIdentity.app("cap"), "reg", 7L) }
++        channel.awaitInvokeCount(1)
++        val request = channel.invokes.single().reqId
++        assertFalse(bridge.completeState(request, emptyMap(), mapOf(ChannelProtocol.REGISTRATION_ID to "reg", ChannelProtocol.ENGINE_EPOCH to 7.9)))
++        assertTrue(bridge.completeState(request, emptyMap(), mapOf(ChannelProtocol.REGISTRATION_ID to "reg", ChannelProtocol.ENGINE_EPOCH to 7)))
++        waiter.await()
++        Unit
++    }
++
++    @Test fun pluginStateResultChecksWireIdAndPreservesPending() = runBlocking {
++        val channel = FakeMethodChannel()
++        val bridge = NativeControlPlaneBridge(channel, this)
++        (NativeControlPlaneBridge::class.java.getDeclaredField("nextReqId").apply { isAccessible = true }.get(bridge) as java.util.concurrent.atomic.AtomicLong).set(Int.MAX_VALUE.toLong() + 1)
++        val plugin = DebugControlPlaneFlutterPlugin()
++        fun set(name: String, value: Any?) { DebugControlPlaneFlutterPlugin::class.java.getDeclaredField(name).apply { isAccessible = true }.set(plugin, value) }
++        set("channel", channel); set("scope", this); set("bridge", bridge)
++        set("registry", DartCapabilityRegistry(bridge)); set("authManager", PluginDebugAuthManager(bridge, InMemoryPluginDebugAuthStore()))
++        val waiter = async { bridge.pullHubState(BridgeCapabilityIdentity.app("cap"), "reg", 7L) }
++        channel.awaitInvokeCount(1)
++        val req = channel.invokes.single().reqId
++        for (bad in listOf(0, -1L, 7.9, true, java.math.BigInteger("9223372036854775808"))) {
++            val response = RecordingResult()
++            plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_STATE_RESULT, mapOf("reqId" to bad, "state" to emptyMap<String, Any>(), ChannelProtocol.REGISTRATION_ID to "reg", ChannelProtocol.ENGINE_EPOCH to 7)), response)
++            assertEquals("invalid_request", response.errorCode)
++            assertTrue(bridge.unconfirmed.containsKey(req))
++        }
++        val response = RecordingResult()
++        plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_STATE_RESULT, mapOf("reqId" to req, "state" to emptyMap<String, Any>(), ChannelProtocol.REGISTRATION_ID to "reg", ChannelProtocol.ENGINE_EPOCH to 7)), response)
++        assertNull(response.errorCode)
++        assertEquals(emptyMap<String, Any>(), waiter.await())
++    }
++
++    @Test fun teardownMustNotLetPageCloseBeforeDartActuallyCompletes() = runBlocking {
++        val channel = FakeMethodChannel()
++        val bridge = NativeControlPlaneBridge(channel, this)
++        val plugin = DebugControlPlaneFlutterPlugin()
++        fun set(name: String, value: Any?) { DebugControlPlaneFlutterPlugin::class.java.getDeclaredField(name).apply { isAccessible = true }.set(plugin, value) }
++        set("channel", channel)
++        set("scope", this)
++        set("bridge", bridge)
++        set("registry", DartCapabilityRegistry(bridge))
++        set("authManager", PluginDebugAuthManager(bridge, InMemoryPluginDebugAuthStore()))
++        val plane = PlaneCarrier.mount(FakeTransport(), this)
++        val registration = RecordingResult()
++        plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_REGISTER, mapOf("capId" to "cap", "scope" to "page", "pageId" to "p", "resources" to listOf(mapOf("path" to listOf("page"))))), registration)
++        assertNull(registration.errorCode)
++        val inflight = async { plane.dispatchHub(com.pantas.debug.controlplane.RouteRequest("GET", listOf("page"))) }
++        try {
++            channel.awaitInvokeCount(1)
++            val request = channel.invokes.single().reqId
++            bridge.teardownCapability(BridgeCapabilityIdentity.page("p", "cap"))
++            val closeId = plane.closeBegin(com.pantas.debug.controlplane.CapabilityScope.page("p"), "cap")
++            val closed = withTimeoutOrNull(100) { plane.closeAwait(closeId); true }
++            assertNull("close must await actual Dart handler completion", closed)
++            assertTrue(bridge.unconfirmed.containsKey(request))
++            assertTrue(bridge.completeInvoke(request, mapOf("result" to emptyMap<String, Any>())))
++            withTimeout(1000) { plane.closeAwait(closeId) }
++        } finally {
++            inflight.cancelAndJoin()
++            PlaneCarrier.unmount()
++        }
++    }
++
++    @Test fun callerCancellationMustNotReleaseActualPageLease() = runBlocking {
++        val channel = FakeMethodChannel()
++        val bridge = NativeControlPlaneBridge(channel, this)
++        val plugin = DebugControlPlaneFlutterPlugin()
++        fun set(name: String, value: Any?) { DebugControlPlaneFlutterPlugin::class.java.getDeclaredField(name).apply { isAccessible = true }.set(plugin, value) }
++        set("channel", channel); set("scope", this); set("bridge", bridge)
++        set("registry", DartCapabilityRegistry(bridge)); set("authManager", PluginDebugAuthManager(bridge, InMemoryPluginDebugAuthStore()))
++        val plane = PlaneCarrier.mount(FakeTransport(), this)
++        val registration = RecordingResult()
++        plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_REGISTER, mapOf("capId" to "cap", "scope" to "page", "pageId" to "p", "resources" to listOf(mapOf("path" to listOf("page"))))), registration)
++        assertNull(registration.errorCode)
++        val inflight = async { plane.dispatchHub(com.pantas.debug.controlplane.RouteRequest("GET", listOf("page"))) }
++        try {
++            channel.awaitInvokeCount(1)
++            val request = channel.invokes.single().reqId
++            inflight.cancelAndJoin()
++            val closeId = plane.closeBegin(com.pantas.debug.controlplane.CapabilityScope.page("p"), "cap")
++            val closed = withTimeoutOrNull(100) { plane.closeAwait(closeId); true }
++            assertNull("cancelled caller is not proof of Dart handler completion", closed)
++            assertTrue(bridge.unconfirmed.containsKey(request))
++            assertTrue(bridge.completeInvoke(request, mapOf("result" to emptyMap<String, Any>())))
++            withTimeout(1000) { plane.closeAwait(closeId) }
++        } finally { inflight.cancelAndJoin(); PlaneCarrier.unmount() }
++    }
++
++}
+--- /dev/null
++++ b/flutter_debug_control_plane/android/src/test/kotlin/com/pantas/debug/controlplane/flutter/BridgeExtraAuditTest.kt
+@@ -0,0 +1,109 @@
++package com.pantas.debug.controlplane.flutter
++
++import com.pantas.debug.controlplane.RouteContext
++import io.flutter.plugin.common.MethodChannel
++import kotlinx.coroutines.*
++import org.junit.Assert.*
++import org.junit.Test
++
++class BridgeExtraAuditTest {
++    @Test fun fractionalEpochMustNotAcknowledgeAnotherEngine() = runBlocking {
++        val channel = FakeMethodChannel()
++        val bridge = NativeControlPlaneBridge(channel, this)
++        val waiter = async { bridge.invokeHubHandler(BridgeCapabilityIdentity.app("cap"), ChannelProtocol.ROUTE_KIND_COMMAND, 0, RouteContext(), "reg", 7L, "inv") }
++        try {
++            channel.awaitInvokeCount(1)
++            val req = channel.invokes.single().reqId
++            val bad = mapOf(ChannelProtocol.REGISTRATION_ID to "reg", ChannelProtocol.ENGINE_EPOCH to 7.9, ChannelProtocol.INVOCATION_ID to "inv", "result" to emptyMap<String,Any>())
++            assertFalse("fractional epoch cannot identify engine 7", bridge.completeInvoke(req,bad))
++            assertTrue(bridge.unconfirmed.containsKey(req))
++        } finally { waiter.cancelAndJoin() }
++    }
++    @Test fun ambiguousResultAndErrorCannotAcknowledge() = runBlocking {
++        val channel = FakeMethodChannel()
++        val bridge = NativeControlPlaneBridge(channel, this)
++        val waiter = async { bridge.invokeHubHandler(BridgeCapabilityIdentity.app("cap"), ChannelProtocol.ROUTE_KIND_COMMAND, 0, RouteContext(), "reg", 7L, "inv") }
++        try {
++            channel.awaitInvokeCount(1)
++            val req = channel.invokes.single().reqId
++            val bad = mapOf(ChannelProtocol.REGISTRATION_ID to "reg", ChannelProtocol.ENGINE_EPOCH to 7L, ChannelProtocol.INVOCATION_ID to "inv", "result" to emptyMap<String,Any>(), "error" to mapOf("code" to "x"))
++            assertFalse("both result and error is invalid", bridge.completeInvoke(req,bad))
++            assertTrue(bridge.unconfirmed.containsKey(req))
++        } finally { waiter.cancelAndJoin() }
++    }
++    @Test fun notImplementedMustKeepOutcomeUnconfirmed() = runBlocking {
++        val channel = object : MethodChannel(FakeBinaryMessenger(), ChannelProtocol.METHOD_CHANNEL) {
++            override fun invokeMethod(method: String, args: Any?, result: Result?) { result?.notImplemented() }
++        }
++        val bridge = NativeControlPlaneBridge(channel, this)
++        try {
++            bridge.invokeHubHandler(BridgeCapabilityIdentity.app("cap"), ChannelProtocol.ROUTE_KIND_COMMAND, 0, RouteContext(), "reg", 7L, "inv")
++            fail("method must be unavailable")
++        } catch (_: com.pantas.debug.controlplane.RouteFailure) {}
++        assertFalse("notImplemented does not prove no handler was started", bridge.unconfirmed.isEmpty())
++    }
++    @Test fun fractionalRequestIdMustNotAcknowledgeAnotherRequest() = runBlocking {
++        val channel = FakeMethodChannel()
++        val bridge = NativeControlPlaneBridge(channel, this)
++        val plugin = DebugControlPlaneFlutterPlugin()
++        fun set(name: String, value: Any?) { DebugControlPlaneFlutterPlugin::class.java.getDeclaredField(name).apply { isAccessible = true }.set(plugin, value) }
++        set("channel", channel); set("scope", this); set("bridge", bridge)
++        set("registry", DartCapabilityRegistry(bridge)); set("authManager", PluginDebugAuthManager(bridge, InMemoryPluginDebugAuthStore()))
++        val waiter = async { bridge.invokeHubHandler(BridgeCapabilityIdentity.app("cap"), ChannelProtocol.ROUTE_KIND_COMMAND, 0, RouteContext(), "reg", 7L, "inv") }
++        try {
++            channel.awaitInvokeCount(1)
++            val req = channel.invokes.single().reqId
++            val bad = mapOf("reqId" to (req.toDouble() + 0.5), ChannelProtocol.REGISTRATION_ID to "reg", ChannelProtocol.ENGINE_EPOCH to 7L, ChannelProtocol.INVOCATION_ID to "inv", "result" to emptyMap<String,Any>())
++            val response = RecordingResult()
++            plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_INVOKE_RESULT, bad),response)
++            assertEquals("fractional request id must be invalid", "invalid_request", response.errorCode)
++            assertTrue(bridge.unconfirmed.containsKey(req))
++        } finally { waiter.cancelAndJoin() }
++    }
++
++    @Test fun longWireRequestIdMustBeAcceptedWithoutCrash() = runBlocking {
++        val channel = FakeMethodChannel()
++        val bridge = NativeControlPlaneBridge(channel, this)
++        val seqField = NativeControlPlaneBridge::class.java.getDeclaredField("nextReqId").apply { isAccessible = true }
++        (seqField.get(bridge) as java.util.concurrent.atomic.AtomicLong).set(Int.MAX_VALUE.toLong()+1)
++        val plugin = DebugControlPlaneFlutterPlugin()
++        fun set(name: String, value: Any?) { DebugControlPlaneFlutterPlugin::class.java.getDeclaredField(name).apply { isAccessible = true }.set(plugin, value) }
++        set("channel", channel); set("scope", this); set("bridge", bridge)
++        set("registry", DartCapabilityRegistry(bridge)); set("authManager", PluginDebugAuthManager(bridge, InMemoryPluginDebugAuthStore()))
++        val waiter = async { bridge.invokeHubHandler(BridgeCapabilityIdentity.app("cap"), ChannelProtocol.ROUTE_KIND_COMMAND, 0, RouteContext(), "reg", 7L, "inv") }
++        try {
++            channel.awaitInvokeCount(1)
++            val req = channel.invokes.single().reqId
++            val payload = mapOf("reqId" to req, ChannelProtocol.REGISTRATION_ID to "reg", ChannelProtocol.ENGINE_EPOCH to 7L, ChannelProtocol.INVOCATION_ID to "inv", "result" to emptyMap<String,Any>())
++            val result = RecordingResult()
++            plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_INVOKE_RESULT, payload),result)
++            assertNull(result.errorCode)
++            assertEquals(emptyMap<String, Any>(), waiter.await())
++        } finally { waiter.cancelAndJoin() }
++    }
++
++    @Test fun teardownBetweenMapWritesMustNotLeaveFinishedInvocation() = runBlocking {
++        val channel = FakeMethodChannel()
++        val bridge = NativeControlPlaneBridge(channel, this)
++        val inserted = java.util.concurrent.CountDownLatch(1)
++        val release = java.util.concurrent.CountDownLatch(1)
++        val map = object : java.util.concurrent.ConcurrentHashMap<Long, OwnedDeferred>() {
++            override fun put(key: Long, value: OwnedDeferred): OwnedDeferred? {
++                val result = super.put(key,value)
++                inserted.countDown()
++                check(release.await(2, java.util.concurrent.TimeUnit.SECONDS))
++                return result
++            }
++        }
++        NativeControlPlaneBridge::class.java.getDeclaredField("pending").apply { isAccessible=true }.set(bridge,map)
++        val identity = BridgeCapabilityIdentity.app("cap")
++        val waiter = async(Dispatchers.Default) { runCatching { bridge.invokeHubHandler(identity, ChannelProtocol.ROUTE_KIND_COMMAND, 0, RouteContext(), "reg", 7L, "inv") } }
++        try {
++            assertTrue(withContext(Dispatchers.IO) { inserted.await(2, java.util.concurrent.TimeUnit.SECONDS) })
++            bridge.teardownCapability(identity)
++        } finally { release.countDown() }
++        assertTrue(withTimeout(2000) { waiter.await() }.isFailure)
++        assertTrue("teardown between pending/unconfirmed insert must not retain finished entry", bridge.unconfirmed.isEmpty())
++    }
++
++}

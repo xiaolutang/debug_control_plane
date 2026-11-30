@@ -1,0 +1,71 @@
+--- a/kotlin/src/main/kotlin/com/pantas/debug/controlplane/EventBus.kt
++++ b/kotlin/src/main/kotlin/com/pantas/debug/controlplane/EventBus.kt
+@@ -1,5 +1,6 @@
+ package com.pantas.debug.controlplane
+ 
++import kotlinx.coroutines.CoroutineStart
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Job
+ import kotlinx.coroutines.Dispatchers
+@@ -119,7 +120,9 @@
+      * can cancel it (transport close path).
+      */
+     fun pipeTo(scope: CoroutineScope, transport: Transport): Job =
+-        scope.launch {
++        scope.launch(start = CoroutineStart.UNDISPATCHED) {
++            // Enter collect before start() can return, even when the owner
++            // dispatcher has not yet scheduled its worker.
+             shared.collect { transport.broadcast(it) }
+         }
+ 
+--- /dev/null
++++ b/kotlin/src/test/kotlin/com/pantas/debug/controlplane/BroadcastStartupBarrierTest.kt
+@@ -0,0 +1,48 @@
++package com.pantas.debug.controlplane
++
++import kotlinx.coroutines.*
++import org.junit.Assert.*
++import org.junit.Test
++import java.util.concurrent.CountDownLatch
++import java.util.concurrent.Executors
++import java.util.concurrent.TimeUnit
++
++class BroadcastStartupBarrierTest {
++    @Test fun startEstablishesSubscriberBeforeReturning() = runBlocking {
++        val executor = Executors.newSingleThreadExecutor()
++        val dispatcher = executor.asCoroutineDispatcher()
++        val scope = CoroutineScope(SupervisorJob() + dispatcher)
++        val occupied = CountDownLatch(1)
++        val unblock = CountDownLatch(1)
++        val broadcast = CountDownLatch(1)
++        val transport = object : Transport by FakeTransport() {
++            override fun broadcast(event: DebugEvent) { broadcast.countDown() }
++        }
++        val plane = ControlPlane(transport, scope)
++        try {
++            executor.execute { occupied.countDown(); unblock.await() }
++            assertTrue(occupied.await(2, TimeUnit.SECONDS))
++            plane.start(0)
++            plane.register(FakeCapability("immediate"))
++            unblock.countDown()
++            assertTrue("event emitted after start must reach pipe", withContext(Dispatchers.IO) { broadcast.await(1, TimeUnit.SECONDS) })
++        } finally {
++            unblock.countDown(); scope.cancel(); dispatcher.close()
++        }
++    }
++
++    @Test fun cancelledOwnerDoesNotLeavePipeSubscribed() = runBlocking {
++        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
++        val bus = EventBus()
++        val broadcast = CountDownLatch(1)
++        val transport = object : Transport by FakeTransport() {
++            override fun broadcast(event: DebugEvent) { broadcast.countDown() }
++        }
++        scope.cancel()
++        val pipe = bus.pipeTo(scope, transport)
++        pipe.join()
++        assertTrue(pipe.isCancelled)
++        bus.emit(DebugEvent(type = "test"))
++        assertFalse(withContext(Dispatchers.IO) { broadcast.await(100, TimeUnit.MILLISECONDS) })
++    }
++}

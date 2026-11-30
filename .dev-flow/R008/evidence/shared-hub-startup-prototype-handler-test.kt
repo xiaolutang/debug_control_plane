@@ -1,0 +1,75 @@
+package com.pantas.debug.controlplane.flutter
+
+import kotlinx.coroutines.*
+import org.junit.Assert.*
+import org.junit.Test
+import java.util.concurrent.atomic.AtomicInteger
+
+class SharedStartupHandlerTest {
+    @Test fun `last release waits for actual handler confirmation not cancelled future`() = runBlocking {
+        val stops=AtomicInteger()
+        val owner=SharedStartup({ object: SharedStartup.Resource {
+            override fun start() {}
+            override suspend fun stop(): SharedStartup.CloseOutcome {stops.incrementAndGet();return SharedStartup.CloseOutcome.SUCCESS}
+        } })
+        val engine=owner.attach();val lease=owner.start(engine,"config","op");val invocation=owner.beginHandler(lease)
+        val future=async { awaitCancellation() };future.cancelAndJoin()
+        try {
+            assertEquals(SharedStartup.StopResult.PENDING,owner.release(lease,40))
+            assertEquals(0,stops.get());assertEquals(SharedStartup.Resolution.Closing,owner.resolveOrAbort(engine,"op"))
+            try { owner.beginHandler(lease);fail("closed registration accepted new invocation") } catch (_:IllegalStateException) {}
+            assertTrue(owner.confirmHandlerCompleted(invocation))
+            assertEquals(SharedStartup.StopResult.STOPPED,owner.release(lease,500));assertEquals(1,stops.get())
+            assertFalse(owner.confirmHandlerCompleted(invocation))
+        } finally { owner.confirmHandlerCompleted(invocation) }
+    }
+    @Test fun `released engine handler blocks final stop but other engine remains usable`() = runBlocking {
+        val stops=AtomicInteger()
+        val owner=SharedStartup({ object:SharedStartup.Resource {
+            override fun start() {}
+            override suspend fun stop(): SharedStartup.CloseOutcome {stops.incrementAndGet();return SharedStartup.CloseOutcome.SUCCESS}
+        } })
+        val a=owner.attach();val b=owner.attach();val al=owner.start(a,"config","a");val bl=owner.start(b,"config","b")
+        val aCall=owner.beginHandler(al)
+        try {
+            assertEquals(SharedStartup.StopResult.PENDING,owner.release(al,40));assertEquals(0,stops.get())
+            val bCall=owner.beginHandler(bl);assertTrue(owner.confirmHandlerCompleted(bCall))
+            assertEquals(SharedStartup.StopResult.PENDING,owner.release(bl,40));assertEquals(0,stops.get())
+            assertTrue(owner.confirmHandlerCompleted(aCall))
+            assertEquals(SharedStartup.StopResult.STILL_IN_USE,owner.release(al,500))
+            assertEquals(SharedStartup.StopResult.STOPPED,owner.release(bl,500));assertEquals(1,stops.get())
+        } finally {owner.confirmHandlerCompleted(aCall)}
+    }
+    @Test fun `only validated termination evidence can confirm unfinished handler`() = runBlocking {
+        val stops=AtomicInteger();val proof=Any()
+        val owner=SharedStartup({ object:SharedStartup.Resource {
+            override fun start() {}
+            override suspend fun stop(): SharedStartup.CloseOutcome {stops.incrementAndGet();return SharedStartup.CloseOutcome.SUCCESS}
+        } }, { _, candidate -> candidate===proof })
+        val engine=owner.attach();val lease=owner.start(engine,"config","op");val invocation=owner.beginHandler(lease)
+        try {
+            assertEquals(SharedStartup.StopResult.PENDING,owner.release(lease,40))
+            assertFalse(owner.confirmEnvironmentTerminated(lease,Any()));assertEquals(0,stops.get())
+            assertTrue(owner.confirmEnvironmentTerminated(lease,proof))
+            assertEquals(SharedStartup.StopResult.STOPPED,owner.release(lease,500));assertEquals(1,stops.get())
+            assertFalse(owner.confirmHandlerCompleted(invocation))
+        } finally {owner.confirmHandlerCompleted(invocation)}
+    }
+    @Test fun `engine cannot start new operation while old handler is unconfirmed`() = runBlocking {
+        val owner=SharedStartup({ object:SharedStartup.Resource {
+            override fun start() {}
+            override suspend fun stop(): SharedStartup.CloseOutcome = SharedStartup.CloseOutcome.SUCCESS
+        } })
+        val a=owner.attach();val b=owner.attach();val al=owner.start(a,"config","a");val bl=owner.start(b,"config","b")
+        val old=owner.beginHandler(al)
+        try {
+            assertEquals(SharedStartup.StopResult.PENDING,owner.release(al,40))
+            try {owner.start(a,"config","new");fail("closing engine accepted new start")}catch(e:IllegalStateException){assertEquals("engine_closing",e.message)}
+            assertTrue(owner.confirmHandlerCompleted(old))
+            assertEquals(SharedStartup.StopResult.STILL_IN_USE,owner.release(al,500))
+            val fresh=owner.start(a,"config","new")
+            assertEquals(SharedStartup.StopResult.STILL_IN_USE,owner.release(fresh,500))
+            assertEquals(SharedStartup.StopResult.STOPPED,owner.release(bl,500))
+        } finally {owner.confirmHandlerCompleted(old)}
+    }
+}

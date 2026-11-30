@@ -1,0 +1,37 @@
+--- a/debug_control_plane/hub/server.py
++++ b/debug_control_plane/hub/server.py
+@@ -31,6 +31,8 @@
+         self.expected = {}
+         self._subscription_ids = itertools.count(1)
+         self.mcp_handler = None
++        self.max_inflight_sends = 8
++        self._send_tasks = set()
+         self.max_frame_bytes = max_frame_bytes
+         self.hello_timeout = hello_timeout
+         self.ping_interval = ping_interval
+@@ -175,7 +177,14 @@
+                 raise ValueError("unsupported request type")
+             raw = encode_frame(frame, max_frame_bytes=self.max_frame_bytes)
+             self.expected[key] = expected
++            if len(self._send_tasks) >= self.max_inflight_sends:
++                raise RegistryError("send_capacity_exhausted")
+             send = asyncio.create_task(socket.send(raw))
++            self._send_tasks.add(send)
++            def finished(task):
++                self._send_tasks.discard(task)
++                if not task.cancelled(): task.exception()
++            send.add_done_callback(finished)
+             try:
+                 done, _ = await asyncio.wait((send, future), return_when=asyncio.FIRST_COMPLETED)
+                 if future in done:
+@@ -190,7 +199,9 @@
+             finally:
+                 if not send.done():
+                     send.cancel()
+-                await asyncio.gather(send, return_exceptions=True)
++                    # A transport that ignores cancellation stays accounted for.
++                    # Quarantine this generation; it must not accept new work.
++                    self.registry.detach(instance, generation, socket)
+         finally:
+             self.expected.pop(key, None)
+             entry = self.registry._current(instance, generation, socket)

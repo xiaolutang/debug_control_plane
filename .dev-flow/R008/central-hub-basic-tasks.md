@@ -302,7 +302,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
   ```
 - 改动理由/上下文：实现来源功能节点，接口及失败边界以已审查 design 和 test 设计为准，保持可独立验证。
 
-## R008-BF007：kotlin/src/main/kotlin/com/pantas/debug/controlplane/ControlPlane.kt — 实现同锁声明快照和页面执行租约及异步关闭屏障；保留既有授权 API 和调用方直到 BF015 原子迁移 `⬜ 待处理`
+## R008-BF007：kotlin/src/main/kotlin/com/pantas/debug/controlplane/ControlPlane.kt — 实现同锁声明快照和页面执行租约及异步关闭屏障；保留既有授权 API 和调用方直到 BF015 原子迁移 `✅ 已完成`
 
 - 文件: `kotlin/src/main/kotlin/com/pantas/debug/controlplane/ControlPlane.kt` + `kotlin/src/test/kotlin/com/pantas/debug/controlplane/ControlPlaneTest.kt` + `kotlin/src/test/kotlin/com/pantas/debug/controlplane/ControlPlaneLeaseTest.kt`
 - 改动类型: 修改
@@ -313,7 +313,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF203", "BF204", "BF302", "BF305"]
 - sourceSlices: ["S02-mcp", "S03-migration"]
 - sourceDesigns: [".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md", ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"]

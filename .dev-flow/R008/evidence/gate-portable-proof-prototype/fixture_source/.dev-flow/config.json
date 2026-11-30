@@ -1,0 +1,384 @@
+{
+  "version": "3.0",
+  "project": "debug_control_plane",
+  "active_rc": "R008",
+  "default_workflow": {
+    "name": "xlfoundry",
+    "mode": "user-invoked",
+    "runtime": "direct_subagent",
+    "evaluate_provider": "direct_subagent",
+    "risk_provider": "direct_subagent"
+  },
+  "project_capabilities": {
+    "schema_version": 2,
+    "stack": {
+      "backend": "python",
+      "frontend": "flutter",
+      "flutter": "stable",
+      "android": "native",
+      "ios": "none"
+    },
+    "tests": {
+      "unit": {
+        "backend": {
+          "command": "cd python && ${PYTHON_BIN:-python3} -m pytest tests -q --no-header",
+          "setup": "python -m pip install -e './python[test]'",
+          "teardown": ""
+        },
+        "frontend": null,
+        "flutter": {
+          "command": "cd flutter_debug_control_plane && fvm flutter test",
+          "setup": "",
+          "teardown": ""
+        },
+        "android": {
+          "command": "./gradlew build",
+          "setup": "",
+          "teardown": ""
+        },
+        "ios": null
+      },
+      "integration": {
+        "backend": {
+          "command": "cd python && ${PYTHON_BIN:-python3} -m pytest tests -q --no-header",
+          "setup": "python -m pip install -e './python[test]'",
+          "teardown": ""
+        },
+        "frontend": null,
+        "cross_stack": {
+          "command": "bash ci/ci-check-all.sh",
+          "setup": "",
+          "teardown": "",
+          "requires": []
+        },
+        "flutter": null,
+        "android": null,
+        "ios": null
+      },
+      "e2e": {
+        "full": null
+      }
+    },
+    "build": {
+      "backend": "python -m build",
+      "frontend": "",
+      "flutter": "cd flutter_debug_control_plane && fvm flutter test",
+      "android": "./gradlew build",
+      "ios": ""
+    },
+    "lint": {
+      "backend": "cd python && ${PYTHON_BIN:-python3} -m ruff check .",
+      "frontend": "",
+      "flutter": "cd dart && fvm flutter analyze --no-fatal-infos",
+      "android": "bash ci/zero-business-dep-check.sh",
+      "ios": ""
+    },
+    "capabilities": {
+      "has_db": false,
+      "needs_docker": false,
+      "device_required": [
+        "android"
+      ],
+      "ci_only_layers": null,
+      "needs_manual_init": false
+    }
+  },
+  "archived_requirement_cycles": [
+    {
+      "id": "R002",
+      "name": "flutter-auth-acceptance-app",
+      "archive_dir": "R002",
+      "total_tasks": 7,
+      "completed_at": "2026-08-25T18:43:18+08:00"
+    },
+    {
+      "id": "R003",
+      "name": "capability-scope-split",
+      "archive_dir": "R003",
+      "total_tasks": 12,
+      "completed_at": "2026-08-27T13:53:52+08:00"
+    },
+    {
+      "id": "R004",
+      "name": "token-persistence",
+      "archive_dir": "R004",
+      "total_tasks": 4,
+      "completed_at": "2026-09-01T10:19:15+08:00"
+    },
+    {
+      "id": "R005",
+      "name": "dart-plane-token-persistence",
+      "archive_dir": "R005",
+      "total_tasks": 3,
+      "completed_at": "2026-09-01T10:21:09+08:00"
+    },
+    {
+      "id": "R006",
+      "name": "android-plugin-auth-policy",
+      "archive_dir": "R006",
+      "total_tasks": 3,
+      "completed_at": "2026-09-04T13:10:00+08:00"
+    }
+  ],
+  "rc_queue": [
+    {
+      "id": "R001",
+      "requirement_cycle": "R001",
+      "status": "completed",
+      "name": "debug-plane-auth",
+      "topic": "debug-plane-auth",
+      "analysis_topic": "debug-plane-auth",
+      "version": "1.0",
+      "workflow": {
+        "evaluate_provider": "direct_subagent",
+        "mode": "auto"
+      },
+      "source": {
+        "tasks": ".dev-flow/R001/debug-plane-auth-tasks.md",
+        "analysis_manifest": ".dev-flow/R001/analysis/manifest.json",
+        "design": ".dev-flow/R001/analysis/2026-08-20--debug-plane-auth-design.md",
+        "test": ".dev-flow/R001/analysis/2026-08-20--debug-plane-auth-test.md"
+      },
+      "review_evidence": {
+        "type": "plan_review",
+        "verdict": "PASS",
+        "report_path": ".dev-flow/R001/analysis/reviews/2026-08-20T00-00-00-plan-PASS.md",
+        "manifest_revision": 1,
+        "manifest_digest": "8547495e42aab361b9007a5ab0e4ea3e88c02eddf08a1324402d3f2e249adc4b",
+        "execution_evidence": {
+          "isolation": "independent_context",
+          "provider": "direct_subagent",
+          "subagent_role": "xlfoundry-plan-review",
+          "execution_id": "xlf-subagent:R001:plan-review:02",
+          "degraded_review": false,
+          "degraded_reason": null
+        }
+      }
+    },
+    {
+      "id": "R006",
+      "requirement_cycle": "R006",
+      "status": "completed",
+      "name": "android-plugin-auth-policy",
+      "topic": "android-plugin-auth-policy",
+      "analysis_topic": "android-plugin-auth-policy",
+      "version": "1.0",
+      "workflow": {
+        "evaluate_provider": "direct_subagent",
+        "mode": "auto"
+      },
+      "source": {
+        "tasks": ".dev-flow/R006/android-plugin-auth-policy-tasks.md",
+        "analysis_manifest": ".dev-flow/R006/analysis/manifest.json",
+        "design": ".dev-flow/R006/analysis/2026-09-04--android-plugin-auth-policy-design.md",
+        "test": ".dev-flow/R006/analysis/2026-09-04--android-plugin-auth-policy-test.md"
+      },
+      "review_evidence": {
+        "type": "plan_review",
+        "verdict": "PASS",
+        "report_path": ".dev-flow/R006/analysis/reviews/2026-09-04-plan-REVIEW.md",
+        "manifest_revision": 1,
+        "manifest_digest": "f532ccf54cd4e37db2585f12b9477cc8eb55dcc8df98c6ede64d27eb19921b7a",
+        "execution_evidence": {
+          "isolation": "independent_context",
+          "provider": "direct_subagent",
+          "subagent_role": "xlfoundry-plan-review",
+          "execution_id": "xlf-subagent:R006:plan-review:01",
+          "degraded_review": false,
+          "degraded_reason": null
+        }
+      }
+    },
+    {
+      "id": "R008",
+      "requirement_cycle": "R008",
+      "status": "active",
+      "name": "central-hub-basic",
+      "topic": "central-hub-basic",
+      "analysis_topic": "central-hub-basic",
+      "workflow": {
+        "evaluate_provider": "direct_subagent",
+        "mode": "user-invoked"
+      },
+      "source": {
+        "tasks": ".dev-flow/R008/central-hub-basic-tasks.md",
+        "analysis_manifest": ".dev-flow/R008/analysis/manifest.json",
+        "design": [
+          ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md",
+          ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"
+        ],
+        "test": [
+          ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-test.md"
+        ]
+      },
+      "review_evidence": {
+        "type": "plan_review",
+        "verdict": "PASS",
+        "report_path": ".dev-flow/R008/analysis/reviews/2026-11-27-plan-review-12-PASS.md",
+        "manifest_revision": 17,
+        "manifest_digest": "e2da154ffee435bf59461825371c11dced9606cdd1fa05ddfe858aed41ef8f97",
+        "execution_evidence": {
+          "isolation": "independent_context",
+          "provider": "direct",
+          "subagent_role": "xlfoundry-plan-review",
+          "execution_id": "xlf-subagent:R008:plan-review:12",
+          "degraded_review": false,
+          "degraded_reason": null
+        },
+        "tasks_digest": "bc8cc7aeb47785985cfb235f8b5bebabdb9afaf3182094d8552587222d3933f9"
+      }
+    },
+    {
+      "id": "R009",
+      "requirement_cycle": "R009",
+      "status": "planned",
+      "name": "dynamic-page-capabilities",
+      "depends_on": ["R008"],
+      "topic": "dynamic-page-capabilities",
+      "analysis_topic": "dynamic-page-capabilities",
+      "workflow": {
+        "evaluate_provider": "direct_subagent",
+        "mode": "user-invoked"
+      },
+      "source": {
+        "tasks": ".dev-flow/R009/dynamic-page-capabilities-tasks.md",
+        "analysis_manifest": ".dev-flow/R009/analysis/manifest.json",
+        "design": [
+          ".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-backend.md",
+          ".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-client.md"
+        ],
+        "test": [
+          ".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-test.md"
+        ]
+      },
+      "review_evidence": {
+        "type": "plan_review",
+        "verdict": "PASS",
+        "report_path": ".dev-flow/R009/analysis/reviews/2026-11-27-plan-review-07-PASS.md",
+        "manifest_revision": 11,
+        "manifest_digest": "a0b8591b346144f88b3d49bce7006dd0a3eaa435239e66c1ffee9885e8fa339c",
+        "tasks_digest": "4572d54ec2d6ce339813b4708002dc20d7caaa31fcaec99d0af7a26b331c8545",
+        "execution_evidence": {
+          "isolation": "independent_context",
+          "provider": "direct",
+          "subagent_role": "xlfoundry-plan-review",
+          "execution_id": "xlf-subagent:R009:plan-review:07",
+          "degraded_review": false,
+          "degraded_reason": null
+        }
+      }
+    },
+    {
+      "id": "R010",
+      "requirement_cycle": "R010",
+      "status": "planned",
+      "name": "native-hub-connection",
+      "topic": "native-hub-connection",
+      "analysis_topic": "native-hub-connection",
+      "depends_on": ["R008", "R009"],
+      "workflow": {
+        "evaluate_provider": "direct_subagent",
+        "mode": "user-invoked"
+      },
+      "source": {
+        "tasks": ".dev-flow/R010/native-hub-connection-tasks.md",
+        "analysis_manifest": ".dev-flow/R010/analysis/manifest.json",
+        "design": [
+          ".dev-flow/R010/analysis/2026-11-27--native-hub-connection-design.md",
+          ".dev-flow/R010/analysis/2026-11-27--native-hub-connection-frontend.md"
+        ],
+        "test": [
+          ".dev-flow/R010/analysis/2026-11-27--native-hub-connection-test.md"
+        ]
+      },
+      "review_evidence": {
+        "type": "plan_review",
+        "verdict": "PASS",
+        "report_path": ".dev-flow/R010/analysis/reviews/2026-11-28-plan-review-08-PASS.md",
+        "manifest_revision": 13,
+        "manifest_digest": "cf9edfb5b364af0ff554e9d1695c5046930ff44ea3f56484990e16d3c5e63643",
+        "tasks_digest": "19efa052b87b1869657cb7e019257be42c90156dbe71cc670f5991d0f7dc34b0",
+        "execution_evidence": {
+          "isolation": "independent_context",
+          "provider": "direct",
+          "subagent_role": "xlfoundry-plan-review",
+          "execution_id": "xlf-subagent:R010:plan-review:08",
+          "degraded_review": false,
+          "degraded_reason": null
+        }
+      }
+    }
+  ],
+  "release_management": {
+    "rc_naming": {
+      "prefix": "R",
+      "digits": 3
+    },
+    "project_version": "0.5.4",
+    "version_bump": "patch",
+    "releases": {
+      "0.3.0": {
+        "status": "released",
+        "rc_ids": [
+          "R002"
+        ],
+        "completed_rcs": [
+          "R002"
+        ],
+        "released_at": "2026-08-25T18:43:18+08:00"
+      },
+      "0.4.0": {
+        "status": "released",
+        "rc_ids": [
+          "R003"
+        ],
+        "completed_rcs": [
+          "R003"
+        ],
+        "released_at": "2026-08-27T14:04:41+08:00"
+      },
+      "0.5.0": {
+        "status": "released",
+        "rc_ids": [
+          "R004"
+        ],
+        "completed_rcs": [
+          "R004"
+        ],
+        "released_at": "2026-09-01T10:44:35+08:00"
+      },
+      "0.5.1": {
+        "status": "released",
+        "rc_ids": [
+          "R005"
+        ],
+        "completed_rcs": [
+          "R005"
+        ],
+        "released_at": "2026-09-03T11:26:15+08:00"
+      },
+      "0.5.2": {
+        "status": "released",
+        "rc_ids": [
+          "R006"
+        ],
+        "completed_rcs": [
+          "R006"
+        ],
+        "released_at": "2026-09-04T15:28:50+08:00"
+      },
+      "0.5.3": {
+        "status": "released",
+        "rc_ids": [],
+        "completed_rcs": [],
+        "released_at": "2026-10-08T11:24:07+08:00"
+      },
+      "0.5.4": {
+        "status": "in-progress",
+        "rc_ids": [],
+        "completed_rcs": [],
+        "released_at": null
+      }
+    }
+  }
+}

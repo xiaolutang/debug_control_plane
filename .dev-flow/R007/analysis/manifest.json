@@ -1,0 +1,143 @@
+{
+  "schema_version": "1.0",
+  "manifest_revision": 5,
+  "topic": "central-debug-hub",
+  "requirement_cycle": "R007",
+  "analysis_protocol": "v1",
+  "protocol_application": "standard",
+  "analysis_state": "analyzed",
+  "blocked_reason": null,
+  "blocked_slice": null,
+  "slices": [
+    {
+      "id": "S01-connection",
+      "path": ".dev-flow/R007/analysis/S01-connection.md",
+      "status": "completed",
+      "revision": 2,
+      "checkpoint": {
+        "completed_sections": [
+          "交互链",
+          "逻辑树",
+          "功能编号",
+          "验收",
+          "SliceSummary"
+        ]
+      },
+      "digest": "0e96710052fb26b95a28e7ab2f1f400870da014cad30316e66ee93387a180562",
+      "evidence": {
+        "execution_id": "xlf-subagent:R007:analysis-slice:S01-connection:1",
+        "provider": "direct",
+        "isolation": "independent_context",
+        "skill_loaded": false
+      },
+      "deps": [],
+      "owners": [
+        "SC-CONNECTION",
+        "SC-RECOVERY"
+      ],
+      "context_refs": [
+        ".dev-flow/architecture.md",
+        ".dev-flow/project_spec.md",
+        ".dev-flow/R007/analysis/scope-inventory.md"
+      ]
+    },
+    {
+      "id": "S02-mcp",
+      "path": ".dev-flow/R007/analysis/S02-mcp.md",
+      "status": "completed",
+      "revision": 3,
+      "checkpoint": {
+        "completed_sections": [
+          "交互链",
+          "逻辑树",
+          "功能编号",
+          "验收",
+          "SliceSummary"
+        ]
+      },
+      "digest": "153681aaeb6a63d289784b31f4db4be0c4f529989357bb9f4419bc212f071afc",
+      "evidence": {
+        "execution_id": "xlf-subagent:R007:analysis-slice:S02-mcp:1",
+        "provider": "direct",
+        "isolation": "independent_context",
+        "skill_loaded": false
+      },
+      "deps": [],
+      "owners": [
+        "SC-SESSION",
+        "SC-CAPABILITIES"
+      ],
+      "context_refs": [
+        ".dev-flow/architecture.md",
+        ".dev-flow/project_spec.md",
+        ".dev-flow/R007/analysis/scope-inventory.md"
+      ]
+    },
+    {
+      "id": "S03-migration",
+      "path": ".dev-flow/R007/analysis/S03-migration.md",
+      "status": "completed",
+      "revision": 3,
+      "checkpoint": {
+        "completed_sections": [
+          "交互链",
+          "逻辑树",
+          "功能编号",
+          "验收",
+          "SliceSummary"
+        ]
+      },
+      "digest": "014863317e09528db65e6e9c18f5ec7704a6990717c78d0b0413b938455844de",
+      "evidence": {
+        "execution_id": "xlf-subagent:R007:analysis-slice:S03-migration:1",
+        "provider": "direct",
+        "isolation": "independent_context",
+        "skill_loaded": false
+      },
+      "deps": [],
+      "owners": [
+        "SC-MIGRATION",
+        "SC-ENABLEMENT"
+      ],
+      "context_refs": [
+        ".dev-flow/architecture.md",
+        ".dev-flow/project_spec.md",
+        ".dev-flow/R007/analysis/scope-inventory.md"
+      ]
+    }
+  ],
+  "integration": {
+    "path": ".dev-flow/R007/analysis/integration.md",
+    "digest": "de92f85264a496083e89dbe2ea7e5e1f3e277cf6c2498119f124e008489ca3fe"
+  },
+  "consumer_refs": {
+    "design_seed": []
+  },
+  "artifact_slots": {
+    "design": [],
+    "test": []
+  },
+  "review": {
+    "verdict": "PASS",
+    "manifest_revision": 5,
+    "manifest_digest": "034d2f02ae84cb51955616c7d840dc2609e6674131e770d6fd3d8ae9a6cd3295",
+    "release_eligible": true,
+    "gate_verdicts": {
+      "index": "PASS",
+      "slice": "PASS",
+      "integration": "PASS"
+    },
+    "execution_evidence": {
+      "execution_id": "xlf-subagent:R007:analysis-review:04",
+      "provider": "direct",
+      "isolation": "independent_context",
+      "subagent_role": "xlfoundry-analysis-review",
+      "skill_loaded": false
+    },
+    "degraded": false,
+    "degraded_reason": null,
+    "report_path": ".dev-flow/R007/analysis/reviews/2026-11-26T00-00-03-PASS.md"
+  },
+  "bootstrap_legacy": false,
+  "manifest_digest": "034d2f02ae84cb51955616c7d840dc2609e6674131e770d6fd3d8ae9a6cd3295"
+}

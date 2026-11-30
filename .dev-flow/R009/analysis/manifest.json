@@ -1,0 +1,110 @@
+{
+  "schema_version": "1.0",
+  "manifest_revision": 11,
+  "topic": "dynamic-page-capabilities",
+  "requirement_cycle": "R009",
+  "analysis_protocol": "v1",
+  "protocol_application": "standard",
+  "analysis_state": "analyzed",
+  "blocked_reason": null,
+  "blocked_slice": null,
+  "slices": [
+    {
+      "id": "S01-dynamic-capabilities",
+      "path": ".dev-flow/R009/analysis/S01-dynamic-capabilities.md",
+      "status": "completed",
+      "revision": 4,
+      "checkpoint": {
+        "completed_sections": [
+          "交互链",
+          "逻辑树",
+          "功能编号",
+          "验收",
+          "SliceSummary"
+        ]
+      },
+      "digest": "76ecd3721388ea0f8267b553dd834e6cbefe2206faa33464d5dd5dbb723fccb4",
+      "evidence": {
+        "execution_id": "xlf-subagent:R009:analysis-slice:S01-dynamic-capabilities:3",
+        "provider": "direct",
+        "isolation": "independent_context",
+        "skill_loaded": false
+      },
+      "deps": [],
+      "owners": [
+        "SC-DYNAMIC",
+        "SC-RESYNC",
+        "BF205",
+        "BF206",
+        "BF207"
+      ],
+      "context_refs": [
+        ".dev-flow/architecture.md",
+        ".dev-flow/R007/split-proposal.md",
+        ".dev-flow/R007/analysis/S02-mcp.md",
+        ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md",
+        ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md",
+        ".dev-flow/R009/analysis/scope-inventory.md"
+      ],
+      "source_analysis_slices": [
+        "S01-dynamic-capabilities"
+      ]
+    }
+  ],
+  "integration": {
+    "path": ".dev-flow/R009/analysis/integration.md",
+    "digest": "9b05fcf67fe041b5f83f2f7a21183afa8c3732748a633ebaa5b3b40ebfaf34f4"
+  },
+  "consumer_refs": {
+    "design_seed": [
+      ".dev-flow/R009/analysis/S01-dynamic-capabilities.md",
+      ".dev-flow/R009/analysis/integration.md"
+    ]
+  },
+  "artifact_slots": {
+    "design": [
+      ".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-backend.md",
+      ".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-client.md"
+    ],
+    "test": [
+      ".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-test.md"
+    ]
+  },
+  "review": {
+    "verdict": "PASS",
+    "manifest_revision": 11,
+    "manifest_digest": "a0b8591b346144f88b3d49bce7006dd0a3eaa435239e66c1ffee9885e8fa339c",
+    "release_eligible": true,
+    "gate_verdicts": {
+      "index": "PASS",
+      "slice": "PASS",
+      "integration": "PASS"
+    },
+    "execution_evidence": {
+      "execution_id": "xlf-subagent:R009:analysis-review:07",
+      "provider": "direct",
+      "isolation": "independent_context",
+      "subagent_role": "xlfoundry-analysis-review",
+      "skill_loaded": false
+    },
+    "degraded": false,
+    "degraded_reason": null,
+    "report_path": ".dev-flow/R009/analysis/reviews/2026-11-27-analysis-review-07-PASS.md"
+  },
+  "bootstrap_legacy": false,
+  "manifest_digest": "a0b8591b346144f88b3d49bce7006dd0a3eaa435239e66c1ffee9885e8fa339c",
+  "capability_coverage": [
+    {
+      "id": "BF205",
+      "must_plan": true
+    },
+    {
+      "id": "BF206",
+      "must_plan": true
+    },
+    {
+      "id": "BF207",
+      "must_plan": true
+    }
+  ]
+}

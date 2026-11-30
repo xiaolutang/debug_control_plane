@@ -1,0 +1,51 @@
+---
+type: test-log
+task_id: R008-BF003
+layer: unit
+domain: backend
+run_at: 2026-11-28T11:04:13Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R008-BF003 (unit.backend)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.unit.backend
+
+## Test Command Source
+- path: project_capabilities.tests.unit.backend
+- command: cd python && ${PYTHON_BIN:-python3} -m pytest tests -q --no-header
+
+## Setup
+- command: python -m pip install -e './python[test]'
+- exit: 0
+
+## Test
+- command: cd python && ${PYTHON_BIN:-python3} -m pytest tests -q --no-header
+- exit: 0
+- passed: 492
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+/Users/shzj/txl/debug_control_plane/python/.venv/lib/python3.11/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+sssss................................................................... [ 14%]
+...............................................................ssssss... [ 28%]
+........................................................................ [ 42%]
+........................................................................ [ 57%]
+............ss........................................................... [ 71%]
+................................................................. [ 84%]
+........................................................................ [ 98%]
+.......                                                                  [100%]
+492 passed, 13 skipped, 150 subtests passed in 24.02s
+```

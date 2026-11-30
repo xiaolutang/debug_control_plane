@@ -91,6 +91,27 @@ object ChannelProtocol {
     /** Fill-in method name for [CAPABILITY_STATE_PULL]. */
     const val CAPABILITY_STATE_RESULT = "capability.state.result"
 
+    // R008 hub and two-phase capability lifecycle wire contract.
+    const val PLANE_START_HUB = "plane.startHub"
+    const val PLANE_STOP_HUB = "plane.stopHub"
+    const val CAPABILITY_RESOLVE_OR_ABORT = "capability.resolveOrAbort"
+    const val CAPABILITY_CLOSE_BEGIN = "capability.closeBegin"
+    const val CAPABILITY_CLOSE_AWAIT = "capability.closeAwait"
+    const val REGISTRATION_ID = "registrationId"
+    const val ENGINE_EPOCH = "engineEpoch"
+    const val INVOCATION_ID = "invocationId"
+    const val CLOSE_ID = "closeId"
+    const val HUB_URL = "hubUrl"
+    const val DEVICE_ID = "deviceId"
+    const val DEVICE_NAME = "deviceName"
+    const val APP_ID = "appId"
+    const val APP_NAME = "appName"
+    const val REGISTRATION_COMMITTED = "committed"
+    const val REGISTRATION_ABORTED = "aborted"
+    const val REGISTRATION_INDETERMINATE = "indeterminate"
+    const val ERROR_REGISTRATION_LIMIT = "registration_limit"
+    const val ERROR_SCOPE_CLOSE_REENTRANT = "scope_close_reentrant"
+
     // -----------------------------------------------------------------------
     // routeKind literals
     // -----------------------------------------------------------------------

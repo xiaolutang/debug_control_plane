@@ -28,9 +28,13 @@ dependencies {
     api("org.nanohttpd:nanohttpd:2.3.1")
     // org.json: JSON encoding (bundled on Android; explicit for pure JVM tests).
     implementation("org.json:json:20240303")
+    // WebSocket transport for apps connecting to the local development hub.
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.google.code.gson:gson:2.11.0") { exclude(group = "com.google.errorprone", module = "error_prone_annotations") }
     // Coroutines: for cooperative broadcast / SSE lifecycle.
     api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 }
 
@@ -43,6 +47,7 @@ application {
 }
 
 tasks.test {
+    providers.gradleProperty("hubTestPython").orNull?.let { systemProperty("hubTestPython", it) }
     useJUnit()
     // Show test output for evidence capture.
     testLogging {

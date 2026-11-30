@@ -1,0 +1,122 @@
+--- a/main/kotlin/com/pantas/debug/controlplane/flutter/NativeControlPlaneBridge.kt
++++ b/main/kotlin/com/pantas/debug/controlplane/flutter/NativeControlPlaneBridge.kt
+@@ -69,6 +69,10 @@
+ 
+     /** In-flight reverse invokes, keyed by reqId. */
+     val pending = ConcurrentHashMap<Long, OwnedDeferred>()
++
++    // Waiter cancellation is not evidence that Dart has stopped executing.
++    // Retain the identity independently until a matching result arrives.
++    internal val unconfirmed = ConcurrentHashMap<Long, OwnedDeferred>()
+ 
+     /** Per-scoped-key hot event flows (Dart -> native upstream) — R003-FF002 KD-4. */
+     val eventFlows = ConcurrentHashMap<BridgeCapabilityIdentity, MutableSharedFlow<DebugEvent>>()
+@@ -219,10 +223,11 @@
+         val reqId = nextReqId.getAndIncrement()
+         val owner = reverseInvokeOwner(args)
+         val deferred = OwnedDeferred(owner, args[ChannelProtocol.REGISTRATION_ID] as? String,
+-            (args[ChannelProtocol.ENGINE_EPOCH] as? Number)?.toLong(), args[ChannelProtocol.INVOCATION_ID] as? String)
++            (args[ChannelProtocol.ENGINE_EPOCH] as? Number)?.toLong(), args[ChannelProtocol.INVOCATION_ID] as? String, method)
+         // Register BEFORE the post: a fill-in racing back on the main thread
+         // must already find its reqId here (never "unknown reqId").
+         pending[reqId] = deferred
++        unconfirmed[reqId] = deferred
+         val callback = object : MethodChannel.Result {
+             override fun success(result: Any?) {
+                 // Dart replies null to the reverse call itself; the
+@@ -287,31 +292,37 @@
+ 
+     /** `capability.invoke.result` `{reqId, result | error}`. */
+     fun completeInvoke(reqId: Long, payload: Map<String, Any?>): Boolean {
+-        val deferred = pending[reqId] ?: return false
++        val deferred = unconfirmed[reqId] ?: return false
++        if (deferred.method != ChannelProtocol.CAPABILITY_INVOKE) return false
+         if (deferred.registrationId != null && (
+                 payload[ChannelProtocol.REGISTRATION_ID] != deferred.registrationId ||
+                 (payload[ChannelProtocol.ENGINE_EPOCH] as? Number)?.toLong() != deferred.engineEpoch ||
+                 payload[ChannelProtocol.INVOCATION_ID] != deferred.invocationId
+             )) return false
+-        if (!pending.remove(reqId, deferred)) return false
++        if (!unconfirmed.remove(reqId, deferred)) return false
++        pending.remove(reqId, deferred)
+         val error = payload["error"]
+-        return if (error != null) {
++        if (error != null) {
+             deferred.completeExceptionally(error.asRouteFailure())
+         } else {
+             @Suppress("UNCHECKED_CAST")
+             deferred.complete(payload["result"] as? Map<String, Any?> ?: emptyMap())
+         }
++        return true
+     }
+ 
+     /** `capability.state.result` `{reqId, state}`. */
+     fun completeState(reqId: Long, state: Map<String, Any?>, payload: Map<String, Any?> = emptyMap()): Boolean {
+-        val deferred = pending[reqId] ?: return false
++        val deferred = unconfirmed[reqId] ?: return false
++        if (deferred.method != ChannelProtocol.CAPABILITY_STATE_PULL) return false
+         if (deferred.registrationId != null && (
+                 payload[ChannelProtocol.REGISTRATION_ID] != deferred.registrationId ||
+                 (payload[ChannelProtocol.ENGINE_EPOCH] as? Number)?.toLong() != deferred.engineEpoch
+             )) return false
+-        if (!pending.remove(reqId, deferred)) return false
+-        return deferred.complete(state)
++        if (!unconfirmed.remove(reqId, deferred)) return false
++        pending.remove(reqId, deferred)
++        deferred.complete(state)
++        return true
+     }
+ }
+ 
+@@ -334,6 +345,7 @@
+     val registrationId: String? = null,
+     val engineEpoch: Long? = null,
+     val invocationId: String? = null,
++    val method: String,
+ ) : CompletableDeferred<Map<String, Any?>> by CompletableDeferred()
+ 
+ /**
+--- a/test/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPluginTest.kt
++++ b/test/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPluginTest.kt
+@@ -391,6 +391,41 @@
+     }
+ 
+     @Test
++    fun `cancelled waiter still accepts actual late completion`() = runBlocking {
++        val bridge = bridgeOf()
++        val waiter = async {
++            bridge.invokeHandler(BridgeCapabilityIdentity.app("late"), ChannelProtocol.ROUTE_KIND_COMMAND, 0, com.pantas.debug.controlplane.RouteContext())
++        }
++        channel.awaitInvokeCount(1)
++        val reqId = channel.invokes.single().reqId
++        waiter.cancel()
++        waiter.join()
++        assertTrue(bridge.completeInvoke(reqId, mapOf("result" to mapOf("ok" to true))))
++        assertFalse(bridge.completeInvoke(reqId, mapOf("result" to mapOf("ok" to true))))
++    }
++
++    @Test
++    fun `late hub reply must match registration and engine after teardown`() = runBlocking {
++        val bridge = bridgeOf()
++        val identity = BridgeCapabilityIdentity.app("hub-late")
++        val waiter = async {
++            runCatching { bridge.invokeHubHandler(identity, ChannelProtocol.ROUTE_KIND_COMMAND, 0,
++                com.pantas.debug.controlplane.RouteContext(), "reg", 9L, "inv") }
++        }
++        channel.awaitInvokeCount(1)
++        val reqId = channel.invokes.single().reqId
++        bridge.teardownCapability(identity)
++        runCatching { waiter.await() }
++        val payload = mapOf(ChannelProtocol.REGISTRATION_ID to "reg", ChannelProtocol.ENGINE_EPOCH to 9L,
++            ChannelProtocol.INVOCATION_ID to "inv", "result" to emptyMap<String, Any>())
++        assertFalse(bridge.completeInvoke(reqId, payload + (ChannelProtocol.ENGINE_EPOCH to 10L)))
++        assertFalse(bridge.completeInvoke(reqId, payload + (ChannelProtocol.REGISTRATION_ID to "other")))
++        assertFalse(bridge.completeState(reqId, emptyMap(), payload))
++        assertTrue(bridge.completeInvoke(reqId, payload))
++        assertFalse(bridge.completeInvoke(reqId, payload))
++    }
++
++    @Test
+     fun `unknown method replies notImplemented`() {
+         val result = RecordingResult()
+         plugin.onMethodCall(methodCall("bogus", emptyMap<String, Any?>()), result)

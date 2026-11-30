@@ -1,1 +1,1 @@
-/Users/tangxiaolu/project/ai_rules/scripts/update-checkpoint.sh
+/Users/shzj/txl/ai_rules/scripts/update-checkpoint.sh

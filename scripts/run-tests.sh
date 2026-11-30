@@ -1,1 +1,1 @@
-/Users/tangxiaolu/project/ai_rules/scripts/run-tests.sh
+/Users/shzj/txl/ai_rules/scripts/run-tests.sh

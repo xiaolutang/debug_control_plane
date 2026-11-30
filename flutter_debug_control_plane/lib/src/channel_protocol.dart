@@ -96,6 +96,26 @@ const String kMethodCapabilityStatePull = 'capability.state.pull';
 /// [kMethodCapabilityStatePull] 的回填方法名。
 const String kMethodCapabilityStateResult = 'capability.state.result';
 
+// R008 hub and two-phase capability lifecycle wire contract.
+const String kMethodPlaneStartHub = 'plane.startHub';
+const String kMethodCapabilityResolveOrAbort = 'capability.resolveOrAbort';
+const String kMethodCapabilityCloseBegin = 'capability.closeBegin';
+const String kMethodCapabilityCloseAwait = 'capability.closeAwait';
+const String kRegistrationId = 'registrationId';
+const String kEngineEpoch = 'engineEpoch';
+const String kInvocationId = 'invocationId';
+const String kCloseId = 'closeId';
+const String kHubUrl = 'hubUrl';
+const String kDeviceId = 'deviceId';
+const String kDeviceName = 'deviceName';
+const String kAppId = 'appId';
+const String kAppName = 'appName';
+const String kRegistrationCommitted = 'committed';
+const String kRegistrationAborted = 'aborted';
+const String kRegistrationIndeterminate = 'indeterminate';
+const String kErrorCodeRegistrationLimit = 'registration_limit';
+const String kErrorCodeScopeCloseReentrant = 'scope_close_reentrant';
+
 // ---------------------------------------------------------------------------
 // routeKind 枚举（channel 字面量）
 // ---------------------------------------------------------------------------

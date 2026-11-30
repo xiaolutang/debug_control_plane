@@ -64,6 +64,180 @@ class DebugControlPlaneFlutterPluginTest {
     }
 
     @Test
+    fun `hub registration retry abort and stale epoch`() {
+        DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("engineEpoch").apply { isAccessible=true; setLong(plugin, 7L) }
+        DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("registrationLedger").apply { isAccessible=true; set(plugin,EngineRegistrationLedger(7L)) }
+        val args=mapOf("capId" to "hub", "resources" to emptyList<Any>(), "commands" to emptyList<Any>(), "engineEpoch" to 7, "registrationId" to "r1")
+        val first=RecordingResult(); plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_REGISTER,args),first)
+        assertEquals("committed",(first.successValue as Map<*,*>)["status"])
+        val retry=RecordingResult(); plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_REGISTER,args),retry)
+        assertEquals("committed",(retry.successValue as Map<*,*>)["status"])
+        val abort=RecordingResult(); plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_RESOLVE_OR_ABORT,mapOf("engineEpoch" to 7,"registrationId" to "r2")),abort)
+        assertEquals("aborted",(abort.successValue as Map<*,*>)["status"])
+        val late=RecordingResult(); plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_REGISTER,args + mapOf("registrationId" to "r2","capId" to "later")),late)
+        assertEquals("registration_aborted",late.errorCode)
+        val stale=RecordingResult(); plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_RESOLVE_OR_ABORT,mapOf("engineEpoch" to 6,"registrationId" to "r1")),stale)
+        assertEquals("invalid_request",stale.errorCode)
+    }
+
+    @Test
+    fun `hub start preserves legacy in flight reverse invocation and stop preserves registration`() = runBlocking {
+        DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("engineEpoch").apply { isAccessible = true; setLong(plugin, 7L) }
+        DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("registrationLedger").apply { isAccessible = true; set(plugin, EngineRegistrationLedger(7L)) }
+        val registration = RecordingResult()
+        plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_REGISTER, mapOf("capId" to "legacy")), registration)
+        assertNull(registration.errorCode)
+        val bridge = bridgeOf()
+        val pending = async { bridge.invokeHandler(BridgeCapabilityIdentity.app("legacy"), ChannelProtocol.ROUTE_KIND_RESOURCE, 0, com.pantas.debug.controlplane.RouteContext()) }
+        channel.awaitInvokeCount(1)
+        val request = channel.invokes.single()
+        val start = RecordingResult()
+        plugin.onMethodCall(methodCall(ChannelProtocol.PLANE_START_HUB, mapOf(
+            "hubUrl" to "ws://127.0.0.1:8765/app", "deviceId" to "d", "deviceName" to "D", "appId" to "a", "appName" to "A")), start)
+        kotlinx.coroutines.withTimeout(2000) { while (!start.done) delay(10) }
+        assertNull(start.errorCode)
+        assertEquals(7L, (start.successValue as Map<*, *>)["engineEpoch"])
+        assertTrue(bridge.completeInvoke(request.reqId, mapOf("result" to mapOf("ok" to true))))
+        assertEquals(mapOf("ok" to true), pending.await())
+        val stop = RecordingResult()
+        plugin.onMethodCall(methodCall(ChannelProtocol.PLANE_STOP_HUB, emptyMap()), stop)
+        kotlinx.coroutines.withTimeout(2000) { while (!stop.done) delay(10) }
+        assertNull(stop.errorCode)
+        val registry = DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("registry").apply { isAccessible = true }.get(plugin) as DartCapabilityRegistry
+        assertNotNull(registry.get(com.pantas.debug.controlplane.CapabilityScope.app(), "legacy"))
+    }
+
+    @Test
+    fun `legacy page dispatch exposes invocation identity for reentrant close`() = runBlocking {
+        DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("engineEpoch").apply { isAccessible = true; setLong(plugin, 7L) }
+        DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("registrationLedger").apply { isAccessible = true; set(plugin, EngineRegistrationLedger(7L)) }
+        val registration = RecordingResult()
+        plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_REGISTER, mapOf(
+            "capId" to "legacy", "scope" to "page", "pageId" to "p", "resources" to listOf(mapOf("path" to listOf("page")))
+        )), registration)
+        assertNull(registration.errorCode)
+        val pending = async { PlaneCarrier.plane!!.dispatchHub(com.pantas.debug.controlplane.RouteRequest("GET", listOf("page"))) }
+        channel.awaitInvokeCount(1)
+        val request = channel.invokes.single()
+        val invocationId = request.arguments["invocationId"] as String
+        val close = RecordingResult()
+        plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_CLOSE_BEGIN, mapOf("capId" to "legacy", "scope" to "page", "pageId" to "p", "engineEpoch" to 7, "invocationId" to invocationId)), close)
+        assertNull(close.errorCode)
+        val closeId = (close.successValue as Map<*, *>)["closeId"] as String
+        val wait = RecordingResult()
+        plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_CLOSE_AWAIT, mapOf("closeId" to closeId, "engineEpoch" to 7, "invocationId" to invocationId)), wait)
+        kotlinx.coroutines.withTimeout(1000) { while (!wait.done) delay(10) }
+        assertEquals("scope_close_reentrant", wait.errorCode)
+        assertTrue(bridgeOf().completeInvoke(request.reqId, mapOf("result" to mapOf("ok" to true))))
+        pending.await()
+        val final = RecordingResult()
+        plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_CLOSE_AWAIT, mapOf("closeId" to closeId, "engineEpoch" to 7)), final)
+        kotlinx.coroutines.withTimeout(1000) { while (!final.done) delay(10) }
+        assertNull(final.errorCode)
+    }
+
+    @Test
+    fun `legacy event token rejects previous registration after same key reregister`() {
+        fun register(token: String) {
+            val result = RecordingResult()
+            plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_REGISTER, mapOf("capId" to "cap", "eventToken" to token)), result)
+            assertNull(result.errorCode)
+        }
+        fun emit(token: String): RecordingResult {
+            val result = RecordingResult()
+            plugin.onMethodCall(methodCall(ChannelProtocol.EVENTS_EMIT, mapOf("capId" to "cap", "eventToken" to token, "event" to mapOf("type" to "x"))), result)
+            return result
+        }
+        register("old")
+        assertNull(emit("old").errorCode)
+        val close = RecordingResult()
+        plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_UNREGISTER, mapOf("capId" to "cap")), close)
+        assertNull(close.errorCode)
+        register("new")
+        assertEquals("invalid_request", emit("old").errorCode)
+        assertNull(emit("new").errorCode)
+    }
+
+    @Test
+    fun `events require current hub registration and epoch`() {
+        DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("engineEpoch").apply { isAccessible = true; setLong(plugin, 7L) }
+        val ledger = EngineRegistrationLedger(7L)
+        DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("registrationLedger").apply { isAccessible = true; set(plugin, ledger) }
+        val identity = BridgeCapabilityIdentity.page("page", "cap")
+        val args = mapOf("capId" to "cap", "scope" to "page", "pageId" to "page", "engineEpoch" to 7, "registrationId" to "old")
+        val first = RecordingResult()
+        plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_REGISTER, args), first)
+        assertNull(first.errorCode)
+        val registry = DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("registry").apply { isAccessible = true }.get(plugin) as DartCapabilityRegistry
+        registry.remove(com.pantas.debug.controlplane.CapabilityScope.page("page"), "cap")
+        PlaneCarrier.plane!!.unregisterScoped(com.pantas.debug.controlplane.CapabilityScope.page("page"), "cap")
+        ledger.release(identity)
+        val second = RecordingResult()
+        plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_REGISTER, args + ("registrationId" to "new")), second)
+        assertNull(second.errorCode)
+        fun emit(fields: Map<String, Any>): RecordingResult {
+            val result = RecordingResult()
+            plugin.onMethodCall(methodCall(ChannelProtocol.EVENTS_EMIT, mapOf("capId" to "cap", "scope" to "page", "pageId" to "page", "event" to mapOf("type" to "changed")) + fields), result)
+            return result
+        }
+        assertEquals("invalid_request", emit(mapOf("engineEpoch" to 7, "registrationId" to "old")).errorCode)
+        assertEquals("invalid_request", emit(mapOf("engineEpoch" to 8, "registrationId" to "new")).errorCode)
+        assertEquals("invalid_request", emit(emptyMap()).errorCode)
+        assertNull(emit(mapOf("engineEpoch" to 7, "registrationId" to "new")).errorCode)
+    }
+
+    @Test
+    fun `slow capability event collector terminates hub subscriptions on overflow`() = runBlocking {
+        val bridge = bridgeOf()
+        val identity = BridgeCapabilityIdentity.app("slow")
+        val flow = bridge.eventFlow(identity)
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val collector = launch {
+            flow.collect { entered.complete(Unit); release.await() }
+        }
+        kotlinx.coroutines.yield()
+        val subscription = PlaneCarrier.plane!!.subscribeHubEvents()
+        val event = com.pantas.debug.controlplane.DebugEvent(type = "x", sequence = 0, payload = emptyMap())
+        assertTrue(bridge.emitEvent(identity, flow, event))
+        entered.await()
+        repeat(64) { assertTrue(bridge.emitEvent(identity, flow, event)) }
+        assertFalse(bridge.emitEvent(identity, flow, event))
+        assertFalse(bridge.emitEvent(identity, flow, event))
+        try { subscription.events.collect {}; org.junit.Assert.fail("subscription did not terminate") }
+        catch (_: com.pantas.debug.controlplane.HubEventOverflow) {}
+        val late = PlaneCarrier.plane!!.subscribeHubEvents()
+        try { late.events.collect {}; org.junit.Assert.fail("new subscription accepted broken source") }
+        catch (_: com.pantas.debug.controlplane.HubEventOverflow) {}
+        bridge.teardownCapability(identity)
+        val recovered = PlaneCarrier.plane!!.subscribeHubEvents()
+        assertFalse(recovered.isOverflowed)
+        recovered.close()
+        release.complete(Unit)
+        collector.cancel()
+    }
+
+    @Test
+    fun `stop hub preserves owned plane epoch and registrations`() = runBlocking {
+        DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("engineEpoch").apply { isAccessible = true; setLong(plugin, 7L) }
+        DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("registrationLedger").apply { isAccessible = true; set(plugin, EngineRegistrationLedger(7L)) }
+        DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("ownsPlane").apply { isAccessible = true; setBoolean(plugin, true) }
+        val plane = PlaneCarrier.plane
+        val args = mapOf("capId" to "hub", "engineEpoch" to 7, "registrationId" to "r1")
+        val registration = RecordingResult()
+        plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_REGISTER, args), registration)
+        assertNull(registration.errorCode)
+        val stop = RecordingResult()
+        plugin.onMethodCall(methodCall(ChannelProtocol.PLANE_STOP_HUB, emptyMap()), stop)
+        kotlinx.coroutines.withTimeout(1000) { while (!stop.done) delay(10) }
+        assertNull(stop.errorCode)
+        assertTrue(plane === PlaneCarrier.plane)
+        val resolve = RecordingResult()
+        plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_RESOLVE_OR_ABORT, mapOf("engineEpoch" to 7, "registrationId" to "r1")), resolve)
+        assertEquals("committed", (resolve.successValue as Map<*, *>)["status"])
+    }
+
+    @Test
     fun `capability register populates the native plane`() = runBlocking {
         val result = RecordingResult()
         plugin.onMethodCall(
@@ -131,6 +305,7 @@ class DebugControlPlaneFlutterPluginTest {
     @Test
     fun `events emit delivers the frame into the reverse-invoker flow`() = runBlocking {
         val bridge = bridgeOf()
+        plugin.onMethodCall(methodCall(ChannelProtocol.CAPABILITY_REGISTER, mapOf("capId" to "gamepad")), RecordingResult())
 
         val collected = mutableListOf<String>()
         val collector = FakeMethodChannel.scope.launch {

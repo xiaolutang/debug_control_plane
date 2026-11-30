@@ -1,1 +1,1 @@
-/Users/tangxiaolu/project/ai_rules/scripts/xlfoundry-review-preflight.sh
+/Users/shzj/txl/ai_rules/scripts/xlfoundry-review-preflight.sh
