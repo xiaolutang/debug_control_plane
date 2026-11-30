@@ -1,11 +1,11 @@
 ---
 type: execute-checkpoint
 requirement_cycle: R008
-updated_at: 2026-11-30T06:25:38+00:00
+updated_at: 2026-11-30T06:31:18+00:00
 updated_by: update-checkpoint.sh
 total_tasks: 28
 completed: 10
-active_task: none
+active_task: R008-BF026
 next_pending: R008-BF026
 blocked_task: none
 blocked_reason: none
@@ -18,7 +18,7 @@ runner_id: none
 
 - total_tasks: 28
 - completed: 10
-- active_task: none
+- active_task: R008-BF026
 - next_pending: R008-BF026
 - blocked_task: none
 - blocked_reason: none
@@ -41,7 +41,7 @@ runner_id: none
 
 ## 待执行任务（按优先级）
 
-- R008-BF026（priority=3, deps=R008-BF018, ready）
+- R008-BF026（priority=3, deps=R008-BF018, resume）
 - R008-BF020（priority=3, deps=R008-BF018,R008-BF026, blocked）
 - R008-BF008（priority=3, deps=R008-BF001,R008-BF007,R008-BF020, blocked）
 - R008-BF009（priority=3, deps=R008-BF001,R008-BF026, blocked）

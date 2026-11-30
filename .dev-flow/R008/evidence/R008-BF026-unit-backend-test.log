@@ -1,0 +1,60 @@
+---
+type: test-log
+task_id: R008-BF026
+layer: unit
+domain: backend
+run_at: 2026-11-30T06:41:41Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R008-BF026 (unit.backend)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.unit.backend
+
+## Test Command Source
+- path: .dev-flow/R008/test-overrides/R008-BF026/unit-backend.sh
+- command: bash .dev-flow/R008/test-overrides/R008-BF026/unit-backend.sh
+
+## Setup
+- command: python -m pip install -e './python[test]'
+- exit: 0
+
+## Test
+- command: bash .dev-flow/R008/test-overrides/R008-BF026/unit-backend.sh
+- exit: 0
+- passed: 21
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+PASS null selects the task override
+PASS null skips without matching override
+PASS missing keys still fail
+PASS device-required marker with exit 77
+PASS device-required marker with exit 77
+PASS missing marker
+PASS other reason
+PASS prefixed marker
+PASS additional diagnostic
+PASS trailing blank line
+PASS embedded NUL
+PASS wrong exit with exact marker
+PASS marker cannot change success
+PASS setup failure prevents deferral
+PASS teardown failure prevents deferral
+PASS other RC uses configured command
+PASS configured command keeps failure
+PASS whole tests null still skips
+PASS whole layer null still skips
+PASS v1 flat null still skips
+PASS v1 configured command still runs
+21 passed
+```

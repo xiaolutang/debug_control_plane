@@ -370,9 +370,9 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
   ```
 - 改动理由/上下文：实现来源功能节点，接口及失败边界以已审查 design 和 test 设计为准，保持可独立验证。
 
-## R008-BF026：scripts/run-tests.sh — 先将项目内 scripts/run-tests.sh 从只读外部 symlink 物化为仓库内普通文件而不改外部来源，再原子更新 runner：在 tests.layer.domain 为 null 的 skip 分支前检测该 task 专属 override，存在则运行；仅 exit 77 且输出精确 XLF_DEFERRED:device_required 时写正式 status=deferred/deferred_reason=device_required，其他失败保持 fail；无 override 时 null 仍 skipped_explicit_null；补隔离夹具测试，禁止配置全局绑定 R008 专用脚本 `⬜ 待处理`
+## R008-BF026：scripts/run-tests.sh — 先将项目内 scripts/run-tests.sh 从只读外部 symlink 物化为仓库内普通文件而不改外部来源，再原子更新 runner：在 tests.layer.domain 为 null 的 skip 分支前检测该 task 专属 override，存在则运行；仅 exit 77 且输出精确 XLF_DEFERRED:device_required 时写正式 status=deferred/deferred_reason=device_required，其他失败保持 fail；无 override 时 null 仍 skipped_explicit_null；补隔离夹具测试，禁止配置全局绑定 R008 专用脚本 `🔧 进行中`
 
-- 文件: `scripts/run-tests.sh` + `ci/test-run-tests-override.sh` + `.dev-flow/R008/test-overrides/R008-BF026/unit-backend.sh`
+- 文件: `scripts/run-tests.sh` + `ci/test-run-tests-override.sh` + `.dev-flow/R008/test-overrides/R008-BF026/unit-backend.sh` + `.dev-flow/R008/evidence/R008-BF026-unit-backend-test.log`
 - 改动类型: 修改
 - domain: backend
 - task_layer: foundation
@@ -381,7 +381,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
 - risk_tags: []
 - smoke_required: true
 - mode: direct
-- status: pending
+- status: in_progress
 - sourceCapabilities: ["BF304", "BF305"]
 - sourceSlices: ["S03-migration"]
 - sourceDesigns: [".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md", ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"]
