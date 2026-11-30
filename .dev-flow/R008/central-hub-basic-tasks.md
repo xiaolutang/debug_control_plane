@@ -337,7 +337,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
   ```
 - 改动理由/上下文：实现来源功能节点，接口及失败边界以已审查 design 和 test 设计为准，保持可独立验证。
 
-## R008-BF014：python/debug_control_plane/mcp_plane/server.py — Python 原子迁移 mcp_plane/server.py、bridge_client.py、authorization.py、token_provider.py 及其测试：中心 semantic provider 装配并删除授权与 token `🔧 进行中`
+## R008-BF014：python/debug_control_plane/mcp_plane/server.py — Python 原子迁移 mcp_plane/server.py、bridge_client.py、authorization.py、token_provider.py 及其测试：中心 semantic provider 装配并删除授权与 token `✅ 已完成`
 
 - 文件: `python/debug_control_plane/mcp_plane/server.py` + `python/debug_control_plane/mcp_plane/bridge_client.py` + `python/debug_control_plane/mcp_plane/capability_mirror.py` + `python/debug_control_plane/mcp_plane/__init__.py` + `python/debug_control_plane/mcp_plane/authorization.py` + `python/debug_control_plane/mcp_plane/token_provider.py` + `python/tests/test_server.py` + `python/tests/test_bridge_client.py` + `python/tests/test_authorization.py` + `python/tests/test_token_provider.py` + `python/tests/test_mcp_authorization_integration.py` + `python/tests/test_capability_mirror.py` + `python/tests/test_acceptance_flutter_app_auth.py` + `python/tests/test_dart_plane_persistence.py` + `kotlin/src/main/kotlin/com/pantas/debug/controlplane/ControlPlane.kt` + `python/pyproject.toml` + `python/debug_control_plane/hub/mcp_session.py` + `python/debug_control_plane/hub/mcp_transport.py` + `python/debug_control_plane/hub/server.py` + `python/debug_control_plane/hub/stdio_bridge.py` + `python/tests/_smoke_server_entry.py` + `python/tests/test_e2e_mock.py` + `python/tests/test_hub_integration.py` + `python/tests/test_hub_server.py` + `python/tests/test_hub_stdio_bridge.py` + `.dev-flow/R008/evidence/R008-BF014-unit-backend-test.log`
 - 改动类型: 修改
@@ -348,7 +348,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: in_progress
+- status: completed
 - sourceCapabilities: ["BF201", "BF202", "BF203", "BF204", "BF302", "BF303"]
 - sourceSlices: ["S02-mcp", "S03-migration"]
 - sourceDesigns: [".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md", ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"]
