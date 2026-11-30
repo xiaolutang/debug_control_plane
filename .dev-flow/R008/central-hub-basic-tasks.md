@@ -640,9 +640,9 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
   ```
 - 改动理由/上下文：实现来源功能节点，接口及失败边界以已审查 design 和 test 设计为准，保持可独立验证。
 
-## R008-BF011：flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/ChannelProtocol.kt — 追加 hub、registrationId、resolveOrAbort、epoch、closeBegin/closeAwait、invocationId 通道字段并同步 Dart 常量；过渡期保留 authPolicy 常量 `⬜ 待处理`
+## R008-BF011：flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/ChannelProtocol.kt — 追加 hub、registrationId、resolveOrAbort、epoch、closeBegin/closeAwait、invocationId 通道字段并同步 Dart 常量；过渡期保留 authPolicy 常量 `🔧 进行中`
 
-- 文件: `flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/ChannelProtocol.kt` + `flutter_debug_control_plane/lib/src/channel_protocol.dart` + `flutter_debug_control_plane/android/src/test/kotlin/com/pantas/debug/controlplane/flutter/ChannelProtocolAlignmentTest.kt` + `.dev-flow/R008/test-overrides/R008-BF011/unit-android.sh` + `.dev-flow/R008/test-overrides/R008-BF011/unit-flutter.sh`
+- 文件: `flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/ChannelProtocol.kt` + `flutter_debug_control_plane/lib/src/channel_protocol.dart` + `flutter_debug_control_plane/android/src/test/kotlin/com/pantas/debug/controlplane/flutter/ChannelProtocolAlignmentTest.kt` + `.dev-flow/R008/test-overrides/R008-BF011/unit-android.sh` + `.dev-flow/R008/test-overrides/R008-BF011/unit-flutter.sh` + `.dev-flow/R008/evidence/R008-BF011-unit-android-test.log` + `.dev-flow/R008/evidence/R008-BF011-unit-flutter-test.log` + `flutter_debug_control_plane/test/channel_protocol_alignment_test.dart` + `flutter_debug_control_plane/test/channel_protocol_hub_test.dart`
 - 改动类型: 修改
 - domain: backend
 - task_layer: foundation
@@ -651,7 +651,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: in_progress
 - sourceCapabilities: ["BF101", "BF102", "BF203", "BF204", "BF304"]
 - sourceSlices: ["S01-connection", "S02-mcp", "S03-migration"]
 - sourceDesigns: [".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md", ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"]

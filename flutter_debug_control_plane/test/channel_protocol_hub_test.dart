@@ -1,34 +1,45 @@
-import 'dart:io';
+import 'package:flutter_debug_control_plane/flutter_debug_control_plane.dart';
 import 'package:flutter_test/flutter_test.dart';
-import '../lib/src/channel_protocol.dart';
 
 void main() {
-  test('hub wire constants match Kotlin and retain legacy auth', () {
-    final source = File('android/src/main/kotlin/com/pantas/debug/controlplane/flutter/ChannelProtocol.kt').readAsStringSync();
-    final values = <String, String>{
-      'PLANE_START_HUB': kMethodPlaneStartHub,
-      'CAPABILITY_RESOLVE_OR_ABORT': kMethodCapabilityResolveOrAbort,
-      'CAPABILITY_CLOSE_BEGIN': kMethodCapabilityCloseBegin,
-      'CAPABILITY_CLOSE_AWAIT': kMethodCapabilityCloseAwait,
-      'REGISTRATION_ID': kRegistrationId,
-      'ENGINE_EPOCH': kEngineEpoch,
-      'INVOCATION_ID': kInvocationId,
-      'CLOSE_ID': kCloseId,
-      'HUB_URL': kHubUrl,
-      'DEVICE_ID': kDeviceId,
-      'DEVICE_NAME': kDeviceName,
-      'APP_ID': kAppId,
-      'APP_NAME': kAppName,
-      'REGISTRATION_COMMITTED': kRegistrationCommitted,
-      'REGISTRATION_ABORTED': kRegistrationAborted,
-      'REGISTRATION_INDETERMINATE': kRegistrationIndeterminate,
-      'ERROR_REGISTRATION_LIMIT': kErrorCodeRegistrationLimit,
-      'ERROR_SCOPE_CLOSE_REENTRANT': kErrorCodeScopeCloseReentrant,
-      'AUTH_POLICY': kAuthPolicyArgName,
-      'AUTH_REQUEST': kMethodAuthRequest,
-    };
-    for (final item in values.entries) {
-      expect(source, contains('const val ${item.key} = "${item.value}"'), reason: item.key);
-    }
+  test('hub method and field literals match the wire contract', () {
+    expect(kMethodPlaneStartHub, 'plane.startHub');
+    expect(kMethodPlaneStopHub, 'plane.stopHub');
+    expect(kMethodEngineDescribe, 'engine.describe');
+    expect(kMethodPlaneHubState, 'plane.hubState');
+    expect(kMethodPlaneHubStateChanged, 'plane.hubStateChanged');
+    expect(kMethodCapabilityResolveOrAbort, 'capability.resolveOrAbort');
+    expect(kMethodCapabilityCloseBegin, 'capability.closeBegin');
+    expect(kMethodCapabilityCloseAwait, 'capability.closeAwait');
+    expect(kRegistrationId, 'registrationId');
+    expect(kEngineEpoch, 'engineEpoch');
+    expect(kOperationId, 'operationId');
+    expect(kGeneration, 'generation');
+    expect(kEventToken, 'eventToken');
+    expect(kInvocationId, 'invocationId');
+    expect(kCloseId, 'closeId');
+    expect(kHubUrl, 'hubUrl');
+    expect(kDeviceId, 'deviceId');
+    expect(kDeviceName, 'deviceName');
+    expect(kAppId, 'appId');
+    expect(kAppName, 'appName');
+    expect(kRegistrationCommitted, 'committed');
+    expect(kRegistrationAborted, 'aborted');
+    expect(kRegistrationIndeterminate, 'indeterminate');
+    expect(kErrorCodeRegistrationLimit, 'registration_limit');
+    expect(kErrorCodeScopeCloseReentrant, 'scope_close_reentrant');
+  });
+
+  test('legacy auth method and policy literals remain compatible', () {
+    expect(kMethodAuthApprove, 'auth.approve');
+    expect(kMethodAuthDeny, 'auth.deny');
+    expect(kMethodAuthRevoke, 'auth.revoke');
+    expect(kMethodAuthStatus, 'auth.status');
+    expect(kMethodAuthRequest, 'auth.request');
+    expect(kAuthPolicyArgName, 'authPolicy');
+    expect(kAuthPolicyDefault, 'default');
+    expect(kAuthPolicyAuto, 'auto');
+    expect(kAuthPolicyNone, 'none');
+    expect(kErrorCodeInvalidArguments, 'invalid_arguments');
   });
 }

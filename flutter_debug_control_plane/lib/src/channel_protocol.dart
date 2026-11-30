@@ -98,11 +98,18 @@ const String kMethodCapabilityStateResult = 'capability.state.result';
 
 // R008 hub and two-phase capability lifecycle wire contract.
 const String kMethodPlaneStartHub = 'plane.startHub';
+const String kMethodPlaneStopHub = 'plane.stopHub';
+const String kMethodEngineDescribe = 'engine.describe';
+const String kMethodPlaneHubState = 'plane.hubState';
+const String kMethodPlaneHubStateChanged = 'plane.hubStateChanged';
 const String kMethodCapabilityResolveOrAbort = 'capability.resolveOrAbort';
 const String kMethodCapabilityCloseBegin = 'capability.closeBegin';
 const String kMethodCapabilityCloseAwait = 'capability.closeAwait';
 const String kRegistrationId = 'registrationId';
 const String kEngineEpoch = 'engineEpoch';
+const String kOperationId = 'operationId';
+const String kGeneration = 'generation';
+const String kEventToken = 'eventToken';
 const String kInvocationId = 'invocationId';
 const String kCloseId = 'closeId';
 const String kHubUrl = 'hubUrl';

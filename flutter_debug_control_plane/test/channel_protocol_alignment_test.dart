@@ -58,11 +58,18 @@ void main() {
 
   test('hub lifecycle constants aligned', () {
     expectKtContains(kMethodPlaneStartHub, 'PLANE_START_HUB');
+    expectKtContains(kMethodPlaneStopHub, 'PLANE_STOP_HUB');
+    expectKtContains(kMethodEngineDescribe, 'ENGINE_DESCRIBE');
+    expectKtContains(kMethodPlaneHubState, 'PLANE_HUB_STATE');
+    expectKtContains(kMethodPlaneHubStateChanged, 'PLANE_HUB_STATE_CHANGED');
     expectKtContains(kMethodCapabilityResolveOrAbort, 'CAPABILITY_RESOLVE_OR_ABORT');
     expectKtContains(kMethodCapabilityCloseBegin, 'CAPABILITY_CLOSE_BEGIN');
     expectKtContains(kMethodCapabilityCloseAwait, 'CAPABILITY_CLOSE_AWAIT');
     expectKtContains(kRegistrationId, 'REGISTRATION_ID');
     expectKtContains(kEngineEpoch, 'ENGINE_EPOCH');
+    expectKtContains(kOperationId, 'OPERATION_ID');
+    expectKtContains(kGeneration, 'GENERATION');
+    expectKtContains(kEventToken, 'EVENT_TOKEN');
     expectKtContains(kInvocationId, 'INVOCATION_ID');
     expectKtContains(kCloseId, 'CLOSE_ID');
     expectKtContains(kHubUrl, 'HUB_URL');

@@ -1,0 +1,48 @@
+---
+type: test-log
+task_id: R008-BF011
+layer: unit
+domain: android
+run_at: 2026-11-30T10:30:34Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R008-BF011 (unit.android)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.unit.android
+
+## Test Command Source
+- path: .dev-flow/R008/test-overrides/R008-BF011/unit-android.sh
+- command: bash .dev-flow/R008/test-overrides/R008-BF011/unit-android.sh
+
+## Setup
+- command: （跳过）
+- exit: N/A
+
+## Test
+- command: bash .dev-flow/R008/test-overrides/R008-BF011/unit-android.sh
+- exit: 0
+- passed: 104
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+./gradlew -p flutter_debug_control_plane/android testDebugUnitTest (standalone Android plugin with local Kotlin composite)
+> Task :kotlin:compileKotlin
+> Task :compileDebugKotlin
+> Task :testDebugUnitTest
+JDK 17 for :testDebugUnitTest
+BUILD SUCCESSFUL in 6s
+PASS ChannelProtocolAlignmentTest.hub lifecycle constants aligned
+PASS ChannelProtocolAlignmentTest.legacy auth policy aligned
+PASS NativeControlPlaneBridgeTest.hub state rejects missing and wrong identity without consuming request
+10 current JUnit reports: 104 passed, 0 failed, 0 errors, 0 skipped
+```

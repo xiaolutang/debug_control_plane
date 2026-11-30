@@ -1,0 +1,69 @@
+---
+type: test-log
+task_id: R008-BF011
+layer: unit
+domain: flutter
+run_at: 2026-11-30T10:30:34Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R008-BF011 (unit.flutter)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.unit.flutter
+
+## Test Command Source
+- path: .dev-flow/R008/test-overrides/R008-BF011/unit-flutter.sh
+- command: bash .dev-flow/R008/test-overrides/R008-BF011/unit-flutter.sh
+
+## Setup
+- command: （跳过）
+- exit: N/A
+
+## Test
+- command: bash .dev-flow/R008/test-overrides/R008-BF011/unit-flutter.sh
+- exit: 0
+- passed: 9
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+ci/r008-local-flutter-test.sh plugin: isolated channel alignment and legacy auth tests
+Resolving dependencies...
+Downloading packages...
+! debug_control_plane 0.5.3 from path ../dart (overridden in ./pubspec_overrides.yaml)
+  matcher 0.12.19 (0.12.20 available)
+  meta 1.18.0 (1.19.0 available)
+  stack_trace 1.12.1 (1.12.2 available)
+  test_api 0.7.11 (0.7.15 available)
+  vm_service 15.3.0 (15.4.0 available)
+Got dependencies!
+5 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+/private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r008-flutter.MgKGpcw3/flutter_debug_control_plane/.dart_tool/package_config.json: debug_control_plane rootUri=../../dart -> /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r008-flutter.MgKGpcw3/dart
+fvm flutter test --no-pub --machine test/channel_protocol_alignment_test.dart test/channel_protocol_hub_test.dart
+PASS channel_protocol_hub_test.dart: hub method and field literals match the wire contract
+PASS channel_protocol_hub_test.dart: legacy auth method and policy literals remain compatible
+PASS channel_protocol_alignment_test.dart: channel names aligned
+PASS channel_protocol_alignment_test.dart: forward methods (Dart -> native) aligned
+PASS channel_protocol_alignment_test.dart: reverse invokes (native -> Dart) aligned
+PASS channel_protocol_alignment_test.dart: hub lifecycle constants aligned
+PASS channel_protocol_alignment_test.dart: routeKind literals aligned
+PASS channel_protocol_alignment_test.dart: PlatformException codes aligned
+PASS channel_protocol_alignment_test.dart: authPolicy arg name and wire values aligned (R006-FF001)
+9 passed, 0 failed (Flutter test events)
+376accaed71691437e63a6f426dd556cd6095e2592899899c7c1d390fd09d7bf  dart/pubspec.lock
+absent  dart/pubspec_overrides.yaml
+9470ae0bab7057b95cfcbbdfc98b8578bfe8ea297b49e2dc84ac264cd0cbdbb7  flutter_debug_control_plane/pubspec.lock
+absent  flutter_debug_control_plane/pubspec_overrides.yaml
+a0e33c83684be7b586dfff500c287902642af8ba35cc8fb6067a120d5f840d9c  flutter_debug_control_plane/example/pubspec.lock
+absent  flutter_debug_control_plane/example/pubspec_overrides.yaml
+PASS temporary workspace removed; source locks and overrides verified against pre-run snapshot
+```
