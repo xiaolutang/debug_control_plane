@@ -1,14 +1,14 @@
 ---
 type: execute-checkpoint
 requirement_cycle: R008
-updated_at: 2026-12-01T06:38:52+00:00
+updated_at: 2026-12-01T22:36:28+00:00
 updated_by: update-checkpoint.sh
 total_tasks: 28
 completed: 24
 active_task: R008-BF024
 next_pending: R008-BF024
-blocked_task: R008-BF024
-blocked_reason: 等待正式集成测试日志：运行需 11-13 分钟超出会话任务时限（10 分钟硬限 exit 144），待用户在输入框以 ! 前缀前台执行 env ANDROID_HOME=/Users/tangxiaolu/Library/Android/sdk FLUTTER_ROOT=/Users/tangxiaolu/fvm/versions/stable bash scripts/run-tests.sh R008-BF024 integration flutter
+blocked_task: none
+blocked_reason: none
 runner_id: none
 ---
 
@@ -20,8 +20,8 @@ runner_id: none
 - completed: 24
 - active_task: R008-BF024
 - next_pending: R008-BF024
-- blocked_task: R008-BF024
-- blocked_reason: 等待正式集成测试日志：运行需 11-13 分钟超出会话任务时限（10 分钟硬限 exit 144），待用户在输入框以 ! 前缀前台执行 env ANDROID_HOME=/Users/tangxiaolu/Library/Android/sdk FLUTTER_ROOT=/Users/tangxiaolu/fvm/versions/stable bash scripts/run-tests.sh R008-BF024 integration flutter
+- blocked_task: none
+- blocked_reason: none
 - runner_id: none
 
 ## 已完成任务

@@ -574,7 +574,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
   ```
 - 改动理由/上下文：实现来源功能节点，接口及失败边界以已审查 design 和 test 设计为准，保持可独立验证。
 
-## R008-BF024：flutter_debug_control_plane/example/integration_test/hub_native_driver_test.dart — 构建真实 Flutter Android 测试宿主及原生连接 driver `🔧 进行中`
+## R008-BF024：flutter_debug_control_plane/example/integration_test/hub_native_driver_test.dart — 构建真实 Flutter Android 测试宿主及原生连接 driver `✅ 已完成`
 
 - 文件: `flutter_debug_control_plane/example/integration_test/hub_native_driver_test.dart` + `.dev-flow/R008/test-overrides/R008-BF024/integration-flutter.sh` + `flutter_debug_control_plane/example/android/app/build.gradle.kts` + `python/tests/r008_flutter_driver_smoke.py`
 - 改动类型: 新建

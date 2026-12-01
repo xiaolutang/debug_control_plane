@@ -1,3 +1,5 @@
+import java.io.File
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -33,6 +35,70 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
+    // R008-BF024: two hosts with distinct applicationIds must be installable
+    // side by side on one device (`flutter test --flavor hubalpha|hubbeta`).
+    // The flavors are declared only when a flavor task is requested: the
+    // Flutter tool looks for `app-<flavor>-debug.apk` on flavored runs and for
+    // `app-debug.apk` otherwise, and AGP has no "default flavor" — declaring
+    // the dimension unconditionally would break every flavor-less build of
+    // the existing acceptance flows. Task-name branching is evaluated at
+    // configuration time, so a plain `flutter test`/`flutter build` still
+    // compiles the unsuffixed default applicationId variant.
+    if (gradle.startParameter.taskNames.any {
+            it.contains("hubalpha", ignoreCase = true) ||
+                it.contains("hubbeta", ignoreCase = true)
+        }) {
+        flavorDimensions += "host"
+        productFlavors {
+            create("hubalpha") {
+                dimension = "host"
+                applicationIdSuffix = ".hubalpha"
+                versionNameSuffix = "-hubalpha"
+            }
+            create("hubbeta") {
+                dimension = "host"
+                applicationIdSuffix = ".hubbeta"
+                versionNameSuffix = "-hubbeta"
+            }
+        }
+        // The hub connection is a native OkHttp WebSocket to the loopback
+        // address mapped by `adb reverse` (ws://127.0.0.1:<port>/app). API
+        // 28+ blocks cleartext unless the app opts in via a network security
+        // config; the driver hosts are test fixtures, so the generated flavor
+        // source-set overlay permits cleartext for 127.0.0.1/localhost only.
+        // Generated into the build directory at configuration time so the
+        // flavor-less default variant stays untouched.
+        val generatedRoot = layout.buildDirectory
+            .dir("generated/r008Bf024HostOverlay").get().asFile
+        val xmlDir = File(generatedRoot, "res/xml").apply { mkdirs() }
+        File(xmlDir, "loopback_cleartext.xml").writeText(
+            """
+            <?xml version="1.0" encoding="utf-8"?>
+            <network-security-config>
+                <domain-config cleartextTrafficPermitted="true">
+                    <domain includeSubdomains="false">127.0.0.1</domain>
+                    <domain includeSubdomains="false">localhost</domain>
+                </domain-config>
+            </network-security-config>
+            """.trimIndent()
+        )
+        val overlayManifest = File(generatedRoot, "AndroidManifest.xml")
+        overlayManifest.writeText(
+            """
+            <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                <application
+                    android:networkSecurityConfig="@xml/loopback_cleartext"/>
+            </manifest>
+            """.trimIndent()
+        )
+        listOf("hubalpha", "hubbeta").forEach { flavor ->
+            sourceSets.maybeCreate(flavor).let { sourceSet ->
+                sourceSet.res.srcDir(xmlDir.parentFile)
+                sourceSet.manifest.srcFile(overlayManifest)
+            }
         }
     }
 }

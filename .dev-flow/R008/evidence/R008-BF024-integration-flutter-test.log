@@ -1,0 +1,88 @@
+---
+type: test-log
+task_id: R008-BF024
+layer: integration
+domain: flutter
+run_at: 2026-12-01T22:33:36Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R008-BF024 (integration.flutter)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.integration.flutter
+
+## Test Command Source
+- path: .dev-flow/R008/test-overrides/R008-BF024/integration-flutter.sh
+- command: bash .dev-flow/R008/test-overrides/R008-BF024/integration-flutter.sh
+
+## Setup
+- command: （跳过）
+- exit: N/A
+
+## Test
+- command: bash .dev-flow/R008/test-overrides/R008-BF024/integration-flutter.sh
+- exit: 0
+- passed: 7
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+[selftest]   crypto 3.0.7 (3.0.8 available)
+[selftest] ! debug_control_plane 0.5.3 from path ../../dart (overridden)
+[selftest]   hooks 2.0.2 (2.2.0 available)
+[selftest]   jni 1.0.3 (1.2.1 available)
+[selftest]   jni_flutter 1.0.3 (1.1.0 available)
+[selftest]   matcher 0.12.19 (0.12.20 available)
+[selftest]   material_color_utilities 0.13.0 (0.13.1 available)
+[selftest]   meta 1.18.0 (1.19.0 available)
+[selftest]   objective_c 9.5.0 (9.6.4 available)
+[selftest]   platform 3.1.6 (3.2.0 available)
+[selftest]   record_use 0.6.0 (1.1.1 available)
+[selftest]   stack_trace 1.12.1 (1.12.2 available)
+[selftest]   test_api 0.7.11 (0.7.15 available)
+[selftest]   vector_math 2.2.0 (2.4.4 available)
+[selftest]   vm_service 15.3.0 (15.4.0 available)
+[selftest]   webdriver 3.1.0 (3.2.0 available)
+[selftest] Got dependencies!
+[selftest] 17 packages have newer versions incompatible with dependency constraints.
+[selftest] Try `flutter pub outdated` for more information.
+[selftest] 00:00 +0: loading /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r008-flutter.OeiTGotu/flutter_debug_control_plane/example/integration_test/hub_native_driver_test.dart
+[selftest] Running Gradle task 'assembleHubalphaDebug'...                  
+[selftest] WARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): flutter_debug_control_plane
+[selftest] Future versions of Flutter will fail to build if your app uses plugins that apply KGP.
+[selftest] 
+[selftest] Please check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.
+[selftest] If no such version exists, report the issue to the plugin. If necessary, here is a guide on filing 
+[selftest] an issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors
+[selftest] 
+[selftest] If you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors
+[selftest] Running Gradle task 'assembleHubalphaDebug'...                     11.9s
+[selftest] ✓ Built build/app/outputs/flutter-apk/app-hubalpha-debug.apk
+[selftest] Installing build/app/outputs/flutter-apk/app-hubalpha-debug.apk...        483ms
+[selftest] 00:00 +0: native hub driver hosts pages and test control
+[selftest] {"type":"ready","appId":"r008.flutter.driver.alpha","instanceId":"77a77567300abe11c630928250ce994d","controlPort":39427}
+[R008-BF024] hubalpha ready: {"type":"ready","appId":"r008.flutter.driver.alpha","instanceId":"77a77567300abe11c630928250ce994d","controlPort":39427}
+[selftest] dcp-driver: rejected control nope: Bad state: unsupported_op
+[selftest] dcp-driver: teardown complete
+[selftest] 00:00 +1: (tearDownAll)
+[selftest] adb uninstall failed: ProcessException: Process exited abnormally with exit code 1:
+[selftest] Failure [DELETE_FAILED_INTERNAL_ERROR]
+[selftest]   Command: /Users/tangxiaolu/Library/Android/sdk/platform-tools/adb -s emulator-5554 uninstall com.debugplane.debug_control_plane_acceptance_example
+[selftest] 00:00 +1: All tests passed!
+PASS: in-test-selftest — selftest host self-drove all ops (register/close/pause/disconnect/resume/emit/snapshot + unknown-op error) and exited 0; ready_seen=True
+[R008-BF024] cleanup: releasing only resources owned by this smoke
+[R008-BF024] cleanup: removed own reverse tcp:39639
+[R008-BF024] cleanup: removed own forwards tcp:57224, tcp:57228
+[R008-BF024] cleanup: com.debugplane.debug_control_plane_acceptance_example.hubalpha removed
+[R008-BF024] cleanup: com.debugplane.debug_control_plane_acceptance_example.hubbeta removed
+[R008-BF024] cleanup done (AVD left running; foreign mappings untouched)
+[R008-BF024] summary: 7 passed, 0 failed
+```
