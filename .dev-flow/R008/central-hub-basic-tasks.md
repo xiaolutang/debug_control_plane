@@ -854,7 +854,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
   ```
 - 改动理由/上下文：实现来源功能节点，接口及失败边界以已审查 design 和 test 设计为准，保持可独立验证。
 
-## R008-BF022：README.md — 迁移根及各包文档、示例和 CHANGELOG，列明旧入口、授权 API 移除和新配置 `⬜ 待处理`
+## R008-BF022：README.md — 迁移根及各包文档、示例和 CHANGELOG，列明旧入口、授权 API 移除和新配置 `✅ 已完成`
 
 - 文件: `README.md` + `CHANGELOG.md` + `PROTOCOL.md` + `dart/README.md` + `dart/GETTING_STARTED.md` + `python/README.md` + `flutter_debug_control_plane/README.md` + `flutter_debug_control_plane/GETTING_STARTED.md` + `ci/README.md` + `fixtures/hello-auth-required.json` + `fixtures/hello-auth-authorized.json` + `fixtures/error-403-authorization-denied.json` + `fixtures/error-401-token-expired.json` + `fixtures/error-401-authorization-required.json` + `fixtures/auth-claim-approved.json`
 - 改动类型: 修改
@@ -865,7 +865,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
 - risk_tags: []
 - smoke_required: true
 - mode: direct
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF301", "BF302", "BF303", "BF304", "BF305"]
 - sourceSlices: ["S03-migration"]
 - sourceDesigns: [".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md", ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"]

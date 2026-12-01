@@ -16,7 +16,7 @@ The package is organized as three cooperating layers. Business code depends on t
 
 | Layer / 层 | Responsibility / 职责 | Direction / 方向 |
 |-------------|------------------------|--------------------|
-| **Transport** | Wire transport for the debug HTTP protocol (8 endpoints, byte-level stable). Pluggable: REST+SSE (shipped) / future WS / MCP. 调试 HTTP 协议的线上传输（8 端点，字节级稳定）。可插拔：REST+SSE（已交付）/ 未来 WS / MCP。 | bottom — knows nothing above / 底层，对上层一无所知 |
+| **Transport** | Wire transport for the debug HTTP protocol (3 GET system routes + capability routes, byte-level stable). Pluggable: REST+SSE (shipped) / future WS / MCP. 调试 HTTP 协议的线上传输（3 条 GET 系统路由 + capability 路由，字节级稳定）。可插拔：REST+SSE（已交付）/ 未来 WS / MCP。 | bottom — knows nothing above / 底层，对上层一无所知 |
 | **ControlPlane** | Facade that wires capabilities to a transport, owns request dispatch and lifecycle (`start` / `stop`). 把能力接到传输上、负责请求分发与生命周期（`start` / `stop`）的门面。 | middle — the only thing business code talks to / 中层，业务代码唯一对接处 |
 | **Capability** | Self-contained debug feature (e.g. `MyDebugCapability`). Declares resources / commands against the plane. 自包含的调试特性（如 `MyDebugCapability`）。向平面声明资源 / 命令。 | top — authored by business / product teams / 顶层，由业务 / 产品团队编写 |
 
@@ -71,6 +71,19 @@ run it with `dart example/debug_control_plane_example.dart`.
 - `Resource` / `Command` — `{method, path, handler, description?}`; `path` is a list of segments with `{name}` placeholders. `path` 是带 `{name}` 占位符的段列表。
 - `Transport` — `bind` / `listen` / `broadcast` / `serverInfo` / `close` (protocol-agnostic contract). 协议无关契约。
 - `HttpSseTransport` — the REST + SSE production transport (byte-level compatible with the legacy `internal debug runtime`). REST + SSE 生产传输（与遗留 `internal debug runtime` 字节级兼容）。
+
+## Migration (unreleased) / 迁移（未发布）
+
+The R008 line removes the authorization surface — the plane is unauthenticated:
+The R008 版本线移除授权面——平面无鉴权：
+
+- Deleted public API: `DebugAuthManager`, `DebugAuthStore` (in-memory / file-backed), `debugAuthTokenHash`, and every `auth.*` method and barrel export. 已删除公共 API：`DebugAuthManager`、`DebugAuthStore`（内存 / 文件实现）、`debugAuthTokenHash` 及全部 `auth.*` 方法与 barrel 导出。
+- `ControlPlane({required Transport transport, Map<String,Object?> Function()? appMeta})` and `start(address:, port:)` are unchanged — drop any auth wiring and keep the rest of your assembly as-is. 门面与 `start(address:, port:)` 签名不变——去掉授权接线，其余装配照旧。
+- Wire behavior: `POST /auth/*` returns `404 not_found`; the `Authorization` header is ignored; `/hello` never carries `authRequired`/`authStatus`/`authEndpoints`; `/events` needs no token. 线上行为：`POST /auth/*` 返回 `404 not_found`；`Authorization` 头被忽略；`/hello` 不再携带授权字段；`/events` 无需 token。
+- Old approval-dialog / token code in the host: delete it. Historical token files are not read and not deleted by this package. 宿主中的审批弹窗 / token 代码直接删除；历史 token 文件本包不读取、不删除。
+
+Full compatibility matrix: [`../PROTOCOL.md`](../PROTOCOL.md) §2; release mapping: [`../CHANGELOG.md`](../CHANGELOG.md) (Unreleased).
+完整兼容矩阵见 [`../PROTOCOL.md`](../PROTOCOL.md) §2；版本映射见 [`../CHANGELOG.md`](../CHANGELOG.md)（Unreleased）。
 
 ## Dependencies / 依赖
 

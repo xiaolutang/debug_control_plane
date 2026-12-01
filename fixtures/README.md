@@ -39,8 +39,6 @@
 | `hello-page-scope.json` | 语义级 | §1.2 + §3.2 page scope | app scope 与 page scope 并存；`scope=page` 含 `pageId/pageName/scopeRevision`；path 仍是 JSON 数组 |
 | `hello-multi-page-scope.json` | 语义级 | §1.2 + §3.2 multi-page scope | 多个 active page scope 并存；`page-a`/`page-b` 同时表达；`pageName` 不参与唯一性 |
 | `hello-schema-shrink.json` | 语义级 | §1.2 + §3.2 schema shrink | 相对 multi-page 移除 `page-b`，用于 mirror stale/shrink 场景 |
-| `hello-auth-required.json` | 语义级 | §1.2 + §2 未授权 `/hello` | 最小 bootstrap、authRequired/authEndpoints、**无 registeredCapabilities / 聚合 state** |
-| `hello-auth-authorized.json` | 语义级 | §1.2 + §2 授权后 `/hello` | 完整 hello + registeredCapabilities + 聚合 state + authStatus=authorized |
 | `state-empty.json` | 语义级 | §1.3 `/state` 空载 | **无 ok 包裹**、空 object `{}` |
 | `state-with-cap.json` | 语义级 | §1.3 `/state` 含 capability | 扁平聚合、后注册覆盖、无 ok |
 | `sse-connected.bin` | 字节级 | §4.4 首帧 | `: connected\n\n`（13 字节） |
@@ -50,12 +48,10 @@
 | `error-500.json` | 语义级 | §5.2 handler 异常 | `{ok:false, code:"internal_error", ...}` |
 | `error-page-capability-gone.json` | 语义级 | §5.2 page scope 失效 | HTTP 410；`{ok:false, code:"page_capability_gone", message}`；客户端 stale + 刷新 `/hello` |
 | `error-capability-scope-expired.json` | 语义级 | §5.2 scope revision 过期 | HTTP 409；`{ok:false, code:"capability_scope_expired", message}`；客户端 stale + 刷新 `/hello` |
-| `error-401-authorization-required.json` | 语义级 | §2.4 auth 缺失 | `{ok:false, code:"authorization_required", ...}` |
-| `error-401-token-expired.json` | 语义级 | §2.4 auth 过期 | `{ok:false, code:"token_expired", ...}` |
-| `error-403-authorization-denied.json` | 语义级 | §2.4 auth 拒绝 | `{ok:false, code:"authorization_denied", ...}` |
-| `auth-claim-approved.json` | 语义级 | §2.3 `/auth/claim` 成功 | `{ok:true, token, tokenId, expiresAt}`；token 是明显假值 |
 | `route-decl.json` | 语义级 | §3.2 + §3.3 capability 路由声明 | path 是 JSON 数组 `["profiles","{id}"]`、description 可选 |
 | `discovery-python.json` | 语义级 | §6 客户端发现 | 端口 18080、protocolVersion=1、device_id 来自 USB 非 /hello.deviceId |
+
+> R008 移除了授权面（`/auth/*` 路由、Bearer 校验，见 `PROTOCOL.md` §2），6 个授权类 golden fixtures 已随之删除；本清单不再含授权契约族。
 
 ## 零业务依赖
 

@@ -54,6 +54,29 @@ Current aligned release: `0.5.3`. API unstable (expect breaking changes without
 a major bump until the first stable release).
 当前对齐版本：`0.5.3`。API 不稳定（在首个稳定版之前，次版本号变更也可能含破坏性改动）。
 
+## Breaking migration (unreleased) / 破坏性迁移（未发布）
+
+The R008 development line removes the debug-plane authorization surface on
+every stack: `/auth/*` routes are gone (`404 not_found`), the `Authorization`
+header is ignored, and the legacy HTTP plane is usable without any token.
+Dart/Kotlin auth APIs (`DebugAuth*`, `AuthPolicy`, `start(authPolicy:)`) are
+deleted — hosts that still pass a non-null `authPolicy` fail fast with
+`unsupported_auth_policy` (the plane never mounts). Python MCP entry points
+move to the central hub assembly (`create_hub(...)`, console script
+`debug-control-plane-hub`); the legacy direct-HTTP adapter raises an explicit
+incompatibility error. Historical token files are neither read nor deleted.
+R008 开发线在所有技术栈移除调试面授权：`/auth/*` 路由已删除（`404 not_found`）、
+`Authorization` 头被忽略、legacy HTTP 无需任何 token 即可用。Dart/Kotlin 授权 API
+（`DebugAuth*`、`AuthPolicy`、`start(authPolicy:)`）已删除——仍传非空 `authPolicy`
+的宿主会以 `unsupported_auth_policy` 明确失败（plane 不挂载）。Python MCP 入口迁移
+到中心 hub 装配（`create_hub(...)`、控制台脚本 `debug-control-plane-hub`）；旧直连
+HTTP adapter 明确报不兼容。历史 token 文件不读取、不自动删除。
+
+Compatibility matrix and migration steps: [PROTOCOL.md](PROTOCOL.md) §2 and
+[CHANGELOG.md](CHANGELOG.md) (Unreleased).
+兼容矩阵与迁移步骤见 [PROTOCOL.md](PROTOCOL.md) §2 与 [CHANGELOG.md](CHANGELOG.md)
+（Unreleased）。
+
 ## Origin / 来源
 
 Extracted from an internal app's debug control plane into this standalone repo. See [CHANGELOG.md](CHANGELOG.md) for the release history.

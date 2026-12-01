@@ -8,7 +8,7 @@
 
 ## §0 契约边界与真理源声明
 
-- **框架边界**：本契约覆盖 `ControlPlane` 框架拥有的 baseline 系统路由（`GET /hello`、`GET /state`、`GET /events`）、启用 auth 后新增的 bootstrap 系统路由（`POST /auth/request`、`POST /auth/status`、`POST /auth/claim`）、capability 声明/分发规则、SSE 编码、错误体格式和客户端发现握手。**不**覆盖任何业务 capability 的具体端点语义（如 `/input`、`/profiles/{id}` 的 body 字段）——那些是 capability 自己的 sub-contract，框架只负责路由到 handler。
+- **框架边界**：本契约覆盖 `ControlPlane` 框架拥有的 baseline 系统路由（`GET /hello`、`GET /state`、`GET /events`）、capability 声明/分发规则、SSE 编码、错误体格式和客户端发现握手。**不**覆盖任何业务 capability 的具体端点语义（如 `/input`、`/profiles/{id}` 的 body 字段）——那些是 capability 自己的 sub-contract，框架只负责路由到 handler。历史上存在的 `POST /auth/*` 授权 bootstrap 路由、Bearer 校验与 `/hello` 授权字段已按 R008 迁移整体移除，当前契约**无任何鉴权面**；移除语义与旧调用方兼容矩阵见 §2。
 - **代码真理源**（Kotlin/native 实现必须对齐这些文件的线线行为）：
   - Dart：`dart/lib/src/control_plane.dart`、`transport.dart`、`http_codec.dart`、`http_sse_transport.dart`、`capability.dart`、`route_failure.dart`、`debug_event.dart`
   - Python：`python/debug_control_plane/device_discovery/protocol.py`、`endpoint.py`、`discovery/lan_scan.py`、`discovery/cross_identify.py`、`device_pool.py`
@@ -18,7 +18,7 @@
 
 ## §1 系统路由
 
-baseline 系统路由由 `ControlPlane` 自身处理，**优先级高于 capability 路由**（`control_plane.dart:129` `_matchSystemRoute` 先判，命中即返回，capability 分发不再跑）。baseline 系统路由是 `GET /hello`、`GET /state`、`GET /events`，三者全部仅 GET。启用 debug plane auth 后，`GET /hello` 仍允许未授权访问以完成最小 bootstrap；`GET /state`、`GET /events` 和 capability routes 均为敏感端点，必须按 §2 校验 Bearer token。auth bootstrap routes 是独立的系统路由扩展，见 §2.3。
+baseline 系统路由由 `ControlPlane` 自身处理，**优先级高于 capability 路由**（`control_plane.dart:129` `_matchSystemRoute` 先判，命中即返回，capability 分发不再跑）。baseline 系统路由是 `GET /hello`、`GET /state`、`GET /events`，三者全部仅 GET，且**没有任何鉴权前置**——历史授权门已随 R008 迁移移除（见 §2）。
 
 ### 1.1 路由匹配总规则（先决约束）
 
@@ -27,9 +27,8 @@ baseline 系统路由由 `ControlPlane` 自身处理，**优先级高于 capabil
 | 路径分段 | `transport.dart:63` `segments` | 请求路径按 `/` 切成段数组，如 `/profiles/abc` → `['profiles','abc']`。空尾段、重复斜杠的处理依赖各 HTTP 服务器的 `pathSegments`（Dart `Uri.pathSegments` 会去空段）。**native 实现必须复现"去空尾段"语义**，否则 `/hello/` 与 `/hello` 不等价会破坏契约。 |
 | 方法大写 | `transport.dart:61` | method 统一大写比较（`GET`/`POST`）。 |
 | 系统路由精确匹配 | `control_plane.dart:190-198` | 系统路由用 `_listEquals` 做**整段精确匹配**（长度 + 逐段字符串相等），不支持 `{id}` 占位符。`/hello` 必须恰好 `['hello']`。 |
-| 系统优先 | `control_plane.dart:129-132` | 系统路由先判；命中后 capability 路由不再执行。即业务 capability 不得声明 `GET /hello`、`GET /state`、`GET /events` 或 §2.3 的 `/auth/*` bootstrap routes（会被框架截胡，声明了也不生效）。 |
-| baseline 系统路由仅 GET | `control_plane.dart:190-198` | baseline 三条系统路由全部 `method == 'GET'`。POST `/hello`、POST `/state` 等非 auth bootstrap 系统路径会落到 capability POST 分发，找不到则 404。 |
-| auth bootstrap 系统路由仅 POST | §2.3 | 启用 auth 后，`POST /auth/request`、`POST /auth/status`、`POST /auth/claim` 在 capability 分发前处理；它们不是 capability POST routes。非 POST 的 `/auth/*` 请求不属于 auth bootstrap 成功路径。 |
+| 系统优先 | `control_plane.dart:129-132` | 系统路由先判；命中后 capability 路由不再执行。即业务 capability 不得声明 `GET /hello`、`GET /state`、`GET /events`（会被框架截胡，声明了也不生效）。`/auth/*` 已不是系统路由（§2），未声明同名 capability 路由时按普通 404 兜底。 |
+| baseline 系统路由仅 GET | `control_plane.dart:190-198` | baseline 三条系统路由全部 `method == 'GET'`。POST `/hello`、POST `/state` 等系统路径会落到 capability POST 分发，找不到则 404。 |
 
 ### 1.2 `GET /hello` — 发现握手 + 元数据聚合
 
@@ -70,25 +69,7 @@ baseline 系统路由由 `ControlPlane` 自身处理，**优先级高于 capabil
 
 **合并优先级**（同键后者覆盖前者）：`protocolVersion` → appMeta → serverInfo → `eventsEndpoint`/`profileRevision` → aggregateState → `registeredCapabilities`。`registeredCapabilities` 最后 spread，保证不被业务键冲掉。
 
-**启用 auth 时的 `/hello` bootstrap 差异**：
-
-| 状态 | HTTP status | 必含/可含字段 | 禁止字段 | 说明 |
-|---|---:|---|---|---|
-| 未带 token / token 无效 / token 过期 / token 撤销 | `200` | `protocolVersion`、服务发现字段、`eventsEndpoint`、`profileRevision`、`authRequired:true`、`authStatus`、`authEndpoints` | `registeredCapabilities`、capability 聚合 state | 最小 bootstrap 只暴露授权入口和发现所需信息，不暴露 runtime capability 镜像或业务状态。 |
-| token 有效 | `200` | 既有完整 `/hello` 字段、`registeredCapabilities`、capability 聚合 state、`authRequired:true`、`authStatus:"authorized"` | 无 | 授权后响应保持既有完整 hello 语义，并附加 auth 状态。 |
-| auth 未启用 | `200` | 既有完整 `/hello` 字段 | 无 | 默认裸用行为保持兼容；实现可省略 auth 字段或返回 `authRequired:false`。 |
-
-`authEndpoints` 固定描述 bootstrap 端点：
-
-```jsonc
-{
-  "authEndpoints": {
-    "request": "/auth/request",
-    "status": "/auth/status",
-    "claim": "/auth/claim"
-  }
-}
-```
+`/hello` **恒返回上表完整字段**：授权移除后（§2）不再有"未授权最小 bootstrap"形态，响应中也不会出现 `authRequired`、`authStatus`、`authEndpoints` 等授权字段。
 
 ### 1.3 `GET /state` — 实时状态快照
 
@@ -122,71 +103,67 @@ baseline 系统路由由 `ControlPlane` 自身处理，**优先级高于 capabil
 
 **第一帧硬约束**：连接建立后**立即**写 `: connected\n\n`（SSE 注释行，`http_sse_transport.dart:128`）。这是客户端判定"连上了"的信号。TEST01 golden 要求第一行是 `: connected` 而非 JSON body——**native 实现必须复现此首帧**。
 
-启用 auth 时，`/events` 必须在 transport hijack、写响应头、写 `: connected\n\n`、注册 subscriber 之前完成 Bearer token 校验。校验失败返回 `application/json` 401/403 错误体（§2.4 / §5.1），不得写任何 SSE 字节，不得增加 subscriber count。授权成功后 SSE 状态码、headers、首帧和事件帧格式保持不变。
+`/events` 无任何 token 校验（历史 preflight 已随 §2 授权移除删除）：连接即订阅，SSE 状态码、headers、首帧和事件帧格式对一切客户端保持不变。
 
 ---
 
-## §2 Debug Plane Auth（App 侧授权）
+## §2 已移除的授权面（R008 迁移说明与兼容矩阵）
 
-### 2.1 边界与角色
+> 本节取代历史上（0.1.x–0.5.x）的 "Debug Plane Auth" 授权契约。R008 将调试面授权在
+> Dart core / Kotlin core / Android plugin / Flutter Dart 面 / Python 适配层**整体移除**：
+> 中心 hub 通道（附录 H）与保留下来的 legacy HTTP 模式均**无鉴权**——无配对、无审批、
+> 无 claim、无 token。历史授权契约的逐字段描述见对应版本的 git 历史（`fixtures/` 下
+> 6 个授权 golden fixtures 已一并删除）。
 
-debug plane auth 是 App debug plane 自身的授权协议，不改变 MCP 拓扑：
+### 2.1 线上行为（现行契约）
 
-- App debug plane 是最终授权判定方，负责生成授权请求、接收用户批准/拒绝、签发 opaque token、保存 token hash 与过期/撤销元数据。
-- Python MCP adapter 是 debug plane HTTP client，只能携带 token、发起 bootstrap/claim 请求、清理本地缓存和向 Agent 暴露可操作错误；Python 不得自行判定 token 是否最终有效。
-- token 是 opaque bearer credential，不是 JWT，不包含可由客户端自解释的 scope/claims。第一版不定义 OAuth、refresh token、RBAC/scope 或完整 MCP Streamable HTTP server。
+- **`/auth/*` 路由已移除（404）**：`POST /auth/request`、`POST /auth/status`、
+  `POST /auth/claim` 不再是系统路由，也不存在同名的框架路由。请求它们落入 §3.4 的
+  兜底分支，返回标准错误体 `404 not_found`（§5.1）。
+- **Bearer 解析已删除**：服务端不读取、不校验 `Authorization` header。旧客户端携带
+  `Authorization: Bearer <token>` 头调用任何端点，效果与不携带完全一致——正常返回，
+  不报错、不告警。
+- **legacy HTTP 无 token 直接可用**：`GET /hello` 恒返回完整字段（无
+  `authRequired`/`authStatus`/`authEndpoints`）；`GET /state`、capability GET/POST、
+  `GET /events`（首帧 `: connected`）全部无凭证直连可用。
+- **框架错误码枚举收缩**（§5.1）：`authorization_required`、`invalid_token`、
+  `token_expired`、`token_revoked`、`authorization_denied`、`forbidden` 从框架枚举
+  移除；业务 capability 仍可按 §5.1 自定义自己的 code。
 
-### 2.2 Bearer token 传递
+### 2.2 新旧组合兼容矩阵
 
-敏感请求必须使用 HTTP header：
+| 调用方（旧） | 服务端/宿主（新，授权移除后） | 结果 |
+|---|---|---|
+| 旧授权依赖方（实现过 claim/Bearer 重试的 Python 客户端、带审批接线的宿主） | 新平面（Dart/Kotlin/plugin） | **无需任何凭证**：所有端点直连可用；仍发送 Bearer 头也会被忽略。调用方删除 claim/token 代码即完成迁移 |
+| 任意客户端 → `POST /auth/request` / `/auth/status` / `/auth/claim` | 新平面 | `404 not_found`（标准错误体，§5.1） |
+| 旧宿主二进制/旧脚本向 Flutter 插件 `plane.start` 传**非空** `authPolicy`（`"default"`/`"auto"`/`"none"`/未知串） | 新 Android 插件 | `PlatformException(unsupported_auth_policy)` **fail-fast**，plane 不挂载、端口不绑定——明确失败而非静默降级；显式 `null` 值等同缺省，正常启动 |
+| 新客户端（不带 token） | 旧（≤0.5.x、授权启用）平面 | 旧平面可能返回 `401 authorization_required`：升级服务端到授权移除版本，或整体留在旧版本线 |
+| Python 旧 adapter（`McpServer` 直连 HTTP 形态） | 新 Python 包 | 构造时抛 `RuntimeError` 明确不兼容；迁移到 hub 装配（`create_hub(...)`，见 `python/README.md` 迁移节） |
+| 任意客户端 | 新中心 hub（附录 H） | 无鉴权通道：宿主显式启用、配置中心地址，无 token/配对/审批 |
 
-```http
-Authorization: Bearer <opaque-token>
-```
+### 2.3 迁移步骤（按栈）
 
-硬约束：
+- **Dart core 宿主**：删除 `DebugAuthManager`/`DebugAuthStore`（含 in-memory、
+  file-backed 实现）、`debugAuthTokenHash` 及一切 `auth.*` 调用；
+  `ControlPlane(transport:, appMeta:)` 与 `start(address:, port:)` 签名不变，装配代码
+  去掉 auth 接线即可。
+- **Flutter 插件宿主**：删除 `AuthPolicy` 枚举与 `start(authPolicy:)` 参数——`start()`
+  的通道参数是封闭集合 `{address, port, appMeta}`；`auth.approve/deny/revoke/status`
+  方法已删除（旧 Dart 代码调用得到 notImplemented/`MissingPluginException`）。
+- **Kotlin 宿主**：`ControlPlaneServer.create`/`PlaneCarrier.mount` 不再接受 auth
+  manager；`DebugAuth*`、`PluginDebugAuth*` 全部符号已删除。
+- **Python**：`mcp_plane.authorization` 与 `mcp_plane.token_provider` 已删除；
+  `BridgeClient` 无 `token_provider` 参数与 `auth_*` 方法；MCP 服务改为 hub 装配
+  （`create_hub(providers=..., tool_handlers=...)`）。
+- **历史 token 文件**（`~/.debug-control-plane/tokens.json`、宿主
+  `debug_auth_tokens.json`）：新版本**不读取、不要求、不自动删除**；可手动清理，
+  其存在或损坏均不影响新路径。
 
-- token 只能通过 `Authorization` header 传递。
-- token 不得放入 query string、URL path、request body、cookie、SSE event data、`appMeta` 或 `/hello` 聚合 state。
-- 服务端按每次敏感请求校验 token hash、过期和撤销状态；客户端缓存命中不等于授权通过。
-- `GET /hello` 和 `/auth/*` bootstrap 端点可未授权访问，但未授权 `/hello` 只能返回 §1.2 的最小 bootstrap。
-- `/state`、`/events`、capability GET resources、capability POST commands 均为敏感端点。
+### 2.4 protocolVersion 影响
 
-### 2.3 Auth bootstrap endpoints
-
-`/auth/request`、`/auth/status`、`/auth/claim` 是系统 bootstrap routes，优先级高于 capability routes。三者使用 JSON object body；非 object body 按 §5.2 返回 `400 invalid_request`。
-
-| Endpoint | Method | Request body | Success status | Success body | Error status/code |
-|---|---|---|---:|---|---|
-| `/auth/request` | `POST` | `{ "clientNonce": string, "clientLabel"?: string, "requestedMethod"?: string, "requestedPath"?: string }` | `202` | `{ "ok": true, "requestId": string, "status": "pending", "pairingCode"?: string, "expiresAt": string }` | `403 authorization_denied` when policy/user blocks request creation |
-| `/auth/status` | `POST` | `{ "requestId": string, "clientNonce": string }` | `200` | `{ "ok": true, "requestId": string, "status": "pending"|"approved"|"denied"|"expired", "expiresAt"?: string }` | `401 invalid_token` for unknown request/nonce mismatch; `403 authorization_denied` for denied request |
-| `/auth/claim` | `POST` | `{ "requestId": string, "clientNonce": string }` | `200` | `{ "ok": true, "token": string, "tokenId": string, "expiresAt": string }` | `401 token_expired` for expired request/token; `401 invalid_token` for unknown request, nonce mismatch, or already-claimed request; `403 authorization_denied` for denied request |
-
-Claim semantics:
-
-- `clientNonce` binds request/status/claim and prevents another local client from claiming a user-approved request.
-- `token` appears only in successful `/auth/claim`; `/hello` and `/auth/status` never return plaintext token.
-- A request can be claimed once. Repeated claim returns `401 invalid_token` unless implementation uses a stricter same-code equivalent already listed in §2.4.
-- `expiresAt` is an RFC 3339 timestamp. Token expiry is evaluated by App debug plane on every sensitive request.
-
-### 2.4 Sensitive route authorization outcomes
-
-| Condition | HTTP status | code | message guidance |
-|---|---:|---|---|
-| Missing Bearer token or authorization not completed | `401` | `authorization_required` | Debug authorization is required. |
-| Malformed header, unknown token id, hash mismatch, nonce mismatch, or already-claimed request | `401` | `invalid_token` | Debug authorization token is invalid. |
-| Authorization request or token expired | `401` | `token_expired` | Debug authorization token expired. |
-| Token was revoked by App/user | `401` | `token_revoked` | Debug authorization token was revoked. |
-| User denied the pending authorization | `403` | `authorization_denied` | Debug authorization was denied. |
-| Future policy/scope check fails | `403` | `forbidden` | Debug authorization is forbidden. |
-
-All auth failures use the existing error body shape:
-
-```json
-{ "ok": false, "code": "authorization_required", "message": "Debug authorization is required." }
-```
-
-第一版不强制新增 `auth` nested object，不改变 `RouteResult.error` 的基础 schema。
+授权面的增删发生在包版本层（破坏性变更，见根 CHANGELOG 的 Unreleased 条目），但
+`protocolVersion` 保持 `1`（§7）：被移除的 `/hello` 授权字段本是可选扩展字段，被移除
+的路由按 404 兜底，SSE 帧格式与 `/hello` 基线 schema 未变。
 
 ---
 
@@ -402,16 +379,10 @@ Connection: keep-alive
 - `internal_error`（500）
 - `page_capability_gone`（410）
 - `capability_scope_expired`（409）
-- `authorization_required`（401）
-- `invalid_token`（401）
-- `token_expired`（401）
-- `token_revoked`（401）
-- `authorization_denied`（403）
-- `forbidden`（403）
 
-业务 capability 可自定义 code（如 `real_controller_active`、`profile_not_found`），但框架层只保证上表列出的框架/鉴权 code。
+业务 capability 可自定义 code（如 `real_controller_active`、`profile_not_found`），但框架层只保证上表列出的框架 code。
 
-auth 相关错误 code 由 debug plane auth gate 拥有，仍使用 §5.1 的错误体 schema；不要求业务 capability 自行生成。
+历史上的鉴权 code（`authorization_required`/`invalid_token`/`token_expired`/`token_revoked`/`authorization_denied`/`forbidden`）已随 §2 授权面移除而退出框架枚举；新代码不得再生成它们。
 
 page scope 相关错误同样使用 §5.1 的错误体 schema：
 
@@ -488,7 +459,7 @@ device_id 真实来源（`cross_identify.py` `_merge`）：
 ## §7 protocolVersion（跨语言硬常量）
 
 - **`protocolVersion = 1`** 是跨语言硬常量（`control_plane.dart:10` `kDebugControlPlaneProtocolVersion`）。
-- **独立于包版本**：Dart pubspec 当前 `0.1.2`、Python `0.1.1`、Kotlin 未来 `0.2.0`——包版本各自演进，但 `protocolVersion` 三端必须同值 `1`。只有协议发生不兼容破坏性变更时才递增（如 SSE 帧格式改、`/hello` schema 删字段），向后兼容的字段新增**不**递增。debug plane auth 新增 header、bootstrap 字段和 `/auth/*` routes 属于向后兼容扩展，`protocolVersion` 仍保持 `1`。
+- **独立于包版本**：Dart pubspec 当前 `0.1.2`、Python `0.1.1`、Kotlin 未来 `0.2.0`——包版本各自演进，但 `protocolVersion` 三端必须同值 `1`。只有协议发生不兼容破坏性变更时才递增（如 SSE 帧格式改、`/hello` schema 删字段），向后兼容的字段新增**不**递增。R008 移除授权面（§2）不递增 `protocolVersion`：被移除的 `/hello` 授权字段本是可选扩展、被移除的路由按 404 兜底，`/hello` 基线 schema 与 SSE 帧格式未变。
 - **fixture 守卫**：`fixtures/hello.json` 的 `protocolVersion` 字段固定 `1`，BF004-3 的 `ci/protocol-version-guard.sh` 会校验三端（Dart 常量 / Kotlin 常量 / fixture 值）同值。
 
 ---
@@ -513,12 +484,7 @@ device_id 真实来源（`cross_identify.py` `_merge`）：
 |---|---|---|---|
 | 协议版本 | `protocolVersion = 1` | 是 | `fixtures/hello.json` |
 | 系统路由 | `GET /hello`、`GET /state`、`GET /events` | 是 | `fixtures/hello.json` / `state-*.json` / `sse-*.bin` |
-| Auth token 传递 | `Authorization: Bearer <opaque-token>` header only；禁止 query string | 是 | `fixtures/error-401-*.json`（R001-BF002） |
-| Auth bootstrap routes | `POST /auth/request`、`POST /auth/status`、`POST /auth/claim` | 是 | `fixtures/auth-*.json`（R001-BF002） |
-| 未授权 `/hello` | 最小 bootstrap，含 auth 引导；不含 `registeredCapabilities` 和聚合 state | 是 | `fixtures/hello-auth-required.json`（R001-BF002） |
-| 授权后 `/hello` | 完整 hello + `registeredCapabilities` + 聚合 state + auth status | 是 | `fixtures/hello-auth-authorized.json`（R001-BF002） |
-| Auth 错误体 | `{ok:false, code, message}`；code 见 §2.4 | 是 | `fixtures/error-401-*.json` / `error-403-*.json`（R001-BF002） |
-| `/events` auth 失败 | hijack 前返回 JSON 401/403；不得写 `: connected` | 是 | `fixtures/error-401-authorization-required.json`（R001-BF002） |
+| 授权面 | 已移除：`POST /auth/*` → `404 not_found`；`Authorization` header 不解析 | 是（语义级） | 见 §2（授权 fixtures 已删除） |
 | `/events` 首帧 | `: connected\n\n` | 是（字节级） | `fixtures/sse-connected.bin` |
 | SSE 事件帧 | `event: <type>\ndata: <json>\n\n` | 是（字节级） | `fixtures/sse-event-frame.bin` |
 | `/state` 无 `ok` 包裹 | 扁平 object | 是 | `fixtures/state-empty.json` / `state-with-cap.json` |
@@ -538,7 +504,7 @@ device_id 真实来源（`cross_identify.py` `_merge`）：
 
 ## 附录 H：hub v1 中心通道（R008 目标契约）
 
-本附录描述中心接入目标；上文 HTTP/SSE 及授权描述的是迁移期现有实现，不能据此认为新 hub 已实现或继承旧授权。新中心和新接入不提供连接或操作鉴权；宿主显式启用、配置中心地址并管理生命周期。旧授权代码及 API 在迁移任务完成之前可能仍存在，最终按迁移任务删除；历史 token 文件不读取、不自动删除。保留的 legacy HTTP 模式应按迁移任务移除授权并提供破坏性版本说明。旧 App 的 HTTP 服务不等于 hub 接入；旧 adapter 不兼容中心通道时应明确报错。
+本附录描述中心接入目标。新中心和新接入不提供连接或操作鉴权；宿主显式启用、配置中心地址并管理生命周期。上文 HTTP/SSE 的授权面已按 §2 迁移整体删除（legacy HTTP 同样无鉴权）；历史 token 文件不读取、不自动删除。旧 App 的 HTTP 服务不等于 hub 接入；旧 adapter 不兼容中心通道时明确报错。
 
 ### H.1 通道、标识与帧
 

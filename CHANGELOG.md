@@ -1,5 +1,61 @@
 # Changelog
 
+## Unreleased
+
+Breaking migration (R008): the debug-plane authorization surface is removed
+across all stacks — no pairing, no approval, no claim, no token. The central
+hub channel and the retained legacy HTTP mode are both unauthenticated. The
+next version bump on the pre-1.0 unstable line carries these changes; there
+is no compatibility shim. Compatibility matrix and per-stack migration
+steps: [PROTOCOL.md](PROTOCOL.md) §2 and the package README / GETTING_STARTED
+migration notes.
+
+- Wire (Dart core / Kotlin core / Android plugin, legacy HTTP):
+  - `POST /auth/request`, `POST /auth/status`, `POST /auth/claim` are no
+    longer system routes; they now fall through to the standard
+    `404 not_found` error body.
+  - Bearer handling is deleted: the `Authorization` header is not parsed and
+    is ignored. Every endpoint — `/hello`, `/state`, `/events` (first frame
+    `: connected`), capability resources/commands — is usable without a
+    token.
+  - `/hello` always returns the full payload; `authRequired`, `authStatus`,
+    and `authEndpoints` no longer appear.
+  - Framework error codes `authorization_required`, `invalid_token`,
+    `token_expired`, `token_revoked`, `authorization_denied`, and `forbidden`
+    are retired; business capabilities may still define their own codes.
+  - `protocolVersion` stays `1`.
+- Dart package `debug_control_plane`: `DebugAuthManager`, `DebugAuthStore`
+  (in-memory / file-backed), `debugAuthTokenHash`, and every public `auth.*`
+  API and barrel export are deleted. `ControlPlane(transport:, appMeta:)` and
+  `start(address:, port:)` are unchanged.
+- Flutter plugin `flutter_debug_control_plane`: the `AuthPolicy` enum,
+  `start(authPolicy:)`, the authorization bridge handlers, and the
+  `auth.approve|deny|revoke|status` methods are deleted. The `plane.start`
+  channel args are the closed set `{address, port, appMeta}`. Hosts that
+  still send a non-null `authPolicy` (including `"none"`) fail fast with
+  `unsupported_auth_policy` and the plane never mounts; an explicit `null`
+  behaves as the default and mounts normally. The example app's authorization
+  UI is removed.
+- Kotlin core / Android plugin: `DebugAuth*`, `PluginDebugAuth*`, the auth
+  managers/stores, the `/events` preflight, and the `auth.request` native
+  callback are deleted; `ControlPlaneServer.create` / `PlaneCarrier.mount`
+  no longer take an auth manager.
+- Python: `mcp_plane.authorization` and `mcp_plane.token_provider` are
+  deleted; `BridgeClient` drops the `token_provider` parameter and the
+  `auth_request` / `auth_status` / `auth_claim` /
+  `install_token_provider_if_absent` surface. MCP serving moves to the
+  central hub assembly (`create_hub(providers=..., tool_handlers=...)`;
+  console scripts `debug-control-plane-hub` and the stdio
+  `debug-control-plane-server`); the legacy direct-HTTP `McpServer` adapter
+  raises an explicit incompatibility error.
+- Fixtures: the six authorization golden fixtures (`hello-auth-required.json`,
+  `hello-auth-authorized.json`, `error-401-authorization-required.json`,
+  `error-401-token-expired.json`, `error-403-authorization-denied.json`,
+  `auth-claim-approved.json`) are removed together with their guards.
+- Historical token files (`~/.debug-control-plane/tokens.json`, host-side
+  `debug_auth_tokens.json`) are neither read nor deleted by the new code;
+  remove them manually if desired.
+
 ## 0.5.3 - 2026-10-08
 
 - Python MCP adapter: authorization is now a standard generic lifecycle.

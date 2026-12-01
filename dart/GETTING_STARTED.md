@@ -17,6 +17,8 @@
 
 外部(curl / AI / 桌面工具)通过这套 HTTP 协议读 app 状态、写指令、订阅事件。典型用途:调试期让 AI 全链路操控 app,或让桌面工具实时观测 app。
 
+平面**不鉴权**(历史上曾有 `/auth/*` 授权面,R008 已整体移除):不需要 token,客户端直连即用;历史 token 文件不会被读取。详见[协议 §2 迁移说明](../PROTOCOL.md)。
+
 ## 平台支持 / Platform support
 
 | 平台 | 支持 | 说明 |
@@ -38,7 +40,7 @@
 ```yaml
 # pubspec.yaml
 dependencies:
-  debug_control_plane: ^0.4.0   # 与生态同版本线(kotlin JitPack/flutter 插件同号;0.5.0 已发布后可再升级)
+  debug_control_plane: ^0.5.3   # 与生态同版本线(kotlin JitPack/flutter 插件同号)
 ```
 
 或命令行:`flutter pub add debug_control_plane`。

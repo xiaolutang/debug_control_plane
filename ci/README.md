@@ -152,86 +152,52 @@ dart 侧由 [1/3] analyze 保证(pubspec 声明 + 类型检查)。
 
 ---
 
-# R002 独立验收门(example app acceptance)
+# R002 独立验收门(example app acceptance)——已退役(RETIRED, R008)
 
-R002 起 example app auth 验收走**独立 acceptance gate**,入口
+R002 起 example app 验收曾走**独立 acceptance gate**,入口
 `ci/acceptance-flutter-app.sh`:驱动 Python 验收 runner
 (`python/tests/test_acceptance_flutter_app_auth.py`)去消费一个**已在运行**的
 example app Dart plane endpoint(loopback)。该 gate **独立于主 CI 8 步**,
 不注册进 `ci/ci-check-all.sh`——GitHub-hosted runner 无 iOS 模拟器 loopback
 环境、无 Android 真机,主 CI 内恒为 setup_required/75(决策 DEC-R002-002)。
-在无 endpoint 的主 CI 环境下,runner 随步骤 5 pytest 自动执行并逐用例
-skip(setup_required),passed>0 时退出码仍为 0,不污染主 CI。
 
-## iOS 模拟器验收
+**R008 授权移除后本门退役**:runner 的授权链断言(request→status→claim→Bearer
+retry、无 token 401、伪造 token 401)与现行平面行为相反(无 token 直连 200、
+`/auth/*` 404);其驱动的
+`integration_test/auth_acceptance_test.dart` 已删除。脚本与 runner 文件保留为
+历史入口,**不要再按旧语义使用**;主 CI 第 5 步 pytest 中 runner 在无 endpoint
+环境下逐用例 skip(setup_required),passed>0 时退出码仍为 0,不污染主 CI。
 
-前置条件:
+## 现行 example app 冒烟(无鉴权)
 
-- macOS 宿主 + fvm stable(系统 Flutter 是 OHOS 分支不可用)
-- Xcode 模拟器已 booted(`flutter emulators --launch <ios-id>` / Xcode GUI)
-- example app 已启动并暴露 loopback endpoint(integration driver 或人工)
-
-命令:
-
-```bash
-# 1) 跑集成驱动(app 内含 token_expired 用例驱动)
-cd flutter_debug_control_plane/example
-fvm flutter test integration_test/auth_acceptance_test.dart -d <simulator-id>
-
-# 2) 起 app 后,驱动 Python 验收 runner 消费 endpoint
-cd ../..
-bash ci/acceptance-flutter-app.sh --target ios-simulator --endpoint http://127.0.0.1:<port>
-# 或: ACCEPTANCE_ENDPOINT=http://127.0.0.1:<port> bash ci/acceptance-flutter-app.sh
-```
-
-预期输出:`acceptance-flutter-app: target=ios-simulator endpoint=...` +
-pytest 逐用例 `PASSED`(主链路 request→status→claim→Bearer retry、伪造
-token 401、claim 未 approved 4xx、多 capability、denied marker)。
-
-退出码语义(两 target 通用):
-
-| 退出码 | 含义 |
-|--------|------|
-| 0 | pass(全部用例通过) |
-| 1-5 | pytest 测试失败(退出码透传) |
-| 75 | setup_required:无 endpoint(`--endpoint`/`ACCEPTANCE_ENDPOINT` 均缺)、或 endpoint 不可达导致全部用例 skip |
-
-注意:`--target` 仅记录验收对象,**不编排设备/模拟器**——启动 app 与设备
-是调用者的责任。
-
-## Android 真机验收
-
-前置条件:
-
-- Android 真机 adb 已连接(`adb devices` 状态为 `device`)
-- example app 已在真机启动并暴露 loopback endpoint(真机与宿主同机网络可达)
-- 宿主可解析该 endpoint
-
-命令:
+example app(或任意宿主平面)起好后,直接用无 token 调用冒烟:
 
 ```bash
-# 1) Android native plane 分组集成测试
-cd flutter_debug_control_plane/example
-fvm flutter test integration_test/acceptance_integration_test.dart -d <device-id>
-
-# 2) 驱动 Python 验收 runner
-cd ../..
-bash ci/acceptance-flutter-app.sh --target android-device --endpoint http://127.0.0.1:<port>
+curl -s http://127.0.0.1:18080/hello          # 完整 hello:无 authRequired/authStatus/authEndpoints
+curl -s http://127.0.0.1:18080/state          # 扁平聚合状态
+curl -s -X POST http://127.0.0.1:18080/auth/request -H 'Content-Type: application/json' -d '{"clientNonce":"x"}'
+                                               # 预期 404 {"ok":false,"code":"not_found",...}
+curl -s -N http://127.0.0.1:18080/events      # SSE 首帧 ": connected"
 ```
 
-预期输出与退出码语义同 iOS 模拟器小节(同一 runner,同一退出码表)。
+集成测试入口(设备/模拟器):
 
-deferred 说明:R002 期间真机 bc6763eb 曾掉线,恢复后按上述命令补验即可;
-掉线期间允许 `deferred(device_required)` 如实记录,不判 FAIL。
+```bash
+cd flutter_debug_control_plane/example
+fvm flutter test integration_test/acceptance_integration_test.dart -d <device-or-simulator-id>
+```
+
+设备编排(`-d` 指定已连接设备)仍是调用者的责任;真机不可达时按既有协议记
+`deferred(device_required)`,不判 FAIL。退出码语义沿用原 runner 表:0=pass、
+1-5=失败透传、75=setup_required。
 
 ## 人工验收入口
 
-iOS 模拟器人工验收(3 用例 6 截图,含驱动 app 内 expireToken 的
-token_expired 用例)走
-`flutter_debug_control_plane/example/integration_test/auth_acceptance_test.dart`;
-approval_timeout 的 wire 层语义(客户端等待上限 30s 的稳定输出、deny marker
-用例)归属 `python/tests/test_acceptance_flutter_app_auth.py`,见
-`.dev-flow/R002/evidence/R002-BF008.md` 的归属界定。
+example app 人工验收走
+`flutter_debug_control_plane/example/integration_test/acceptance_integration_test.dart`
+(标识/控制面/原生 plane 启停);平面无鉴权,无需任何 token 操作。R002 时期的
+auth 人工验收(审批弹窗、token 过期)已随授权面删除而废弃,历史归属界定见
+`.dev-flow/R002/evidence/R002-BF008.md`。
 
 ## 故障排查
 

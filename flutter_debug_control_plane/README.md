@@ -15,7 +15,7 @@ document only specifies the **channel layer** (FF001-1).
 
 | method | args | reply |
 |---|---|---|
-| `plane.start` | `{address, port, appMeta?, authPolicy?}` | `{uri: String?}` or PlatformException `bind_failed` (→ Dart `SocketException` errorCode=98, FF002-3) / `invalid_arguments` (unknown authPolicy, R006) |
+| `plane.start` | `{address, port, appMeta?}` (closed set — a non-null `authPolicy` is rejected with `unsupported_auth_policy`, see migration below) | `{uri: String?}` or PlatformException `bind_failed` (→ Dart `SocketException` errorCode=98, FF002-3) / `invalid_arguments` |
 | `plane.stop` | `{}` | `null` |
 | `capability.register` | `{capId, resources: [Decl], commands: [Decl]}` | `null`; duplicate id → error `duplicate` |
 | `capability.unregister` | `{capId}` | `null` |
@@ -55,33 +55,32 @@ never a `/`-joined string. `routeIndex` locates the handler by
 registration-list index (no second path-string match). Reverse-invoke
 timeout: 30s → 500 `internal_error` (decision B4).
 
-## Authorization policy (authPolicy, R006)
+## Migration: authorization removed (R008)
 
-Assembly-time decision: pass `AuthPolicy` to `NativeControlPlaneBridge.start()`
-once; the native carrier (R006-BF001 `ensurePlane`) mounts the plane with the
-selected auth shape. Absent param = current behavior (byte-compatible with
-0.5.1).
+The authorization surface is deleted — the plugin mounts a plain,
+unauthenticated plane. Old API → new reality:
 
-| Policy | wire | Semantics | Assembly | Use case |
-|---|---|---|---|---|
-| `AuthPolicy.defaultPolicy` | `default` | Every request pops a host-side approval prompt (0.5.1 behavior) | `PluginDebugAuthManager(autoApprove=false)` | Production-adjacent debugging |
-| `AuthPolicy.auto` | `auto` | Auto-approve on submit — pending lands, then instantly approved; the host notification still fires (auditable) | `PluginDebugAuthManager(autoApprove=true)` | CI / unattended device farms |
-| `AuthPolicy.none` | `none` | No auth manager mounted — plain plane | `authManager=null` (isomorphic with a pure-Dart host) | Locked debug builds, local-only tools |
+| Removed (0.2.x–0.5.x) | Replacement |
+|---|---|
+| `AuthPolicy` enum (`defaultPolicy`/`auto`/`none`) | nothing — delete the import and usage |
+| `start(authPolicy: …)` | `start(address:, port:)` (channel args are the closed set `{address, port, appMeta}`) |
+| `auth.approve` / `auth.deny` / `auth.revoke` / `auth.status` methods | gone — old Dart code gets notImplemented / `MissingPluginException` |
+| `DebugAuthStore` injection, `auth.request` host callback | gone — no approval flow exists |
 
-```dart
-final uri = await bridge.start(
-  address: '127.0.0.1',
-  port: 18080,
-  authPolicy: AuthPolicy.auto, // omit for 0.5.1 default behavior
-);
-```
-
-- `auto`: existing python clients connect with zero changes — they still claim
-  a token, and the claim resolves instantly.
-- `none`: the plane is isomorphic with a pure-Dart host's `ControlPlane`
-  (no token dance at all on the wire).
-- Unknown wire values are impossible to construct from Dart (closed enum) and
-  fail fast natively with `invalid_arguments` (plane not mounted).
+- Hosts that still send a **non-null** `authPolicy` in `plane.start`
+  (`"default"`, `"auto"`, `"none"`, or any unknown string) fail fast with
+  `PlatformException(unsupported_auth_policy)` and the plane never mounts —
+  an explicit failure, not a silent downgrade. An explicit `null` value
+  behaves as the default and mounts normally.
+- The legacy HTTP plane needs no token: `/hello` is always full (no
+  `authRequired`/`authStatus`/`authEndpoints`), `POST /auth/*` returns
+  `404 not_found`, `Authorization` headers are ignored, and `/events`
+  connects directly (first frame `: connected`). Existing Python clients
+  connect with zero changes after dropping their claim/token code.
+- Historical token files (`debug_auth_tokens.json`) are neither read nor
+  deleted.
+- Wire compatibility matrix: [../PROTOCOL.md](../PROTOCOL.md) §2; release
+  mapping: [../CHANGELOG.md](../CHANGELOG.md) (Unreleased).
 
 ## Constants
 
