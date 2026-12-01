@@ -39,7 +39,6 @@ class SseAndRoutingIntegrationTest {
     private lateinit var transport: HttpSseTransport
     private lateinit var plane: ControlPlane
     private var port: Int = 0
-    private var authManager: RecordingAuthManager? = null
 
     @Before
     fun setUp() {
@@ -47,12 +46,12 @@ class SseAndRoutingIntegrationTest {
         startPlane()
     }
 
-    private fun startPlane(auth: RecordingAuthManager? = null) {
-        authManager = auth
+    private fun startPlane() {
+        // R008-BF015: default assembly carries no authorization manager —
+        // the legacy HTTP surface starts unguarded (DEC-R008-01/02).
         val (createdPlane, createdTransport) = ControlPlaneServer.create(
             scope = scope,
             appMeta = { mapOf("app" to "kotlin-test", "deviceId" to "kt", "platform" to "jvm") },
-            authManager = auth,
         )
         plane = createdPlane
         transport = createdTransport
@@ -60,11 +59,6 @@ class SseAndRoutingIntegrationTest {
         port = transport.listeningPort
         assertTrue("server listening port must be > 0", port > 0)
         registerDemoCapability()
-    }
-
-    private fun restartPlane(auth: RecordingAuthManager?) {
-        kotlinx.coroutines.runBlocking { plane.stop() }
-        startPlane(auth)
     }
 
     private fun registerDemoCapability() {
@@ -212,91 +206,10 @@ class SseAndRoutingIntegrationTest {
     }
 
     @Test
-    fun sse_authDeniedReturnsJsonBeforeFirstFrameAndSubscriberRegistration() {
-        val auth = RecordingAuthManager(DebugAuth.invalidToken())
-        restartPlane(auth)
-
-        val (status, body, contentType) = httpGetWithHeaders(
-            "/events",
-            "Authorization" to "Bearer bad-token",
-        )
-
-        assertEquals(401, status)
-        assertEquals("application/json", contentType?.substringBefore(";"))
-        assertEquals("""{"ok":false,"code":"invalid_token","message":"Debug authorization token is invalid."}""", body)
-        assertFalse("denied response must not contain SSE first frame", body.contains(": connected"))
-        assertEquals(0, transport.subscriberCount())
-        val request = auth.authorizeRequests.single()
-        assertEquals("GET", request.method)
-        assertEquals(listOf("events"), request.segments)
-        assertEquals(DebugAuthRouteClass.SENSITIVE, request.routeClass)
-        assertEquals("bad-token", request.bearerToken)
-    }
-
-    @Test
-    fun sse_authMalformedBearerReturnsAuthorizationRequiredJson() {
-        val auth = RecordingAuthManager(DebugAuth.authorizationRequired())
-        restartPlane(auth)
-
-        val (status, body, contentType) = httpGetWithHeaders(
-            "/events",
-            "Authorization" to "Bearer token with spaces",
-        )
-
-        assertEquals(401, status)
-        assertEquals("application/json", contentType?.substringBefore(";"))
-        assertEquals(
-            """{"ok":false,"code":"authorization_required","message":"Debug authorization is required."}""",
-            body,
-        )
-        assertEquals(0, transport.subscriberCount())
-        assertEquals(null, auth.authorizeRequests.single().bearerToken)
-    }
-
-    @Test
-    fun sse_authForbiddenReturnsJsonAndDoesNotSubscribe() {
-        restartPlane(
-            RecordingAuthManager(
-                DebugAuthDecision.Denied(
-                    403,
-                    "authorization_denied",
-                    "Debug authorization was denied.",
-                ),
-            ),
-        )
-
-        val (status, body, contentType) = httpGetWithHeaders("/events")
-
-        assertEquals(403, status)
-        assertEquals("application/json", contentType?.substringBefore(";"))
-        assertEquals("""{"ok":false,"code":"authorization_denied","message":"Debug authorization was denied."}""", body)
-        assertFalse(body.contains(": connected"))
-        assertEquals(0, transport.subscriberCount())
-    }
-
-    @Test
-    fun sse_authAuthorizedKeepsByteExactFirstFrame() {
-        restartPlane(RecordingAuthManager(DebugAuthDecision.Authorized))
-
-        val conn = openSse("/events", "Authorization" to "Bearer good-token")
-        val bytes = ByteArray(13)
-        var read = 0
-        while (read < bytes.size) {
-            val n = conn.inputStream.read(bytes, read, bytes.size - read)
-            if (n < 0) break
-            read += n
-        }
-
-        assertEquals(": connected\n\n", String(bytes, 0, read, Charsets.UTF_8))
-        waitForSubscriberCount(1, timeoutMs = 3000)
-        assertEquals("good-token", authManager?.authorizeRequests?.single()?.bearerToken)
-        conn.disconnect()
-    }
-
-    @Test
-    fun sse_authDisabledStillAllowsBareEvents() {
-        restartPlane(auth = null)
-
+    fun sse_bareEventsConnectWithoutAuthorization() {
+        // R008-BF015 semantics (was sse_authDisabledStillAllowsBareEvents):
+        // the default assembly has no auth gate, so a bare /events connect
+        // succeeds with no token and no preflight.
         val conn = openSse("/events")
         val reader = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8))
 
@@ -362,6 +275,21 @@ class SseAndRoutingIntegrationTest {
         assertTrue(body.contains("\"eventsEndpoint\":\"/events\""))
         assertTrue(body.contains("\"registeredCapabilities\""))
         assertTrue(body.contains("\"path\":[\"profiles\",\"{id}\"]"))   // path JSON array (§2.3)
+        // R008-BF015: the handshake never carries authorization fields.
+        assertFalse("hello must not carry authRequired", body.contains("authRequired"))
+        assertFalse("hello must not carry authStatus", body.contains("authStatus"))
+        assertFalse("hello must not carry authEndpoints", body.contains("authEndpoints"))
+    }
+
+    @Test
+    fun authEndpoints_overHttpAre404NotFound() {
+        // R008-BF015: the legacy auth routes are gone — over real HTTP the
+        // default 404 `not_found` funnel answers (fixture error-404.json).
+        for (segment in listOf("request", "status", "claim")) {
+            val (status, body) = httpPost("/auth/$segment", "{\"clientNonce\":\"n\"}")
+            assertEquals(404, status)
+            assertEquals("""{"ok":false,"code":"not_found","message":"Endpoint was not found."}""", body)
+        }
     }
 
     @Test
@@ -524,9 +452,6 @@ class SseAndRoutingIntegrationTest {
         return status to body
     }
 
-    private fun httpGetWithHeaders(path: String, vararg headers: Pair<String, String>): Triple<Int, String, String?> =
-        httpRequest("GET", path, null, *headers)
-
     private fun httpPost(path: String, jsonBody: String): Pair<Int, String> {
         val (status, body, _) = httpRequest("POST", path, jsonBody)
         return status to body
@@ -561,19 +486,5 @@ class SseAndRoutingIntegrationTest {
         } finally {
             conn.disconnect()
         }
-    }
-
-    private class RecordingAuthManager(
-        private val decision: DebugAuthDecision,
-    ) : DebugAuthManager {
-        val authorizeRequests = mutableListOf<DebugAuthRequest>()
-
-        override suspend fun authorize(request: DebugAuthRequest): DebugAuthDecision {
-            authorizeRequests += request
-            return decision
-        }
-
-        override suspend fun helloAuthState(token: String?): Map<String, Any?> =
-            mapOf("authRequired" to true, "authStatus" to "authorized")
     }
 }

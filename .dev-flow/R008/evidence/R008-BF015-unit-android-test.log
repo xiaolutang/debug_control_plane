@@ -1,0 +1,60 @@
+---
+type: test-log
+task_id: R008-BF015
+layer: unit
+domain: android
+run_at: 2026-12-01T01:38:12Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R008-BF015 (unit.android)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.unit.android
+
+## Test Command Source
+- path: .dev-flow/R008/test-overrides/R008-BF015/unit-android.sh
+- command: bash .dev-flow/R008/test-overrides/R008-BF015/unit-android.sh
+
+## Setup
+- command: （跳过）
+- exit: N/A
+
+## Test
+- command: bash .dev-flow/R008/test-overrides/R008-BF015/unit-android.sh
+- exit: 0
+- passed: 274
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+Flutter SDK /Users/tangxiaolu/fvm/versions/stable, engine a10d8ac38de835021c8d2f920dbf50a920ccc030, debug source /Users/tangxiaolu/.gradle/caches/modules-2/files-2.1/io.flutter/flutter_embedding_debug/1.0.0-a10d8ac38de835021c8d2f920dbf50a920ccc030/959bcd2039e34cb567dd642ac1a4e8f3a392811c/flutter_embedding_debug-1.0.0-a10d8ac38de835021c8d2f920dbf50a920ccc030.jar
+./gradlew :kotlin:test
+> Task :kotlin:test
+BUILD SUCCESSFUL in 13s
+./gradlew -p flutter_debug_control_plane/android testDebugUnitTest -PflutterDebugJar=/Users/tangxiaolu/.gradle/caches/modules-2/files-2.1/io.flutter/flutter_embedding_debug/1.0.0-a10d8ac38de835021c8d2f920dbf50a920ccc030/959bcd2039e34cb567dd642ac1a4e8f3a392811c/flutter_embedding_debug-1.0.0-a10d8ac38de835021c8d2f920dbf50a920ccc030.jar
+> Task :testDebugUnitTest
+Resolved Kotlin core from the local :kotlin composite
+BUILD SUCCESSFUL in 9s
+PASS ControlPlaneTest.dispatch_authEndpointsAre404NotFound
+PASS SseAndRoutingIntegrationTest.authEndpoints_overHttpAre404NotFound
+PASS SseAndRoutingIntegrationTest.sse_bareEventsConnectWithoutAuthorization
+core: 165 passed, 0 failed, 0 errors, 0 skipped
+PASS DebugControlPlaneFlutterPluginTest.auth methods reply notImplemented after the authorization removal
+PASS DebugControlPlanePluginOwnershipTest.carrier plane mounts without an auth gate
+PASS PluginAuthPolicyTest.T1 absent authPolicy starts unguarded plane over real http
+PASS PluginAuthPolicyTest.T2 auto authPolicy is rejected as unsupported
+PASS PluginAuthPolicyTest.T2 default authPolicy is rejected as unsupported
+PASS PluginAuthPolicyTest.T2 none authPolicy is rejected as unsupported not silently honored
+PASS PluginAuthPolicyTest.T2 null authPolicy value behaves like absent and starts the plane
+PASS PluginAuthPolicyTest.T2 unknown authPolicy string is rejected as unsupported
+plugin: 109 passed, 0 failed, 0 errors, 0 skipped
+274 passed, 0 failed
+```

@@ -51,11 +51,8 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
     private var bridge: NativeControlPlaneBridge? = null
     private var routes: EngineChannelRoutes? = null
     private var registry: DartCapabilityRegistry? = null
-    private var authStore: PluginDebugAuthStore = processAuthStore
-    private var authManager: PluginDebugAuthManager? = null
     private var scope: CoroutineScope? = null
     private var ownsPlane = false
-    private var authUpgraded = false
     private var engineEpoch: Long = 0
     private var registrationLedger: EngineRegistrationLedger? = null
     private var hubLease: SharedHubLease? = null
@@ -69,50 +66,12 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
 
     companion object {
         private val nextEngineEpoch = java.util.concurrent.atomic.AtomicLong(1)
-        private var processAuthStore: PluginDebugAuthStore = InMemoryPluginDebugAuthStore()
-
-        /**
-         * R004-FF001: lazily upgrade the process store to a FileBacked one.
-         * Returns the current store unchanged unless it is still the untouched
-         * initial InMemory working set (host injection via
-         * [setAuthStoreForHost] or a prior upgrade disables the upgrade).
-         */
-        @Synchronized
-        private fun upgradeProcessStore(context: android.content.Context): PluginDebugAuthStore {
-            val current = processAuthStore
-            if (current !is InMemoryPluginDebugAuthStore) return current
-            val upgraded = FileBackedPluginDebugAuthStore(context, current)
-            processAuthStore = upgraded
-            return upgraded
-        }
-    }
-
-    /** Host/test injection point. The default process store is used otherwise. */
-    fun setAuthStoreForHost(store: PluginDebugAuthStore) {
-        authStore = store
-        authUpgraded = true
-        val pluginBridge = bridge
-        if (pluginBridge != null) {
-            authManager = PluginDebugAuthManager(pluginBridge, authStore)
-        }
     }
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
-        // R004-FF001 (design §3.1, plan A lazy upgrade): the first attach that
-        // finds the process store still untouched (initial InMemory, no host
-        // injection) swaps in a FileBacked decorator over the same working
-        // set — tokens survive app restarts (overlay-install keeps filesDir),
-        // pending stays memory-only. Idempotent: subsequent attaches and
-        // post-injection attaches keep the current store.
-        if (!authUpgraded) {
-            authStore = upgradeProcessStore(binding.applicationContext)
-            authUpgraded = true
-            // Zero-copy migration: the FileBacked store wraps the pre-upgrade
-            // InMemory working set as its delegate — flush it to disk once.
-            (authStore as? FileBackedPluginDebugAuthStore)?.persistNow()
-        } else {
-            authStore = processAuthStore
-        }
+        // R008-BF015: the authorization store/manager assembly was removed
+        // with the native authorization implementation — attach only wires
+        // the channel, bridge and registry.
         attachChannel(binding.binaryMessenger, Executor { command ->
             android.os.Handler(android.os.Looper.getMainLooper()).post(command)
         })
@@ -129,7 +88,6 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
         channel = methodChannel
         scope = pluginScope
         bridge = pluginBridge
-        authManager = PluginDebugAuthManager(pluginBridge, authStore)
         registry = DartCapabilityRegistry(pluginBridge)
         routes = EngineChannelRoutes.attach(messengerKey, methodChannel, this, mainExecutor)
     }
@@ -158,7 +116,6 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
         channel = null
         registry = null
         bridge = null
-        authManager = null
         scope = null
         ownsPlane = false
         val closes = pendingCloses.keys.toMutableList()
@@ -186,9 +143,8 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         val pluginBridge = bridge
         val pluginRegistry = registry
-        val pluginAuth = authManager
         val pluginScope = scope
-        if (pluginBridge == null || pluginRegistry == null || pluginAuth == null || pluginScope == null) {
+        if (pluginBridge == null || pluginRegistry == null || pluginScope == null) {
             result.error("not_attached", "plugin detached", null)
             return
         }
@@ -317,22 +273,27 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
                 val port = call.argument<Int>("port") ?: 0
                 @Suppress("UNCHECKED_CAST")
                 val appMeta = call.argument<Map<String, Any?>>("appMeta")
-                // R006: optional authPolicy. Absent keeps the default policy
-                // (byte-compatible with 0.5.1); an unknown value fails fast
-                // BEFORE the plane is started — no silent fallback (D5).
-                val authPolicy = call.argument<String>(ChannelProtocol.AUTH_POLICY)
-                    ?: ChannelProtocol.AUTH_POLICY_DEFAULT
-                if (authPolicy !in ChannelProtocol.AUTH_POLICY_VALUES) {
+                // R008-BF015 transitional: the native authorization was
+                // removed, so ANY explicit non-null authPolicy (default,
+                // auto, none — or any unknown string) fails fast with
+                // `unsupported_auth_policy` BEFORE ensurePlane, and no plane
+                // starts. Rejecting `none` too avoids silently degrading
+                // into a no-auth plane that pretends the request was honored
+                // (DEC-R008-05); the Dart API removal lands in BF021.
+                if (call.hasArgument(ChannelProtocol.AUTH_POLICY) &&
+                    call.argument<Any>(ChannelProtocol.AUTH_POLICY) != null
+                ) {
                     result.error(
-                        ChannelProtocol.ERROR_INVALID_ARGUMENTS,
-                        "unknown authPolicy: $authPolicy",
+                        ChannelProtocol.ERROR_UNSUPPORTED_AUTH_POLICY,
+                        "authPolicy is no longer supported: " +
+                            call.argument<Any>(ChannelProtocol.AUTH_POLICY),
                         null,
                     )
                     return
                 }
                 pluginScope.launch {
                     try {
-                        val plane = ensurePlane(pluginScope, port, appMeta, authPolicy)
+                        val plane = ensurePlane(pluginScope, port, appMeta)
                         // Start-once join (R026): the Kotlin core guarantees the
                         // first call really binds and later calls join the
                         // cached result/failure — a carrier plane the Service
@@ -545,54 +506,11 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
             ChannelProtocol.CAPABILITY_INVOKE_RESULT, ChannelProtocol.CAPABILITY_STATE_RESULT ->
                 replyToDartCall(call, result, pluginBridge)
 
-            ChannelProtocol.AUTH_APPROVE -> {
-                val requestId = call.argument<String>("requestId")
-                if (requestId == null) {
-                    result.error("invalid_request", "missing requestId", null)
-                    return
-                }
-                try {
-                    result.success(
-                        pluginAuth.approve(
-                            requestId,
-                            call.argument<Int>("ttlSeconds"),
-                            call.argument<String>("clientLabel"),
-                        ),
-                    )
-                } catch (e: IllegalArgumentException) {
-                    result.error("invalid_request", e.message, null)
-                }
-            }
-
-            ChannelProtocol.AUTH_DENY -> {
-                val requestId = call.argument<String>("requestId")
-                if (requestId == null) {
-                    result.error("invalid_request", "missing requestId", null)
-                    return
-                }
-                try {
-                    pluginAuth.deny(requestId, call.argument<String>("reason"))
-                    result.success(null)
-                } catch (e: IllegalArgumentException) {
-                    result.error("invalid_request", e.message, null)
-                }
-            }
-
-            ChannelProtocol.AUTH_REVOKE -> {
-                try {
-                    pluginAuth.revoke(
-                        call.argument<String>("tokenId"),
-                        call.argument<Boolean>("all") ?: false,
-                    )
-                    result.success(null)
-                } catch (e: IllegalArgumentException) {
-                    result.error("invalid_request", e.message, null)
-                }
-            }
-
-            ChannelProtocol.AUTH_STATUS -> {
-                result.success(pluginAuth.status(call.argument<String>("requestId")))
-            }
+            // R008-BF015: auth.approve|deny|revoke|status intentionally have
+            // no handler anymore — legacy Dart callers land in the
+            // `notImplemented` default below (Dart: MissingPluginException),
+            // a loud failure instead of a silent stub. The Dart-side API
+            // removal is BF021's scope.
 
             else -> result.notImplemented()
         }
@@ -677,15 +595,12 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
         pluginScope: CoroutineScope,
         port: Int,
         appMeta: Map<String, Any?>?,
-        authPolicy: String,
     ): ControlPlane {
         // R026 (design §1.2): a Service-mounted carrier plane is JOINED, not
         // replaced — but the Dart-side identity fields are post-injected via
         // updateAppMeta so /hello carries them (C2). A null appMeta keeps the
         // plane's existing one (a late join without identity must not wipe
         // what the Service set).
-        // R006: the policy of an already-mounted plane is immutable — a JOIN
-        // never rebuilds its auth manager (start-time assembly semantics).
         PlaneCarrier.plane?.let {
             it.updateAppMeta(appMeta?.let { meta -> { meta } })
             return it
@@ -693,20 +608,10 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
         // Fallback self-mount (JVM / no-carrier). The Dart-requested port is
         // passed through to the transport (C4): port=0 keeps the OS-pick
         // semantics, an explicit port pins the bind.
-        // R006 (design §4.2): three-policy assembly. `default` keeps the
-        // attach-time authManager; `auto` rebuilds it over the same bridge/
-        // store with autoApprove=true; `none` mounts with no auth gate.
-        val manager = when (authPolicy) {
-            ChannelProtocol.AUTH_POLICY_NONE -> null
-            ChannelProtocol.AUTH_POLICY_AUTO -> {
-                val pluginBridge = bridge
-                    ?: throw IllegalStateException("bridge not attached for authPolicy=auto")
-                PluginDebugAuthManager(pluginBridge, authStore, autoApprove = true)
-            }
-            else -> authManager
-        }
+        // R008-BF015: there is no authorization assembly anymore — the
+        // fallback always mounts an unguarded plane (DEC-R008-01/02).
         val transport = HttpSseTransport(pluginScope, port)
-        val plane = PlaneCarrier.mount(transport, pluginScope, manager) { appMeta ?: emptyMap() }
+        val plane = PlaneCarrier.mount(transport, pluginScope) { appMeta ?: emptyMap() }
         ownsPlane = true
         return plane
     }

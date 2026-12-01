@@ -43,13 +43,6 @@ class DebugControlPlanePluginOwnershipTest {
         DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("bridge").apply {
             isAccessible = true; set(plugin, bridge)
         }
-        val authStore = InMemoryPluginDebugAuthStore()
-        DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("authStore").apply {
-            isAccessible = true; set(plugin, authStore)
-        }
-        DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("authManager").apply {
-            isAccessible = true; set(plugin, PluginDebugAuthManager(bridge, authStore))
-        }
         DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("registry").apply {
             isAccessible = true; set(plugin, DartCapabilityRegistry(bridge))
         }
@@ -214,13 +207,15 @@ class DebugControlPlanePluginOwnershipTest {
     }
 
     @Test
-    fun `carrier plane can be mounted with plugin auth manager`() = runBlocking {
+    fun `carrier plane mounts without an auth gate`() = runBlocking {
+        // R008-BF015: PlaneCarrier.mount takes no authorization manager —
+        // the mounted carrier has no gate: /auth/* falls to the default 404
+        // and no auth.request reverse callback can ever be emitted.
         PlaneCarrier.unmount()
         val authChannel = FakeMethodChannel()
-        val authBridge = NativeControlPlaneBridge(authChannel, FakeMethodChannel.scope)
-        val authManager = PluginDebugAuthManager(authBridge, InMemoryPluginDebugAuthStore())
+        NativeControlPlaneBridge(authChannel, FakeMethodChannel.scope)
         val transport = FakeTransport()
-        PlaneCarrier.mount(transport, FakeMethodChannel.scope, authManager)
+        PlaneCarrier.mount(transport, FakeMethodChannel.scope)
 
         val result = PlaneCarrier.plane!!.dispatch(
             RouteRequest(
@@ -230,8 +225,9 @@ class DebugControlPlanePluginOwnershipTest {
             ),
         )
 
-        assertTrue(result is RouteResult.Ok)
-        assertEquals(ChannelProtocol.AUTH_REQUEST, authChannel.invokes.single().method)
-        assertEquals("devtool", authChannel.invokes.single().arguments["clientLabel"])
+        assertTrue(result is RouteResult.Error)
+        assertEquals(404, (result as RouteResult.Error).statusCode)
+        assertEquals("not_found", result.code)
+        assertTrue("no auth.request callback may be emitted", authChannel.invokes.isEmpty())
     }
 }

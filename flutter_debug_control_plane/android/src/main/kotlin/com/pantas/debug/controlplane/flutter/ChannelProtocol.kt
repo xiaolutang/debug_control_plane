@@ -138,6 +138,15 @@ object ChannelProtocol {
      */
     const val ERROR_INVALID_ARGUMENTS = "invalid_arguments"
 
+    /**
+     * R008-BF015: the native authorization implementation was removed — any
+     * explicit non-null `authPolicy` on plane.start fails fast with this code
+     * before the plane mounts (transitional until BF021 removes the Dart API
+     * and the AUTH_* constants). The Dart-side mirror of this constant lands
+     * with BF021's cleanup.
+     */
+    const val ERROR_UNSUPPORTED_AUTH_POLICY = "unsupported_auth_policy"
+
     // -----------------------------------------------------------------------
     // authPolicy (R006): plane.start optional argument + wire values
     // -----------------------------------------------------------------------

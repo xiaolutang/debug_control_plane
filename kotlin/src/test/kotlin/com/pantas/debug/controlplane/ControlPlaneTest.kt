@@ -478,49 +478,18 @@ class ControlPlaneTest {
     }
 
     @Test
-    fun dispatch_authDeniedBeforeSelectorLookupGoneExpiredOrPathMatch() {
-        val auth = object : DebugAuthManager {
-            var authorizeCalls = 0
-            override suspend fun authorize(request: DebugAuthRequest): DebugAuthDecision {
-                authorizeCalls += 1
-                return DebugAuth.invalidToken()
-            }
-
-            override suspend fun helloAuthState(token: String?): Map<String, Any?> = emptyMap()
+    fun dispatch_authEndpointsAre404NotFound() {
+        // R008-BF015: the legacy authorization routes were removed together
+        // with the auth gate — POST /auth/* now falls through to the default
+        // 404 `not_found` (same shape the hub branch already used).
+        for (segment in listOf("request", "status", "claim")) {
+            val result = post("/auth/$segment", mapOf("clientNonce" to "n"))
+            assertTrue("expected error for /auth/$segment, got $result", result is RouteResult.Error)
+            val error = result as RouteResult.Error
+            assertEquals(404, error.statusCode)
+            assertEquals("not_found", error.code)
+            assertEquals("Endpoint was not found.", error.message)
         }
-        val planeWithAuth = ControlPlane(transport = transport, scope = scope, authManager = auth)
-        val counting = object : FakeCapability(
-            "shared",
-            resources = listOf(Resource("GET", listOf("exists"))),
-            scope = CapabilityScope.page("page-a"),
-        ) {
-            var calls = 0
-            override suspend fun handleResource(resource: Resource, context: RouteContext): Map<String, Any?> {
-                calls += 1
-                return super.handleResource(resource, context)
-            }
-        }
-        planeWithAuth.register(counting)
-
-        val result = runBlocking {
-            planeWithAuth.dispatch(
-                RouteRequest(
-                    method = "GET",
-                    segments = listOf("exists"),
-                    headers = mapOf(
-                        "X-DCP-Capability-Id" to "shared",
-                        "X-DCP-Capability-Scope" to "page",
-                        "X-DCP-Page-Id" to "missing",
-                        "X-DCP-Scope-Revision" to "999",
-                    ),
-                ),
-            )
-        } as RouteResult.Error
-
-        assertEquals(401, result.statusCode)
-        assertEquals("invalid_token", result.code)
-        assertEquals(1, auth.authorizeCalls)
-        assertEquals(0, counting.calls)
     }
 
     @Test

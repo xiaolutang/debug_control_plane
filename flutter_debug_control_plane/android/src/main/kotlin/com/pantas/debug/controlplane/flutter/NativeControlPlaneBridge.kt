@@ -11,7 +11,6 @@ import com.pantas.debug.controlplane.HubEventSubscription
 import com.pantas.debug.controlplane.Transport
 import com.pantas.debug.controlplane.CapabilityScopeType
 import com.pantas.debug.controlplane.ControlPlane
-import com.pantas.debug.controlplane.DebugAuthManager
 import com.pantas.debug.controlplane.DebugEvent
 import com.pantas.debug.controlplane.HttpSseTransport
 import com.pantas.debug.controlplane.RouteContext
@@ -246,9 +245,9 @@ open class NativeControlPlaneBridge(
     )
 
     /**
-     * Fire-and-forget auth pending signal. Auth lifecycle is owned by the
-     * native auth manager, so this must not use the capability pending map,
-     * fill-in methods, or 30s capability reverse-invoke timeout.
+     * Fire-and-forget hub state signal. Lifecycle is owned by the shared hub
+     * session, so this must not use the capability pending map, fill-in
+     * methods, or 30s capability reverse-invoke timeout.
      */
     internal fun publishHubState(state: Map<String, Any?>, isCurrent: () -> Boolean) {
         mainExecutor.execute {
@@ -256,25 +255,11 @@ open class NativeControlPlaneBridge(
         }
     }
 
-    fun requestAuthorization(args: Map<String, Any?>) {
-        val wireArgs = args.toFlutterWire()
-        try {
-            mainExecutor.execute {
-                try {
-                    channel.invokeMethod(ChannelProtocol.AUTH_REQUEST, wireArgs, object : MethodChannel.Result {
-                        override fun success(result: Any?) = Unit
-                        override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) = Unit
-                        override fun notImplemented() = Unit
-                    })
-                } catch (_: Throwable) {
-                    // Same detach-safety contract as executor rejection.
-                }
-            }
-        } catch (_: Throwable) {
-            // Detach/executor rejection must not corrupt pending auth state or
-            // crash the app. The manager still exposes status/claim outcomes.
-        }
-    }
+    // R008-BF015: `requestAuthorization` (the native -> Dart `auth.request`
+    // reverse callback) was removed together with the authorization
+    // implementation — no auth callback can be emitted anymore. The
+    // [ChannelProtocol.AUTH_REQUEST] wire constant stays until BF021 cleans
+    // up the Dart side.
 
     private suspend fun reverseInvoke(method: String, args: Map<String, Any?>): Map<String, Any?> {
         val reqId = nextReqId.getAndIncrement()
@@ -512,9 +497,8 @@ object PlaneCarrier {
     fun mount(
         transport: Transport,
         scope: CoroutineScope,
-        authManager: DebugAuthManager? = null,
         appMeta: (suspend () -> Map<String, Any?>)? = null,
-    ): ControlPlane = ControlPlane(transport, scope, appMeta, authManager).also { plane = it }
+    ): ControlPlane = ControlPlane(transport, scope, appMeta).also { plane = it }
 
     /** Service advertises its already-running connection. The service retains stop authority. */
     @Synchronized

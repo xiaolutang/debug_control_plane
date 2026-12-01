@@ -1,10 +1,9 @@
 package com.pantas.debug.controlplane.flutter
 
-import com.pantas.debug.controlplane.DebugAuthDecision
-import com.pantas.debug.controlplane.DebugAuthRequest
-import com.pantas.debug.controlplane.DebugAuthRouteResult
 import com.pantas.debug.controlplane.RouteRequest
 import com.pantas.debug.controlplane.RouteResult
+import java.net.HttpURLConnection
+import java.net.URL
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -17,25 +16,23 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * R006-BF001: authPolicy channel plumbing + three-policy assembly +
- * fail-fast + autoApprove behavior (test design K1-K8).
+ * R008-BF015: transitional `authPolicy` semantics after the native
+ * authorization removal.
  *
- * K1/K2: absent / explicit `default` — fallback plane mounts with the
- *        attach-time auth manager (hello carries authRequired).
- * K3:    `auto` — the mounted plane's auth manager approves instantly.
- * K4:    `none` — the mounted plane has no auth gate (hello has no
- *        authRequired field; a tokenless sensitive route passes).
- * K5:    bogus value — invalid_arguments error, plane NOT mounted.
- * K6:    autoApprove=true manager — 202 with status=approved, token record in
- *        store, host notification still emitted (D4).
- * K7:    autoApprove=false control group — 202 with status=pending.
- * K8:    auto — claim returns the token; the token authorizes.
+ * T1: absent authPolicy — PLANE_START succeeds with a uri and the mounted
+ *     fallback plane carries NO auth gate: a real HTTP /hello answers 200
+ *     without authRequired/authStatus/authEndpoints and POST /auth/request
+ *     is the default 404 `not_found`.
+ * T2: any explicit non-null authPolicy (default, auto, none, or an unknown
+ *     string) — `result.error(unsupported_auth_policy)` fires BEFORE
+ *     ensurePlane, so the plane is never mounted. `none` is rejected too:
+ *     deleting the API must not degrade into a silent "none" that pretends
+ *     the removal happened (DEC-R008-05 migration boundary).
  */
 class PluginAuthPolicyTest {
 
     private lateinit var plugin: DebugControlPlaneFlutterPlugin
     private lateinit var channel: FakeMethodChannel
-    private lateinit var authStore: InMemoryPluginDebugAuthStore
     private lateinit var bridge: NativeControlPlaneBridge
 
     @Before
@@ -43,9 +40,9 @@ class PluginAuthPolicyTest {
         plugin = DebugControlPlaneFlutterPlugin()
         channel = FakeMethodChannel()
         bridge = NativeControlPlaneBridge(channel, FakeMethodChannel.scope)
-        authStore = InMemoryPluginDebugAuthStore()
         // Reflection wiring, same pattern as DebugControlPlaneFlutterPluginTest
-        // (no Flutter engine on the JVM).
+        // (no Flutter engine on the JVM). No auth assembly is injected: the
+        // plugin mounts the fallback plane without any authorization manager.
         DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("channel").apply {
             isAccessible = true; set(plugin, channel)
         }
@@ -55,12 +52,6 @@ class PluginAuthPolicyTest {
         DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("bridge").apply {
             isAccessible = true; set(plugin, bridge)
         }
-        DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("authStore").apply {
-            isAccessible = true; set(plugin, authStore)
-        }
-        DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("authManager").apply {
-            isAccessible = true; set(plugin, PluginDebugAuthManager(bridge, authStore))
-        }
         DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("registry").apply {
             isAccessible = true; set(plugin, DartCapabilityRegistry(bridge))
         }
@@ -68,6 +59,9 @@ class PluginAuthPolicyTest {
 
     @After
     fun tearDown() {
+        // The fallback plane owns a real HTTP transport — stop it before
+        // unmounting so no server thread outlives the test.
+        runBlocking { PlaneCarrier.plane?.stop() }
         PlaneCarrier.unmount()
     }
 
@@ -86,139 +80,111 @@ class PluginAuthPolicyTest {
         return result
     }
 
-    private suspend fun hello(): Map<String, Any?> {
+    private suspend fun helloBody(): Map<String, Any?> {
         val res = PlaneCarrier.plane!!.dispatch(
             RouteRequest(method = "GET", segments = listOf("hello")),
         ) as RouteResult.Ok
         return res.body
     }
 
-    // ---- K1 / K2: default policy assembly -----------------------------------
+    // ---- T1: absent authPolicy mounts an unguarded plane ---------------------
 
     @Test
-    fun `K1 absent authPolicy mounts fallback plane with default auth`() = runBlocking {
+    fun `T1 absent authPolicy starts unguarded plane over real http`() = runBlocking {
         val result = planeStart(emptyMap())
 
         assertNull(result.errorCode)
         assertNotNull("plane must be mounted", PlaneCarrier.plane)
-        val body = hello()
-        assertEquals(true, body["authRequired"])
-        assertEquals("authorization_required", body["authStatus"])
+        val uri = (result.successValue as Map<*, *>)["uri"] as String
+        assertNotNull(uri)
+        assertTrue("uri must be http: $uri", uri.startsWith("http://"))
+
+        // Dispatch-level gate assertions: /hello has no authorization fields
+        // and the legacy auth route is the default 404.
+        val body = helloBody()
+        assertFalse("hello must not carry authRequired", body.containsKey("authRequired"))
+        assertFalse("hello must not carry authStatus", body.containsKey("authStatus"))
+        assertFalse("hello must not carry authEndpoints", body.containsKey("authEndpoints"))
+        val auth = PlaneCarrier.plane!!.dispatch(
+            RouteRequest(method = "POST", segments = listOf("auth", "request"), body = mapOf("clientNonce" to "t1")),
+        ) as RouteResult.Error
+        assertEquals(404, auth.statusCode)
+        assertEquals("not_found", auth.code)
+
+        // Real-HTTP smoke over the actually bound fallback server: /hello is
+        // usable without any token and POST /auth/request answers 404.
+        val port = Regex(":(\\d+)/").find(uri)!!.groupValues[1].toInt()
+        val (helloStatus, helloText) = httpText("GET", port, "/hello")
+        assertEquals(200, helloStatus)
+        assertFalse(helloText.contains("authRequired"))
+        assertFalse(helloText.contains("authStatus"))
+        assertFalse(helloText.contains("authEndpoints"))
+        val (authStatus, authText) = httpText("POST", port, "/auth/request")
+        assertEquals(404, authStatus)
+        assertEquals("""{"ok":false,"code":"not_found","message":"Endpoint was not found."}""", authText)
     }
 
+    private fun httpText(method: String, port: Int, path: String): Pair<Int, String> {
+        val conn = URL("http://127.0.0.1:$port$path").openConnection() as HttpURLConnection
+        conn.requestMethod = method
+        conn.connectTimeout = 3000
+        conn.readTimeout = 5000
+        if (method == "POST") {
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.outputStream.use { it.write("{\"clientNonce\":\"t1\"}".toByteArray(Charsets.UTF_8)) }
+        }
+        return try {
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
+            code to text
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    // ---- T2: any non-null authPolicy fails fast, nothing mounts --------------
+
     @Test
-    fun `K2 explicit default policy is identical to absent`() = runBlocking {
+    fun `T2 default authPolicy is rejected as unsupported`() = runBlocking {
         val result = planeStart(mapOf(ChannelProtocol.AUTH_POLICY to ChannelProtocol.AUTH_POLICY_DEFAULT))
 
-        assertNull(result.errorCode)
-        assertNotNull(PlaneCarrier.plane)
-        val body = hello()
-        assertEquals(true, body["authRequired"])
+        assertEquals("unsupported_auth_policy", result.errorCode)
+        assertNull("plane must NOT be mounted", PlaneCarrier.plane)
     }
 
-    // ---- K3: auto policy ------------------------------------------------------
-
     @Test
-    fun `K3 auto policy assembles an autoApprove manager on the mounted plane`() = runBlocking {
+    fun `T2 auto authPolicy is rejected as unsupported`() = runBlocking {
         val result = planeStart(mapOf(ChannelProtocol.AUTH_POLICY to ChannelProtocol.AUTH_POLICY_AUTO))
 
-        assertNull(result.errorCode)
-        assertNotNull(PlaneCarrier.plane)
-
-        val auth = PlaneCarrier.plane!!.dispatch(
-            RouteRequest(
-                method = "POST",
-                segments = listOf("auth", "request"),
-                body = mapOf("clientNonce" to "k3-nonce", "clientLabel" to "devtool"),
-            ),
-        ) as RouteResult.Ok
-        assertEquals("auto must approve instantly", "approved", auth.body["status"])
-        // D4: the host audit notification is still emitted.
-        assertEquals(ChannelProtocol.AUTH_REQUEST, channel.invokes.single().method)
+        assertEquals("unsupported_auth_policy", result.errorCode)
+        assertNull(PlaneCarrier.plane)
     }
 
-    // ---- K4: none policy ------------------------------------------------------
-
     @Test
-    fun `K4 none policy mounts plane without an auth gate`() = runBlocking {
+    fun `T2 none authPolicy is rejected as unsupported not silently honored`() = runBlocking {
         val result = planeStart(mapOf(ChannelProtocol.AUTH_POLICY to ChannelProtocol.AUTH_POLICY_NONE))
 
-        assertNull(result.errorCode)
-        assertNotNull(PlaneCarrier.plane)
-        // No gate: /hello carries NO authRequired field (core null-authz semantics).
-        val body = hello()
-        assertFalse("none must drop authRequired", body.containsKey("authRequired"))
+        assertEquals("unsupported_auth_policy", result.errorCode)
+        assertNull("none must not mount an unguarded plane as if requested", PlaneCarrier.plane)
     }
 
-    // ---- K5: fail-fast on bogus values ---------------------------------------
-
     @Test
-    fun `K5 bogus authPolicy replies invalid_arguments and mounts nothing`() = runBlocking {
+    fun `T2 unknown authPolicy string is rejected as unsupported`() = runBlocking {
         val result = planeStart(mapOf(ChannelProtocol.AUTH_POLICY to "bogus"))
 
-        assertEquals(ChannelProtocol.ERROR_INVALID_ARGUMENTS, result.errorCode)
-        assertTrue(result.errorMessage!!.contains("bogus"))
-        assertNull("plane must NOT be mounted on an invalid policy", PlaneCarrier.plane)
-    }
-
-    // ---- K6 / K7 / K8: PluginDebugAuthManager autoApprove behavior -----------
-
-    @Test
-    fun `K6 autoApprove true returns approved stores token and still notifies host`() = runBlocking {
-        val manager = PluginDebugAuthManager(bridge, authStore, autoApprove = true)
-
-        val res = manager.requestAuthorization(
-            mapOf("clientNonce" to "k6-nonce", "clientLabel" to "devtool"),
-        ) as DebugAuthRouteResult.Ok
-
-        assertEquals(202, res.statusCode)
-        assertEquals("approved", res.body["status"])
-        val requestId = res.body["requestId"] as String
-        // Token record already issued into the store.
-        val pending = authStore.pending(requestId)!!
-        assertEquals("approved", pending.status)
-        assertNotNull(pending.tokenId)
-        assertNotNull("token record must be in the store", authStore.token(pending.tokenId!!))
-        // D4: audit notification still emitted to the host.
-        assertEquals(ChannelProtocol.AUTH_REQUEST, channel.invokes.single().method)
-
-        // Idempotent nonce replay: a second identical request returns the
-        // already-approved pending without throwing.
-        val replay = manager.requestAuthorization(
-            mapOf("clientNonce" to "k6-nonce", "clientLabel" to "devtool"),
-        ) as DebugAuthRouteResult.Ok
-        assertEquals("approved", replay.body["status"])
-        assertEquals(requestId, replay.body["requestId"])
+        assertEquals("unsupported_auth_policy", result.errorCode)
+        assertNull(PlaneCarrier.plane)
     }
 
     @Test
-    fun `K7 autoApprove false control group keeps pending`() = runBlocking {
-        val manager = PluginDebugAuthManager(bridge, authStore, autoApprove = false)
+    fun `T2 null authPolicy value behaves like absent and starts the plane`() = runBlocking {
+        // The Dart bridge omits the key when null; a present-but-null value is
+        // still "no explicit policy" — it must not fail fast.
+        val result = planeStart(mapOf(ChannelProtocol.AUTH_POLICY to null))
 
-        val res = manager.requestAuthorization(mapOf("clientNonce" to "k7-nonce"))
-            as DebugAuthRouteResult.Ok
-
-        assertEquals(202, res.statusCode)
-        assertEquals("pending", res.body["status"])
-        assertEquals(ChannelProtocol.AUTH_REQUEST, channel.invokes.single().method)
-    }
-
-    @Test
-    fun `K8 auto request then claim yields a working bearer token`() = runBlocking {
-        val manager = PluginDebugAuthManager(bridge, authStore, autoApprove = true)
-
-        val request = manager.requestAuthorization(
-            mapOf("clientNonce" to "k8-nonce", "clientLabel" to "devtool"),
-        ) as DebugAuthRouteResult.Ok
-        val requestId = request.body["requestId"] as String
-
-        val claim = manager.claimAuthorization(
-            mapOf("requestId" to requestId, "clientNonce" to "k8-nonce"),
-        ) as DebugAuthRouteResult.Ok
-        val token = claim.body["token"] as String
-        assertEquals("authorized", claim.body["status"])
-
-        val decision = manager.authorize(DebugAuthRequest("GET", listOf("state"), bearerToken = token))
-        assertTrue("auto-claimed token must authorize", decision is DebugAuthDecision.Authorized)
+        assertNull(result.errorCode)
+        assertNotNull(PlaneCarrier.plane)
     }
 }

@@ -382,70 +382,23 @@ class DebugControlPlaneFlutterPluginTest {
     }
 
     @Test
-    fun `auth dispatcher approves denies revokes and reports status`() = runBlocking {
-        val authManager = DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("authManager").let {
-            it.isAccessible = true
-            it.get(plugin) as PluginDebugAuthManager
+    fun `auth methods reply notImplemented after the authorization removal`() {
+        // R008-BF015: the auth.* handlers are gone — legacy Dart callers hit
+        // the channel's notImplemented default (Dart raises
+        // MissingPluginException) instead of a silent stub. The public Dart
+        // API removal itself lands in BF021.
+        for (method in listOf(
+            ChannelProtocol.AUTH_APPROVE,
+            ChannelProtocol.AUTH_DENY,
+            ChannelProtocol.AUTH_REVOKE,
+            ChannelProtocol.AUTH_STATUS,
+        )) {
+            val result = RecordingResult()
+            plugin.onMethodCall(methodCall(method, mapOf("requestId" to "legacy")), result)
+            assertTrue("$method must reply notImplemented", result.notImplementedFlag)
         }
-        authManager.requestAuthorization(
-            mapOf(
-                "clientNonce" to "nonce-1",
-                "clientLabel" to "devtool",
-                "requestedMethod" to "GET",
-                "requestedPath" to "/state",
-            ),
-        )
-        val requestId = (channel.invokes.single().arguments["requestId"] as String)
-
-        val approve = RecordingResult()
-        plugin.onMethodCall(
-            methodCall(
-                ChannelProtocol.AUTH_APPROVE,
-                mapOf("requestId" to requestId, "ttlSeconds" to 60, "clientLabel" to "host"),
-            ),
-            approve,
-        )
-        @Suppress("UNCHECKED_CAST")
-        val claim = approve.successValue as Map<String, Any?>
-        assertEquals("authorized", claim["status"])
-        assertNotNull(claim["token"])
-        assertNotNull(claim["tokenId"])
-
-        val status = RecordingResult()
-        plugin.onMethodCall(methodCall(ChannelProtocol.AUTH_STATUS, mapOf("requestId" to requestId)), status)
-        @Suppress("UNCHECKED_CAST")
-        val statusMap = status.successValue as Map<String, Any?>
-        assertEquals("approved", statusMap["status"])
-        assertNull("status must not leak token plaintext", statusMap["token"])
-
-        val revoke = RecordingResult()
-        plugin.onMethodCall(
-            methodCall(ChannelProtocol.AUTH_REVOKE, mapOf("tokenId" to claim["tokenId"])),
-            revoke,
-        )
-        assertNull(revoke.errorCode)
-
-        val deniedRequest = authManager.requestAuthorization(mapOf("clientNonce" to "nonce-2"))
-            as com.pantas.debug.controlplane.DebugAuthRouteResult.Ok
-        val deniedId = deniedRequest.body["requestId"] as String
-        val deny = RecordingResult()
-        plugin.onMethodCall(
-            methodCall(ChannelProtocol.AUTH_DENY, mapOf("requestId" to deniedId, "reason" to "cancelled")),
-            deny,
-        )
-        assertNull(deny.errorCode)
-        assertEquals("denied", authManager.status(deniedId)["status"])
-    }
-
-    @Test
-    fun `auth dispatcher validates missing request id and revoke target`() {
-        val approve = RecordingResult()
-        plugin.onMethodCall(methodCall(ChannelProtocol.AUTH_APPROVE, emptyMap()), approve)
-        assertEquals("invalid_request", approve.errorCode)
-
-        val revoke = RecordingResult()
-        plugin.onMethodCall(methodCall(ChannelProtocol.AUTH_REVOKE, emptyMap()), revoke)
-        assertEquals("invalid_request", revoke.errorCode)
+        // No auth.request reverse callback can originate from the bridge either.
+        assertTrue(channel.invokes.none { it.method == ChannelProtocol.AUTH_REQUEST })
     }
 
     // ---- R003-FF002: scope-aware payload handling (KD-2/KD-3) ----------------

@@ -574,7 +574,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
   ```
 - 改动理由/上下文：实现来源功能节点，接口及失败边界以已审查 design 和 test 设计为准，保持可独立验证。
 
-## R008-BF024：flutter_debug_control_plane/example/integration_test/hub_native_driver_test.dart — 构建真实 Flutter Android 测试宿主及原生连接 driver `⬜ 待处理`
+## R008-BF024：flutter_debug_control_plane/example/integration_test/hub_native_driver_test.dart — 构建真实 Flutter Android 测试宿主及原生连接 driver `🔧 进行中`
 
 - 文件: `flutter_debug_control_plane/example/integration_test/hub_native_driver_test.dart` + `.dev-flow/R008/test-overrides/R008-BF024/integration-flutter.sh` + `flutter_debug_control_plane/example/android/app/build.gradle.kts` + `python/tests/r008_flutter_driver_smoke.py`
 - 改动类型: 新建
@@ -585,7 +585,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: in_progress
 - sourceCapabilities: ["BF101", "BF102", "BF103", "BF104", "BF105", "BF106", "BF203", "BF204"]
 - sourceSlices: ["S01-connection", "S02-mcp"]
 - sourceDesigns: [".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md", ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"]
@@ -783,7 +783,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
   ```
 - 改动理由/上下文：实现来源功能节点，接口及失败边界以已审查 design 和 test 设计为准，保持可独立验证。
 
-## R008-BF015：kotlin/src/main/kotlin/com/pantas/debug/controlplane/DebugAuth.kt — 原子删除 Kotlin core 与 Android plugin 授权实现及 JVM 测试；过渡期保留通道常量并显式拒绝非空 authPolicy 为 unsupported_auth_policy，同步迁移受影响的 Flutter/Android 测试，BF021 再删 Dart API `⬜ 待处理`
+## R008-BF015：kotlin/src/main/kotlin/com/pantas/debug/controlplane/DebugAuth.kt — 原子删除 Kotlin core 与 Android plugin 授权实现及 JVM 测试；过渡期保留通道常量并显式拒绝非空 authPolicy 为 unsupported_auth_policy，同步迁移受影响的 Flutter/Android 测试，BF021 再删 Dart API `✅ 已完成`
 
 - 文件: `kotlin/src/main/kotlin/com/pantas/debug/controlplane/DebugAuth.kt` + `kotlin/src/main/kotlin/com/pantas/debug/controlplane/ControlPlane.kt` + `kotlin/src/main/kotlin/com/pantas/debug/controlplane/ControlPlaneServer.kt` + `kotlin/src/main/kotlin/com/pantas/debug/controlplane/HttpSseTransport.kt` + `kotlin/src/test/kotlin/com/pantas/debug/controlplane/DebugAuthTest.kt` + `kotlin/src/test/kotlin/com/pantas/debug/controlplane/ControlPlaneAuthTest.kt` + `kotlin/src/test/kotlin/com/pantas/debug/controlplane/ControlPlaneTest.kt` + `kotlin/src/test/kotlin/com/pantas/debug/controlplane/SseAndRoutingIntegrationTest.kt` + `flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/PluginDebugAuth.kt` + `flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt` + `flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/NativeControlPlaneBridge.kt` + `flutter_debug_control_plane/android/src/test/kotlin/com/pantas/debug/controlplane/flutter/PluginAuthPolicyTest.kt` + `flutter_debug_control_plane/android/src/test/kotlin/com/pantas/debug/controlplane/flutter/PluginDebugAuthManagerTest.kt` + `flutter_debug_control_plane/android/src/test/kotlin/com/pantas/debug/controlplane/flutter/PluginDebugAuthStorePersistenceTest.kt` + `flutter_debug_control_plane/android/src/test/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPluginTest.kt` + `flutter_debug_control_plane/android/src/test/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlanePluginOwnershipTest.kt` + `flutter_debug_control_plane/test/auth_policy_test.dart` + `.dev-flow/R008/test-overrides/R008-BF015/unit-android.sh` + `.dev-flow/R008/test-overrides/R008-BF015/unit-flutter.sh`
 - 改动类型: 修改
@@ -794,7 +794,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF302", "BF303", "BF304", "BF305"]
 - sourceSlices: ["S03-migration"]
 - sourceDesigns: [".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md", ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"]
