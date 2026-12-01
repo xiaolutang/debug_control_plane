@@ -1,1 +1,1 @@
-/Users/shzj/txl/ai_rules/rules/skill-acceptance-checklist.md
+../../ai_rules/rules/skill-acceptance-checklist.md

@@ -1,1 +1,1 @@
-/Users/shzj/txl/ai_rules/rules/project-spec-template.md
+../../ai_rules/rules/project-spec-template.md

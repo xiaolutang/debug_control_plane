@@ -1,1 +1,1 @@
-/Users/shzj/txl/ai_rules/scripts/update-checkpoint.sh
+../../ai_rules/scripts/update-checkpoint.sh

@@ -1,1 +1,1 @@
-/Users/shzj/txl/ai_rules/scripts/xlfoundry-stage-timing.sh
+../../ai_rules/scripts/xlfoundry-stage-timing.sh

@@ -1,1 +1,1 @@
-/Users/shzj/txl/ai_rules/scripts/xlfoundry-preflight.sh
+../../ai_rules/scripts/xlfoundry-preflight.sh

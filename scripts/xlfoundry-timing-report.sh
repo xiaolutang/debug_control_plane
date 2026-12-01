@@ -1,1 +1,1 @@
-/Users/shzj/txl/ai_rules/scripts/xlfoundry-timing-report.sh
+../../ai_rules/scripts/xlfoundry-timing-report.sh

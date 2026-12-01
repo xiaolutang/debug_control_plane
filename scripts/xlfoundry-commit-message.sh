@@ -1,1 +1,1 @@
-/Users/shzj/txl/ai_rules/scripts/xlfoundry-commit-message.sh
+../../ai_rules/scripts/xlfoundry-commit-message.sh
