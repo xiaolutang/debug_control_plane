@@ -38,16 +38,11 @@ class ChannelProtocolAlignmentTest {
         expectWire(ChannelProtocol.EVENTS_EMIT, "kMethodEventsEmit", "events.emit")
         expectWire(ChannelProtocol.CAPABILITY_STATE_UPDATE, "kMethodCapabilityStateUpdate", "capability.state.update")
         expectWire(ChannelProtocol.CAPABILITY_INVOKE_RESULT, "kMethodCapabilityInvokeResult", "capability.invoke.result")
-        expectWire(ChannelProtocol.AUTH_APPROVE, "kMethodAuthApprove", "auth.approve")
-        expectWire(ChannelProtocol.AUTH_DENY, "kMethodAuthDeny", "auth.deny")
-        expectWire(ChannelProtocol.AUTH_REVOKE, "kMethodAuthRevoke", "auth.revoke")
-        expectWire(ChannelProtocol.AUTH_STATUS, "kMethodAuthStatus", "auth.status")
     }
 
     @Test
     fun `reverse invokes aligned`() {
         expectWire(ChannelProtocol.CAPABILITY_INVOKE, "kMethodCapabilityInvoke", "capability.invoke")
-        expectWire(ChannelProtocol.AUTH_REQUEST, "kMethodAuthRequest", "auth.request")
         expectWire(ChannelProtocol.CAPABILITY_STATE_PULL, "kMethodCapabilityStatePull", "capability.state.pull")
         expectWire(ChannelProtocol.CAPABILITY_STATE_RESULT, "kMethodCapabilityStateResult", "capability.state.result")
     }
@@ -96,10 +91,9 @@ class ChannelProtocolAlignmentTest {
 
     @Test
     fun `legacy auth policy aligned`() {
-        expectWire(ChannelProtocol.AUTH_POLICY, "kAuthPolicyArgName", "authPolicy")
-        expectWire(ChannelProtocol.AUTH_POLICY_DEFAULT, "kAuthPolicyDefault", "default")
-        expectWire(ChannelProtocol.AUTH_POLICY_AUTO, "kAuthPolicyAuto", "auto")
-        expectWire(ChannelProtocol.AUTH_POLICY_NONE, "kAuthPolicyNone", "none")
+        // R008-BF021 removed the Dart-side auth wire family; the Kotlin
+        // constants are Kotlin-only now and are no longer asserted against
+        // the Dart source. ERROR_INVALID_ARGUMENTS remains a shared error code.
         expectWire(ChannelProtocol.ERROR_INVALID_ARGUMENTS, "kErrorCodeInvalidArguments", "invalid_arguments")
     }
 }

@@ -1,0 +1,88 @@
+---
+type: test-log
+task_id: R008-BF021
+layer: unit
+domain: flutter
+run_at: 2026-12-01T02:43:53Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R008-BF021 (unit.flutter)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.unit.flutter
+
+## Test Command Source
+- path: .dev-flow/R008/test-overrides/R008-BF021/unit-flutter.sh
+- command: bash .dev-flow/R008/test-overrides/R008-BF021/unit-flutter.sh
+
+## Setup
+- command: （跳过）
+- exit: N/A
+
+## Test
+- command: bash .dev-flow/R008/test-overrides/R008-BF021/unit-flutter.sh
+- exit: 0
+- passed: 33
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+(cd /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r008-flutter.rElVVrU3/flutter_debug_control_plane/android && /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r008-flutter.rElVVrU3/kotlin/gradlew --console=plain testDebugUnitTest --tests com.pantas.debug.controlplane.flutter.ChannelProtocolAlignmentTest -PflutterDebugJar=/Users/tangxiaolu/.gradle/caches/modules-2/files-2.1/io.flutter/flutter_embedding_debug/1.0.0-a10d8ac38de835021c8d2f920dbf50a920ccc030/959bcd2039e34cb567dd642ac1a4e8f3a392811c/flutter_embedding_debug-1.0.0-a10d8ac38de835021c8d2f920dbf50a920ccc030.jar)
+Configuration on demand is an incubating feature.
+Invalid https.proxyPort '', using default 443
+> Task :kotlin:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :preBuild UP-TO-DATE
+> Task :preDebugBuild UP-TO-DATE
+> Task :generateDebugResValues
+> Task :generateDebugResources
+> Task :packageDebugResources
+> Task :kotlin:processResources NO-SOURCE
+> Task :preDebugUnitTestBuild UP-TO-DATE
+> Task :javaPreCompileDebug
+> Task :parseDebugLocalResources
+> Task :javaPreCompileDebugUnitTest
+> Task :generateDebugRFile
+> Task :generateDebugUnitTestStubRFile
+> Task :kotlin:compileKotlin
+> Task :kotlin:compileJava NO-SOURCE
+> Task :kotlin:classes UP-TO-DATE
+> Task :kotlin:jar
+
+> Task :compileDebugKotlin
+w: file:///private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r008-flutter.rElVVrU3/flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/NativeControlPlaneBridge.kt:410:5 This is a kotlinx.coroutines API that is not intended to be inherited from, as the library may handle predefined instances of this in a special manner. This will be an error in a future release. If you need to inherit from this, please describe your use case in https://github.com/Kotlin/kotlinx.coroutines/issues, so that we can provide a stable API for inheritance. 
+
+> Task :compileDebugJavaWithJavac NO-SOURCE
+> Task :bundleLibRuntimeToJarDebug
+> Task :processDebugJavaRes
+> Task :bundleLibCompileToJarDebug
+> Task :compileDebugUnitTestKotlin
+> Task :compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :processDebugUnitTestJavaRes
+> Task :testDebugUnitTest
+
+BUILD SUCCESSFUL in 4s
+17 actionable tasks: 17 executed
+
+PASS Kotlin ChannelProtocolAlignmentTest: 7 tests, 0 failed (isolated workspace, embedding jar)
+376accaed71691437e63a6f426dd556cd6095e2592899899c7c1d390fd09d7bf  dart/pubspec.lock
+absent  dart/pubspec_overrides.yaml
+9470ae0bab7057b95cfcbbdfc98b8578bfe8ea297b49e2dc84ac264cd0cbdbb7  flutter_debug_control_plane/pubspec.lock
+absent  flutter_debug_control_plane/pubspec_overrides.yaml
+a0e33c83684be7b586dfff500c287902642af8ba35cc8fb6067a120d5f840d9c  flutter_debug_control_plane/example/pubspec.lock
+absent  flutter_debug_control_plane/example/pubspec_overrides.yaml
+PASS temporary workspace removed; source locks and overrides verified against pre-run snapshot
+== R008-BF021 unit.flutter summary (same single log) ==
+SUMMARY dart:    106 passed, 0 failed (Flutter test events)
+SUMMARY plugin:  71 passed, 0 failed (Flutter test events)
+SUMMARY example: 33 passed, 0 failed (Flutter test events)
+SUMMARY kotlin ChannelProtocolAlignmentTest (gradle compensation, C3): 7 tests, 0 failed (isolated workspace, embedding jar)
+```

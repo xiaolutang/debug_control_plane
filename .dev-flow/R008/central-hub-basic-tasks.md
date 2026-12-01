@@ -821,7 +821,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
   ```
 - 改动理由/上下文：实现来源功能节点，接口及失败边界以已审查 design 和 test 设计为准，保持可独立验证。
 
-## R008-BF021：dart/lib/src/debug_auth.dart — 原子删除 Dart core 和 Flutter Dart 的授权公开 API、store、导出、example 授权 UI 与受影响测试，保留显式 legacy HTTP 无授权 `⬜ 待处理`
+## R008-BF021：dart/lib/src/debug_auth.dart — 原子删除 Dart core 和 Flutter Dart 的授权公开 API、store、导出、example 授权 UI 与受影响测试，保留显式 legacy HTTP 无授权 `✅ 已完成`
 
 - 文件: `dart/lib/src/debug_auth.dart` + `dart/lib/src/debug_auth_store.dart` + `dart/lib/src/control_plane.dart` + `dart/lib/debug_control_plane.dart` + `dart/test/control_plane_auth_test.dart` + `dart/test/debug_auth_test.dart` + `dart/test/debug_auth_store_test.dart` + `flutter_debug_control_plane/lib/src/auth_policy.dart` + `flutter_debug_control_plane/lib/src/native_control_plane_bridge.dart` + `flutter_debug_control_plane/lib/src/channel_protocol.dart` + `flutter_debug_control_plane/lib/flutter_debug_control_plane.dart` + `flutter_debug_control_plane/test/auth_policy_test.dart` + `flutter_debug_control_plane/example/lib/src/auth_dialog.dart` + `flutter_debug_control_plane/example/integration_test/auth_acceptance_test.dart` + `flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/ChannelProtocol.kt` + `dart/lib/src/http_sse_transport.dart` + `dart/test/control_plane_test.dart` + `dart/test/http_sse_transport_test.dart` + `dart/test/golden_fixture_test.dart` + `flutter_debug_control_plane/test/channel_protocol_alignment_test.dart` + `flutter_debug_control_plane/test/native_control_plane_bridge_test.dart` + `flutter_debug_control_plane/example/lib/main.dart` + `flutter_debug_control_plane/example/lib/src/acceptance_plane.dart` + `flutter_debug_control_plane/example/lib/src/acceptance_plane_host.dart` + `flutter_debug_control_plane/example/lib/src/acceptance_controller.dart` + `flutter_debug_control_plane/example/lib/src/android_native_plane.dart` + `flutter_debug_control_plane/example/integration_test/acceptance_pytest_driver_test.dart` + `flutter_debug_control_plane/example/integration_test/acceptance_integration_test.dart` + `flutter_debug_control_plane/example/test/acceptance_plane_test.dart` + `flutter_debug_control_plane/example/test/acceptance_controller_test.dart` + `.dev-flow/R008/test-overrides/R008-BF021/unit-flutter.sh`
 - 改动类型: 修改
@@ -832,7 +832,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF302", "BF303", "BF304", "BF305"]
 - sourceSlices: ["S03-migration"]
 - sourceDesigns: [".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md", ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"]

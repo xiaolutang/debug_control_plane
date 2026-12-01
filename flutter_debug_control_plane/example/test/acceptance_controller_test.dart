@@ -17,8 +17,8 @@ class _DualChannelFakeHost implements PlaneHost {
       timestamp: DateTime.now(),
       method: 'GET',
       route: route,
-      authResult: 'allowed',
       statusCode: 200,
+      result: 'allowed',
     ));
   }
 
@@ -38,24 +38,6 @@ class _DualChannelFakeHost implements PlaneHost {
   void setOnRequestLog(AcceptanceRequestLogSink? sink) {
     _sink = sink;
   }
-
-  @override
-  Future<void> approvePending(String requestId) async {}
-
-  @override
-  Future<void> denyPending(String requestId) async {}
-
-  @override
-  bool get tokenPresent => false;
-
-  @override
-  Future<void> clearToken() async {}
-
-  @override
-  bool get canExpireToken => false;
-
-  @override
-  void expireToken() {}
 }
 
 /// Host whose start() only completes when the test lets it, counting calls.
@@ -83,28 +65,28 @@ class _GatedFakeHost implements PlaneHost {
 
   @override
   void setOnRequestLog(AcceptanceRequestLogSink? sink) {}
+}
+
+/// Host whose start() always fails.
+class _FailingFakeHost implements PlaneHost {
+  @override
+  late final AcceptancePlane plane = AcceptancePlane();
 
   @override
-  Future<void> approvePending(String requestId) async {}
+  Future<Uri?> start() async => throw StateError('bind failed');
 
   @override
-  Future<void> denyPending(String requestId) async {}
+  Future<void> stop() async {}
 
   @override
-  bool get tokenPresent => false;
+  int get capabilityCount => 4;
 
   @override
-  Future<void> clearToken() async {}
-
-  @override
-  bool get canExpireToken => false;
-
-  @override
-  void expireToken() {}
+  void setOnRequestLog(AcceptanceRequestLogSink? sink) {}
 }
 
 void main() {
-  group('AcceptanceController state machine', () {
+  group('AcceptanceController lifecycle', () {
     late AcceptanceController controller;
 
     setUp(() async {
@@ -124,144 +106,54 @@ void main() {
       expect(controller.planeRunning, isTrue);
     });
 
-    test('2. unauthorized request drives pending with requestId/clientLabel',
+    test('7. requestLog appends entries with route/statusCode/result',
         () async {
-      await controller.simulateAuthRequest(clientLabel: 'desktop-cli');
-      await Future<void>.delayed(Duration.zero);
-      expect(controller.authState, AcceptanceAuthState.pending);
-      expect(controller.pendingRequestId, isNotNull);
-      expect(
-          controller.pendingRequestIds, contains(controller.pendingRequestId));
-      expect(controller.pendingClientLabel, 'desktop-cli');
-    });
-
-    test('3. idle -> pending -> approved', () async {
-      expect(controller.authState, AcceptanceAuthState.idle);
-      await controller.simulateAuthRequest();
-      await Future<void>.delayed(Duration.zero);
-      await controller.approvePending();
-      await Future<void>.delayed(Duration.zero);
-      expect(controller.authState, AcceptanceAuthState.approved);
-    });
-
-    test('4. pending -> denied', () async {
-      await controller.simulateAuthRequest();
-      await Future<void>.delayed(Duration.zero);
-      await controller.denyPending();
-      await Future<void>.delayed(Duration.zero);
-      expect(controller.authState, AcceptanceAuthState.denied);
-    });
-
-    test('5. clearToken sets cleared and tokenPresent=false', () async {
-      // Issue a token via approve + claim path.
-      await controller.simulateAuthRequest();
-      await Future<void>.delayed(Duration.zero);
-      await controller.approvePending();
-      await controller.plane.authManager.claimAuthorization(
-        <String, Object?>{'requestId': controller.pendingRequestId},
+      // The auto-start on the real Dart plane already logged plane_started.
+      final startEntry = controller.requestLog.firstWhere(
+        (e) => e.route == '/plane/start' && e.result == 'plane_started',
       );
-      await Future<void>.delayed(Duration.zero);
-      expect(controller.tokenPresent, isTrue);
+      expect(startEntry.statusCode, 200);
+      expect(startEntry.method, 'SYSTEM');
 
-      controller.clearToken();
-      expect(controller.authState, AcceptanceAuthState.cleared);
-      expect(controller.tokenPresent, isFalse);
-      expect(
-        controller.requestLog.any((e) => e.authResult == 'cleared'),
-        isTrue,
-      );
-    });
-
-    test('6. expireToken then sensitive request yields token_expired',
-        () async {
-      await controller.simulateAuthRequest();
-      await Future<void>.delayed(Duration.zero);
-      await controller.approvePending();
-      await controller.plane.authManager.claimAuthorization(
-        <String, Object?>{'requestId': controller.pendingRequestId},
-      );
-      await Future<void>.delayed(Duration.zero);
-      expect(controller.tokenPresent, isTrue);
-
-      controller.expireToken();
-      await controller.simulateSensitiveRequest();
-      await Future<void>.delayed(Duration.zero);
-      expect(controller.authState, AcceptanceAuthState.expired);
-      expect(
-        controller.requestLog.any(
-          (e) => e.authResult == 'token_expired' && e.statusCode == 401,
-        ),
-        isTrue,
-      );
-    });
-
-    test('7. requestLog appends entries with route/statusCode/authResult',
-        () async {
-      await controller.simulateAuthRequest();
-      await controller.simulateSensitiveRequest();
-      await Future<void>.delayed(Duration.zero);
-
-      final pendingEntry = controller.requestLog.firstWhere(
-        (e) => e.route == '/auth/request' && e.authResult == 'pending',
-      );
-      expect(pendingEntry.statusCode, 202);
-      expect(pendingEntry.requestId, isNotNull);
-
-      final sensitiveEntry = controller.requestLog.firstWhere(
-        (e) => e.route == '/debug/secure-action',
-      );
-      expect(sensitiveEntry.statusCode, 401);
-      expect(sensitiveEntry.authResult, 'authorization_required');
-    });
-
-    test('claim -> approved path leaves authState approved with token',
-        () async {
-      await controller.simulateAuthRequest();
-      await Future<void>.delayed(Duration.zero);
-      await controller.approvePending();
-      await controller.plane.authManager.claimAuthorization(
-        <String, Object?>{'requestId': controller.pendingRequestId},
-      );
-      await Future<void>.delayed(Duration.zero);
-      expect(controller.authState, AcceptanceAuthState.approved);
-      expect(controller.tokenPresent, isTrue);
-      expect(controller.lastResultText, 'claimed');
+      controller.refreshToolList();
+      final refreshEntry = controller.requestLog.last;
+      expect(refreshEntry.route, '/state');
+      expect(refreshEntry.result, 'ok');
+      expect(refreshEntry.message, 'capabilityCount=4');
+      expect(controller.lastResultText, 'ok');
     });
 
     test('capabilityCount reflects registered capabilities', () {
       expect(controller.capabilityCount, 4);
     });
+  });
 
-    // R002-FF004 edge cases: no-op decisions and state re-entry.
-    test('approve/deny without a pending request are no-ops', () async {
-      expect(controller.pendingRequestId, isNull);
-      await controller.approvePending();
-      await controller.denyPending();
-      await Future<void>.delayed(Duration.zero);
-      expect(controller.authState, AcceptanceAuthState.idle);
-      expect(controller.requestLog.where((e) => e.route == '/auth/status'),
-          isEmpty);
+  group('AcceptanceController failure path', () {
+    test('start() failure sets planeStatus=failed and logs the error', () async {
+      final controller = AcceptanceController.withHost(_FailingFakeHost());
+      addTearDown(controller.dispose);
+
+      await controller.start();
+
+      expect(controller.planeStatus, AcceptancePlaneStatus.failed);
+      expect(controller.planeRunning, isFalse);
+      final failure = controller.requestLog.singleWhere(
+        (e) => e.route == '/plane/start' && e.result == 'failed',
+      );
+      expect(failure.statusCode, 500);
+      expect(failure.message, contains('bind failed'));
+      expect(controller.lastResultText, 'failed');
     });
 
-    test('deny then a new request re-enters pending', () async {
-      await controller.simulateAuthRequest(clientLabel: 'first');
-      await Future<void>.delayed(Duration.zero);
-      await controller.denyPending();
-      await Future<void>.delayed(Duration.zero);
-      expect(controller.authState, AcceptanceAuthState.denied);
-      expect(controller.pendingRequestId, isNull);
+    test('stop() returns to stopped and clears the endpoint', () async {
+      final controller = AcceptanceController();
+      addTearDown(controller.dispose);
+      await controller.start();
+      expect(controller.planeRunning, isTrue);
 
-      await controller.simulateAuthRequest(clientLabel: 'second');
-      await Future<void>.delayed(Duration.zero);
-      expect(controller.authState, AcceptanceAuthState.pending);
-      expect(controller.pendingClientLabel, 'second');
-    });
-
-    test('clearToken without an issued token still reports cleared', () async {
-      expect(controller.tokenPresent, isFalse);
-      await controller.clearToken();
-      expect(controller.authState, AcceptanceAuthState.cleared);
-      expect(controller.tokenPresent, isFalse);
+      await controller.stop();
+      expect(controller.planeStatus, AcceptancePlaneStatus.stopped);
+      expect(controller.endpoint, isNull);
     });
   });
 

@@ -47,80 +47,6 @@ class _FakeTransport implements Transport {
   }
 }
 
-class _RecordingAuthManager implements DebugAuthManager {
-  _RecordingAuthManager({
-    this.authorizeDecision = const AuthAuthorized(),
-    this.requestResult = const AuthRouteOk(
-      <String, Object?>{
-        'ok': true,
-        'requestId': 'req-1',
-        'status': 'pending',
-        'pairingCode': '123456',
-        'expiresAt': '2026-08-20T10:05:00Z',
-      },
-      statusCode: 202,
-    ),
-    this.statusResult = const AuthRouteOk(<String, Object?>{
-      'ok': true,
-      'requestId': 'req-1',
-      'status': 'approved',
-      'expiresAt': '2026-08-20T11:00:00Z',
-    }),
-    this.claimResult = const AuthRouteOk(<String, Object?>{
-      'ok': true,
-      'token': 'test-token-not-real',
-      'tokenId': 'test-token-id-not-real',
-      'expiresAt': '2026-08-20T11:00:00Z',
-    }),
-  });
-
-  AuthDecision authorizeDecision;
-  AuthRouteResult requestResult;
-  AuthRouteResult statusResult;
-  AuthRouteResult claimResult;
-  final List<AuthRequest> authorizeRequests = <AuthRequest>[];
-  final List<Map<String, Object?>> requestBodies = <Map<String, Object?>>[];
-  final List<Map<String, Object?>> statusBodies = <Map<String, Object?>>[];
-  final List<Map<String, Object?>> claimBodies = <Map<String, Object?>>[];
-
-  @override
-  Future<AuthDecision> authorize(AuthRequest request) async {
-    authorizeRequests.add(request);
-    return authorizeDecision;
-  }
-
-  @override
-  Future<Map<String, Object?>> helloAuthState(String? token) async =>
-      const <String, Object?>{
-        'authRequired': true,
-        'authStatus': 'authorized',
-      };
-
-  @override
-  Future<AuthRouteResult> requestAuthorization(
-    Map<String, Object?> body,
-  ) async {
-    requestBodies.add(body);
-    return requestResult;
-  }
-
-  @override
-  Future<AuthRouteResult> authorizationStatus(
-    Map<String, Object?> body,
-  ) async {
-    statusBodies.add(body);
-    return statusResult;
-  }
-
-  @override
-  Future<AuthRouteResult> claimAuthorization(
-    Map<String, Object?> body,
-  ) async {
-    claimBodies.add(body);
-    return claimResult;
-  }
-}
-
 class _FakeCapability implements ScopedCapability {
   _FakeCapability({
     required this.id,
@@ -518,12 +444,9 @@ void main() {
 
   group('ControlPlane capability dispatch', () {
     test(
-        'authorized selector calls check a supplied revision before entering the handler',
+        'selector calls check a supplied revision before entering the handler',
         () async {
-      final auth =
-          _RecordingAuthManager(authorizeDecision: DebugAuth.invalidToken());
-      final plane =
-          ControlPlane(transport: _FakeTransport(), authManager: auth);
+      final plane = ControlPlane(transport: _FakeTransport());
       addTearDown(plane.stop);
       var calls = 0;
       plane.register(_FakeCapability(
@@ -543,11 +466,12 @@ void main() {
             'X-DCP-Page-Id': 'p',
             'X-DCP-Scope-Revision': revision,
           }));
-      expect((await call('1')).statusCode, 401);
-      expect(calls, 0);
-      auth.authorizeDecision = const AuthAuthorized();
       final invalid = await call('malformed');
       expect([invalid.statusCode, invalid.body['code']],
+          [409, 'capability_scope_expired']);
+      expect(calls, 0);
+      final stale = await call('999');
+      expect([stale.statusCode, stale.body['code']],
           [409, 'capability_scope_expired']);
       expect(calls, 0);
       expect((await call('1')).body, {'calls': 1});
@@ -846,43 +770,6 @@ void main() {
       expect(result.body['message'], contains('Bad state: boom'));
     });
 
-    test('auth denied beats selector gone and expired checks', () async {
-      final auth = _RecordingAuthManager(
-        authorizeDecision: DebugAuth.invalidToken(),
-      );
-      final plane = ControlPlane(
-        transport: _FakeTransport(),
-        authManager: auth,
-      );
-      plane.register(_FakeCapability(
-        id: 'panel',
-        scope: CapabilityScope.page(pageId: 'page-a'),
-        resources: [
-          Resource(
-            method: 'GET',
-            path: const ['same'],
-            handler: (_) async => const <String, Object?>{'ok': true},
-          ),
-        ],
-      ));
-
-      final result = await plane.dispatch(_get(
-        const ['same'],
-        headers: const <String, String>{
-          'Authorization': 'Bearer bad-token',
-          'X-DCP-Capability-Id': 'panel',
-          'X-DCP-Capability-Scope': 'page',
-          'X-DCP-Page-Id': 'page-missing',
-          'X-DCP-Scope-Revision': '999',
-        },
-      ));
-
-      expect(result.statusCode, 401);
-      expect(result.body['code'], 'invalid_token');
-      expect(result.body['code'], isNot('page_capability_gone'));
-      expect(result.body['code'], isNot('capability_scope_expired'));
-      expect(auth.authorizeRequests.single.segments, const ['same']);
-    });
   });
 
   group('ControlPlane event bus', () {
@@ -1154,8 +1041,8 @@ void main() {
     });
   });
 
-  group('ControlPlane auth routes', () {
-    test('auth disabled keeps hello state and capability behavior', () async {
+  group('ControlPlane system routes without authorization', () {
+    test('bare plane keeps hello state and capability behavior', () async {
       final transport = _FakeTransport();
       final plane = ControlPlane(transport: transport);
       var handlerCalls = 0;
@@ -1185,55 +1072,27 @@ void main() {
       expect(handlerCalls, 1);
     });
 
-    test('unauthorized hello returns minimal bootstrap without state',
+    test('auth endpoints are 404 not_found without an auth manager',
         () async {
-      final auth = _RecordingAuthManager(
-        authorizeDecision: DebugAuth.authorizationRequired(),
-      );
-      final transport = _FakeTransport();
-      final plane = ControlPlane(
-        transport: transport,
-        authManager: auth,
-        appMeta: () => const <String, Object?>{
-          'app': 'example-app',
-          'deviceId': 'dev-x',
-          'deviceName': 'Virtual Debug',
-          'platform': 'ios',
-          'capabilities': <String>['must-not-leak'],
-        },
-      );
-      plane.register(_FakeCapability(
-        id: 'cap-a',
-        initialState: const <String, Object?>{'activeSource': 'none'},
-      ));
-
-      final result = await plane.dispatch(_get(const ['hello']));
-
-      expect(result.statusCode, 200);
-      expect(result.body['protocolVersion'], 1);
-      expect(result.body['app'], 'example-app');
-      expect(result.body['deviceId'], 'dev-x');
-      expect(result.body['eventsEndpoint'], '/events');
-      expect(result.body['authRequired'], true);
-      expect(result.body['authStatus'], 'authorization_required');
-      expect(result.body['authEndpoints'], const <String, String>{
-        'request': '/auth/request',
-        'status': '/auth/status',
-        'claim': '/auth/claim',
-      });
-      expect(result.body.containsKey('registeredCapabilities'), isFalse);
-      expect(result.body.containsKey('activeSource'), isFalse);
-      expect(result.body.containsKey('capabilities'), isFalse);
-      expect(result.body.containsKey('token'), isFalse);
-      expect(auth.authorizeRequests.single.routeClass,
-          AuthRouteClass.helloBootstrap);
+      final plane = ControlPlane(transport: _FakeTransport());
+      for (final segments in const [
+        ['auth', 'request'],
+        ['auth', 'status'],
+        ['auth', 'claim'],
+      ]) {
+        final result = await plane.dispatch(
+            _post(List<String>.from(segments), const <String, Object?>{}));
+        expect(result.statusCode, 404, reason: 'POST /${segments.join('/')}');
+        expect(result.body['ok'], false);
+        expect(result.body['code'], 'not_found');
+      }
     });
 
-    test('authorized hello returns full hello with auth state', () async {
-      final auth = _RecordingAuthManager();
+
+    test('hello never carries authorization fields', () async {
       final plane = ControlPlane(
         transport: _FakeTransport(),
-        authManager: auth,
+        appMeta: () => const <String, Object?>{'app': 'example-app'},
       );
       plane.register(_FakeCapability(
         id: 'cap-a',
@@ -1247,213 +1106,17 @@ void main() {
         },
       ));
 
+      expect(result.statusCode, 200);
       expect(result.body['registeredCapabilities'], isA<List>());
       expect(result.body['activeSource'], 'none');
-      expect(result.body['authRequired'], true);
-      expect(result.body['authStatus'], 'authorized');
-      expect(auth.authorizeRequests.single.bearerToken, 'test-token-not-real');
-    });
-
-    test('unauthorized state does not expose aggregate state', () async {
-      final auth = _RecordingAuthManager(
-        authorizeDecision: DebugAuth.tokenExpired(),
-      );
-      var stateCalls = 0;
-      final plane = ControlPlane(
-        transport: _FakeTransport(),
-        authManager: auth,
-      );
-      plane.register(_FakeCapability(
-        id: 'cap-a',
-        initialState: const <String, Object?>{'activeSource': 'none'},
-      ));
-      plane.register(_FakeCapability(
-        id: 'cap-b',
-        resources: const <Resource>[],
-        commands: const <Command>[],
-      ));
-
-      final result = await plane.dispatch(_get(const ['state']));
-
-      expect(result.statusCode, 401);
-      expect(result.body['code'], 'token_expired');
-      expect(result.body.containsKey('activeSource'), isFalse);
-      expect(auth.authorizeRequests.single.segments, const ['state']);
-      expect(stateCalls, 0);
-    });
-
-    test('unauthorized capability routes do not invoke handlers', () async {
-      final auth = _RecordingAuthManager(
-        authorizeDecision: DebugAuth.invalidToken(),
-      );
-      var resourceCalls = 0;
-      var commandCalls = 0;
-      final plane = ControlPlane(
-        transport: _FakeTransport(),
-        authManager: auth,
-      );
-      plane.register(_FakeCapability(
-        id: 'cap-a',
-        resources: [
-          Resource(
-            method: 'GET',
-            path: const ['items'],
-            handler: (ctx) async {
-              resourceCalls += 1;
-              return <String, Object?>{'ok': true};
-            },
-          ),
-        ],
-        commands: [
-          Command(
-            method: 'POST',
-            path: const ['invoke'],
-            handler: (ctx) async {
-              commandCalls += 1;
-              return <String, Object?>{'ok': true};
-            },
-          ),
-        ],
-      ));
-
-      final resource = await plane.dispatch(_get(
-        const ['items'],
-        headers: const <String, String>{'Authorization': 'Bearer bad-token'},
-      ));
-      final command = await plane.dispatch(_post(
-        const ['invoke'],
-        const <String, Object?>{'x': 1},
-        headers: const <String, String>{'Authorization': 'Bearer bad-token'},
-      ));
-
-      expect(resource.statusCode, 401);
-      expect(command.statusCode, 401);
-      expect(resource.body['code'], 'invalid_token');
-      expect(command.body['code'], 'invalid_token');
-      expect(resourceCalls, 0);
-      expect(commandCalls, 0);
-      expect(auth.authorizeRequests.first.bearerToken, 'bad-token');
-      expect(auth.authorizeRequests.last.body, const <String, Object?>{'x': 1});
-    });
-
-    test('auth bootstrap routes use manager and beat capabilities', () async {
-      final auth = _RecordingAuthManager(
-        requestResult: const AuthRouteOk(
-          <String, Object?>{
-            'ok': true,
-            'requestId': 'req-1',
-            'status': 'pending',
-            'pairingCode': '123456',
-            'expiresAt': '2026-08-20T10:05:00Z',
-          },
-          statusCode: 202,
-        ),
-      );
-      var shadowCalls = 0;
-      final plane = ControlPlane(
-        transport: _FakeTransport(),
-        authManager: auth,
-      );
-      plane.register(_FakeCapability(
-        id: 'shadow',
-        commands: [
-          Command(
-            method: 'POST',
-            path: const ['auth', 'request'],
-            handler: (ctx) async {
-              shadowCalls += 1;
-              return <String, Object?>{'shadow': true};
-            },
-          ),
-        ],
-      ));
-
-      final request = await plane.dispatch(
-        _post(const [
-          'auth',
-          'request'
-        ], const <String, Object?>{
-          'clientNonce': 'nonce',
-        }),
-      );
-      final status = await plane.dispatch(
-        _post(const [
-          'auth',
-          'status'
-        ], const <String, Object?>{
-          'requestId': 'req-1',
-        }),
-      );
-      final claim = await plane.dispatch(
-        _post(const [
-          'auth',
-          'claim'
-        ], const <String, Object?>{
-          'requestId': 'req-1',
-        }),
-      );
-
-      expect(request.statusCode, 202);
-      expect(request.body['status'], 'pending');
-      expect(status.statusCode, 200);
-      expect(status.body['status'], 'approved');
-      expect(claim.statusCode, 200);
-      expect(claim.body['token'], 'test-token-not-real');
-      expect(shadowCalls, 0);
-      expect(auth.requestBodies.single['clientNonce'], 'nonce');
-    });
-
-    test('auth bootstrap denied results preserve status and body shape',
-        () async {
-      final auth = _RecordingAuthManager(
-        statusResult: const AuthRouteDenied(
-          statusCode: 403,
-          code: 'authorization_denied',
-          message: 'Debug authorization was denied.',
-        ),
-        claimResult: const AuthRouteDenied(
-          statusCode: 401,
-          code: 'token_revoked',
-          message: 'Debug authorization token was revoked.',
-        ),
-      );
-      final plane = ControlPlane(
-        transport: _FakeTransport(),
-        authManager: auth,
-      );
-
-      final denied = await plane.dispatch(
-        _post(const ['auth', 'status'], const <String, Object?>{}),
-      );
-      final revoked = await plane.dispatch(
-        _post(const ['auth', 'claim'], const <String, Object?>{}),
-      );
-
-      expect(denied.statusCode, 403);
-      expect(denied.body, const <String, Object?>{
-        'ok': false,
-        'code': 'authorization_denied',
-        'message': 'Debug authorization was denied.',
-      });
-      expect(revoked.statusCode, 401);
-      expect(revoked.body['code'], 'token_revoked');
-    });
-
-    test('direct events dispatch is sensitive when auth is enabled', () async {
-      final auth = _RecordingAuthManager(
-        authorizeDecision: DebugAuth.authorizationRequired(),
-      );
-      final plane = ControlPlane(
-        transport: _FakeTransport(),
-        authManager: auth,
-      );
-
-      final result = await plane.dispatch(_get(const ['events']));
-
-      expect(result.statusCode, 401);
-      expect(result.body['code'], 'authorization_required');
-      expect(
-          auth.authorizeRequests.single.routeClass, AuthRouteClass.sensitive);
+      for (final key in const [
+        'authRequired',
+        'authStatus',
+        'authEndpoints',
+        'tokenPresent',
+      ]) {
+        expect(result.body.containsKey(key), isFalse, reason: key);
+      }
     });
   });
 

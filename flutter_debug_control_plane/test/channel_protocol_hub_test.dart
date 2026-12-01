@@ -28,18 +28,6 @@ void main() {
     expect(kRegistrationIndeterminate, 'indeterminate');
     expect(kErrorCodeRegistrationLimit, 'registration_limit');
     expect(kErrorCodeScopeCloseReentrant, 'scope_close_reentrant');
-  });
-
-  test('legacy auth method and policy literals remain compatible', () {
-    expect(kMethodAuthApprove, 'auth.approve');
-    expect(kMethodAuthDeny, 'auth.deny');
-    expect(kMethodAuthRevoke, 'auth.revoke');
-    expect(kMethodAuthStatus, 'auth.status');
-    expect(kMethodAuthRequest, 'auth.request');
-    expect(kAuthPolicyArgName, 'authPolicy');
-    expect(kAuthPolicyDefault, 'default');
-    expect(kAuthPolicyAuto, 'auto');
-    expect(kAuthPolicyNone, 'none');
     expect(kErrorCodeInvalidArguments, 'invalid_arguments');
   });
 }

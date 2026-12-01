@@ -5,8 +5,10 @@
 ///（两端 diff 必须零差异，见 FF001-1 test）。
 ///
 /// Channel 组合（design §3.2.2）：
-/// - [kMethodChannel]：命令双向（Dart→native 正向 11 个方法 + native→Dart
-///   反向 3 个 invoke）。
+/// - [kMethodChannel]：命令双向（Dart→native 正向 7 个方法 + native→Dart
+///   反向 3 个 invoke）。授权方法族（auth.approve/deny/revoke/status 与
+///   auth.request）已随 R008-BF021 删除；Kotlin 侧同名常量保留为旧宿主
+///   二进制的明确拒绝路径（Kotlin-only，见 ChannelProtocol.kt 注释）。
 /// - [kEventChannel]：native→Dart 事件广播，**默认不订阅**（YAGNI——Dart
 ///   是事件生产者非消费者；契约预留，onListen 时才订阅 native eventBus）。
 
@@ -17,15 +19,14 @@ const String kMethodChannel = 'debug_control_plane/method';
 const String kEventChannel = 'debug_control_plane/event';
 
 // ---------------------------------------------------------------------------
-// Dart → native 正向方法（11 个）
+// Dart → native 正向方法（7 个）
 // ---------------------------------------------------------------------------
 
-/// 启动 native ControlPlane。args: `{address, port, appMeta?, authPolicy?}`。
+/// 启动 native ControlPlane。args: `{address, port, appMeta?}`。
 ///
-/// `authPolicy`（R006-FF001，可选）：授权策略 wire 值
-/// [kAuthPolicyDefault]/[kAuthPolicyAuto]/[kAuthPolicyNone]；缺席走
-/// default 分支（0.5.1 字节兼容），非法值 native 侧 fail-fast 返回
-/// `invalid_arguments` 且 plane 不挂载。
+/// 授权策略参数已随 R008-BF021 删除：plane 恒无授权挂载。仍发送授权
+/// 策略键的旧宿主二进制会被 native 侧以 `unsupported_auth_policy`
+/// fail-fast 拒绝。
 ///
 /// reply: `{uri: String?}`；bind 失败经 PlatformException 回
 /// SocketException 语义（FF002-3 R024 降级承接，code=`bind_failed`）。
@@ -60,18 +61,6 @@ const String kMethodCapabilityStateUpdate = 'capability.state.update';
 /// `{reqId, result | error: {statusCode, code, message}}`，reply: `null`。
 const String kMethodCapabilityInvokeResult = 'capability.invoke.result';
 
-/// 同意调试授权请求。args: auth approve payload，reply: token/status。
-const String kMethodAuthApprove = 'auth.approve';
-
-/// 拒绝调试授权请求。args: auth deny payload，reply: status。
-const String kMethodAuthDeny = 'auth.deny';
-
-/// 撤销已授权 token。args: auth revoke payload，reply: status。
-const String kMethodAuthRevoke = 'auth.revoke';
-
-/// 查询调试授权状态。args: auth status payload，reply: auth status。
-const String kMethodAuthStatus = 'auth.status';
-
 // ---------------------------------------------------------------------------
 // native → Dart 反向 invoke（MethodChannel 反向 invokeMethod）
 // ---------------------------------------------------------------------------
@@ -84,10 +73,6 @@ const String kMethodAuthStatus = 'auth.status';
 /// 字符串二次匹配。Dart 处理完回填 [kMethodCapabilityInvokeResult]。
 /// 超时：native 侧 30s withTimeout 未回填 → 500 `internal_error`（B4）。
 const String kMethodCapabilityInvoke = 'capability.invoke';
-
-/// native 请求 Dart/宿主展示授权确认 UI。args:
-/// `{reqId, requestId, clientLabel?, endpoint?, method?, createdAt}`。
-const String kMethodAuthRequest = 'auth.request';
 
 /// native 主动拉 state（rare；默认走 Dart 主动 push 缓存）。args:
 /// `{reqId, capId}`，Dart 回填 `capability.state.result`。
@@ -134,22 +119,6 @@ const String kRouteKindResource = 'resource';
 const String kRouteKindCommand = 'command';
 
 // ---------------------------------------------------------------------------
-// authPolicy（plane.start 可选参数，R006-FF001）
-// ---------------------------------------------------------------------------
-
-/// `plane.start` 可选参数名（Kotlin `AUTH_POLICY`）。
-const String kAuthPolicyArgName = 'authPolicy';
-
-/// 授权策略 wire 值：现状（每次请求弹确认，0.5.1 行为）。
-const String kAuthPolicyDefault = 'default';
-
-/// 授权策略 wire 值：自动批准（落库即 approve，审计通知仍发出）。
-const String kAuthPolicyAuto = 'auto';
-
-/// 授权策略 wire 值：无鉴权（装配时不挂 authManager）。
-const String kAuthPolicyNone = 'none';
-
-// ---------------------------------------------------------------------------
 // PlatformException code（正向方法错误）
 // ---------------------------------------------------------------------------
 
@@ -162,6 +131,7 @@ const String kErrorCodeNotRegistered = 'not_registered';
 /// bind 失败（FF002-3 映射成 Dart SocketException(errorCode=98) 的来源）。
 const String kErrorCodeBindFailed = 'bind_failed';
 
-/// 非法参数（R006：`plane.start` 传未知 authPolicy wire 值时 native 侧
-/// fail-fast，plane 不挂载）。
+/// 非法参数（native 侧 fail-fast，plane 不挂载）。R008-BF021 删除授权
+/// 策略参数后 Dart 侧已无可触发该码的参数面；Kotlin 侧另有
+/// `unsupported_auth_policy` 拒绝旧宿主二进制（Kotlin-only 常量）。
 const String kErrorCodeInvalidArguments = 'invalid_arguments';

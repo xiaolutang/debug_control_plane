@@ -347,44 +347,6 @@ void main() {
     });
   });
 
-  group('auth fixtures (R001) presence and closed-set guard', () {
-    test('auth fixture files exist and carry _fixture_meta', () {
-      const authFixtures = <String>[
-        'hello-auth-required.json',
-        'hello-auth-authorized.json',
-        'error-401-authorization-required.json',
-        'error-401-token-expired.json',
-        'error-403-authorization-denied.json',
-        'auth-claim-approved.json',
-      ];
-      for (final name in authFixtures) {
-        final fixture = _loadJson(name) as Map;
-        expect(fixture.containsKey('_fixture_meta'), isTrue,
-            reason: '$name must carry _fixture_meta (fixture contract)');
-        expect(fixture['_fixture_meta'], isA<Map>());
-      }
-    });
-
-    test('auth fixture unstable reasons are from the closed set', () {
-      const authFixtures = <String>[
-        'hello-auth-required.json',
-        'hello-auth-authorized.json',
-      ];
-      for (final name in authFixtures) {
-        for (final reason in _unstableReasons(_loadJson(name))) {
-          expect(kUnstableReasons.contains(reason), isTrue,
-              reason: 'reason "$reason" in $name must be in the closed set');
-        }
-      }
-    });
-
-    test('auth claim fixture token is an obvious fake test value', () {
-      final fixture = _loadJson('auth-claim-approved.json') as Map;
-      expect(fixture['token'], 'test-token-not-real');
-      expect((fixture['tokenId'] as String).contains('not-real'), isTrue);
-    });
-  });
-
   group('normalizer parity contract (vs FixtureNormalize.kt)', () {
     test('skips underscore keys', () {
       final expected = jsonDecode('{"_fixture_meta":{"x":1},"ok":false}');

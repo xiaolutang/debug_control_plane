@@ -194,7 +194,7 @@ void main() {
   });
 
   group('HttpSseTransport /events hijack', () {
-    test('preflight denial returns JSON before first frame and no subscriber',
+    test('GET /events connects without a token and keeps the first frame',
         () async {
       final transport = HttpSseTransport();
       addTearDown(transport.close);
@@ -202,59 +202,19 @@ void main() {
         address: InternetAddress.loopbackIPv4,
         port: 0,
       );
-      var handlerCalled = false;
-      var preflightBearer = '';
-      transport.setEventsPreflight((req) async {
-        preflightBearer =
-            req.headers['authorization'] ?? req.headers['Authorization'] ?? '';
-        return RouteResult.error(
-          HttpStatus.unauthorized,
-          'authorization_required',
-          'Debug authorization is required.',
-        );
-      });
-      transport.listen((req) async {
-        handlerCalled = true;
-        return RouteResult.ok(<String, Object?>{'ok': true});
-      });
-
-      final client = HttpClient();
-      try {
-        final request = await client.getUrl(uri!.resolve('/events'));
-        request.headers.set(
-          HttpHeaders.authorizationHeader,
-          'Bearer bad-token',
-        );
-        final response = await request.close();
-        expect(response.statusCode, HttpStatus.unauthorized);
-        expect(response.headers.contentType?.mimeType, 'application/json');
-        final raw = await utf8.decoder.bind(response).join();
-        expect(raw, isNot(contains(': connected')));
-        final body = Map<String, Object?>.from(jsonDecode(raw) as Map);
-        expect(body['ok'], false);
-        expect(body['code'], 'authorization_required');
-        expect(preflightBearer, 'Bearer bad-token');
-        expect(handlerCalled, isFalse);
-        expect(transport.subscriberCount, 0);
-      } finally {
-        client.close(force: true);
-      }
-    });
-
-    test('null preflight preserves connected first frame', () async {
-      final transport = HttpSseTransport();
-      addTearDown(transport.close);
-      final uri = await transport.bind(
-        address: InternetAddress.loopbackIPv4,
-        port: 0,
-      );
-      transport.setEventsPreflight((req) async => null);
       transport.listen(_echoHandler);
 
       final client = HttpClient();
       try {
-        final response =
-            await client.getUrl(uri!.resolve('/events')).then((r) => r.close());
+        final request = await client.getUrl(uri!.resolve('/events'));
+        // No Authorization header: the legacy HTTP surface serves /events
+        // without a token (R008-BF021).
+        final response = await request.close();
+        expect(response.statusCode, HttpStatus.ok);
+        expect(
+          response.headers.contentType?.mimeType,
+          'text/event-stream',
+        );
         final firstLine = await response
             .transform(utf8.decoder)
             .transform(const LineSplitter())

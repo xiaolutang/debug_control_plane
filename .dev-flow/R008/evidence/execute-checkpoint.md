@@ -5,10 +5,10 @@ updated_at: 2026-12-01T01:52:47+00:00
 updated_by: update-checkpoint.sh
 total_tasks: 28
 completed: 22
-active_task: R008-BF024
-next_pending: R008-BF024
-blocked_task: none
-blocked_reason: none
+active_task: R008-BF021
+next_pending: R008-BF021
+blocked_task: R008-BF024
+blocked_reason: 等待正式集成测试日志：运行需 11-13 分钟超出会话任务时限，实现与设备侧验证已完成，待用户前台执行 run-tests.sh R008-BF024 integration flutter
 runner_id: none
 ---
 
@@ -18,10 +18,10 @@ runner_id: none
 
 - total_tasks: 28
 - completed: 22
-- active_task: R008-BF024
-- next_pending: R008-BF024
-- blocked_task: none
-- blocked_reason: none
+- active_task: R008-BF021
+- next_pending: R008-BF021
+- blocked_task: R008-BF024
+- blocked_reason: 等待正式集成测试日志：运行需 11-13 分钟超出会话任务时限，实现与设备侧验证已完成，待用户前台执行 run-tests.sh R008-BF024 integration flutter
 - runner_id: none
 
 ## 已完成任务

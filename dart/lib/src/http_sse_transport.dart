@@ -38,12 +38,10 @@ class HttpSseTransport implements Transport {
   /// called.
   final Set<_SseSubscriber> _sseSubscribers = <_SseSubscriber>{};
 
-  Future<RouteResult?> Function(RouteRequest req)? _eventsPreflight;
-
   /// The bound HTTP server, if any. Exposed for tests + `serverInfo`.
   HttpServer? get server => _server;
 
-  /// Active SSE subscriber count. Exposed for auth preflight and lifecycle tests.
+  /// Active SSE subscriber count. Exposed for lifecycle tests.
   int get subscriberCount => _sseSubscribers.length;
 
   @override
@@ -62,12 +60,6 @@ class HttpSseTransport implements Transport {
     }
     _pendingHandler = handler;
     _attachHandlerIfPending();
-  }
-
-  void setEventsPreflight(
-    Future<RouteResult?> Function(RouteRequest req)? handler,
-  ) {
-    _eventsPreflight = handler;
   }
 
   void _attachHandlerIfPending() {
@@ -128,25 +120,6 @@ class HttpSseTransport implements Transport {
   }
 
   Future<void> _handleEventsHijack(HttpRequest request) async {
-    final preflight = _eventsPreflight;
-    if (preflight != null) {
-      final result = await preflight(RouteRequest(
-        method: request.method,
-        segments: request.uri.pathSegments,
-        body: const <String, Object?>{},
-        headers: _headers(request),
-        request: request,
-      ));
-      if (result != null) {
-        await writeJson(
-          request.response,
-          result.body,
-          statusCode: result.statusCode,
-        );
-        return;
-      }
-    }
-
     final response = request.response;
     response.bufferOutput = false;
     response.statusCode = HttpStatus.ok;

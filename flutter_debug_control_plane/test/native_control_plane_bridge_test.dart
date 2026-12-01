@@ -409,200 +409,8 @@ void main() {
     });
   });
 
-  group('authorization bridge', () {
-    test('auth.request reaches auth handler without capability result fill',
-        () async {
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      final sent = <MethodCall>[];
-      BindingHelper.captureOutgoing(messenger, sent.add);
-
-      DebugAuthRequest? received;
-      final bridge = NativeControlPlaneBridge()..attach();
-      bridge.setAuthorizationHandler((request) async {
-        received = request;
-      });
-
-      await BindingHelper.deliverNativeCall(messenger, kMethodAuthRequest, {
-        'reqId': 21,
-        'requestId': 'auth-1',
-        'clientLabel': 'devtool',
-        'endpoint': '/mcp',
-        'method': 'POST',
-        'createdAt': '2026-08-24T08:20:00Z',
-      });
-
-      expect(received?.requestId, 'auth-1');
-      expect(received?.reqId, 21);
-      expect(received?.clientLabel, 'devtool');
-      expect(received?.endpoint, '/mcp');
-      expect(received?.method, 'POST');
-      expect(received?.createdAt, DateTime.parse('2026-08-24T08:20:00Z'));
-      expect(
-        sent.where((c) => c.method == kMethodCapabilityInvokeResult),
-        isEmpty,
-      );
-      await bridge.dispose();
-    });
-
-    test('clearing auth handler makes later auth.request a no-op', () async {
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      final sent = <MethodCall>[];
-      BindingHelper.captureOutgoing(messenger, sent.add);
-
-      var calls = 0;
-      final bridge = NativeControlPlaneBridge()..attach();
-      bridge.setAuthorizationHandler((_) async {
-        calls += 1;
-      });
-      bridge.setAuthorizationHandler(null);
-
-      await BindingHelper.deliverNativeCall(messenger, kMethodAuthRequest, {
-        'requestId': 'auth-2',
-      });
-
-      expect(calls, 0);
-      expect(
-        sent.where((c) => c.method == kMethodCapabilityInvokeResult),
-        isEmpty,
-      );
-      await bridge.dispose();
-    });
-
-    test('auth handler failures are contained', () async {
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      final sent = <MethodCall>[];
-      BindingHelper.captureOutgoing(messenger, sent.add);
-
-      final bridge = NativeControlPlaneBridge()..attach();
-      bridge.setAuthorizationHandler((_) async {
-        throw StateError('host UI failed');
-      });
-
-      await BindingHelper.deliverNativeCall(messenger, kMethodAuthRequest, {
-        'requestId': 'auth-3',
-      });
-
-      expect(
-        sent.where((c) => c.method == kMethodCapabilityInvokeResult),
-        isEmpty,
-      );
-      await bridge.dispose();
-    });
-
-    test('malformed auth.request is ignored with no capability fill', () async {
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      final sent = <MethodCall>[];
-      BindingHelper.captureOutgoing(messenger, sent.add);
-
-      var calls = 0;
-      final bridge = NativeControlPlaneBridge()..attach();
-      bridge.setAuthorizationHandler((_) async {
-        calls += 1;
-      });
-
-      await BindingHelper.deliverNativeCall(messenger, kMethodAuthRequest, {
-        'clientLabel': 'missing request id',
-      });
-
-      expect(calls, 0);
-      expect(
-        sent.where((c) => c.method == kMethodCapabilityInvokeResult),
-        isEmpty,
-      );
-      await bridge.dispose();
-    });
-
-    test('DTOs parse optional fields and keep status token-free', () {
-      final request = DebugAuthRequest.fromChannel({
-        'requestId': 'auth-4',
-        'createdAt': 1787559600000,
-      });
-      expect(request.requestId, 'auth-4');
-      expect(request.reqId, isNull);
-      expect(request.clientLabel, isNull);
-      expect(
-          request.createdAt,
-          DateTime.fromMillisecondsSinceEpoch(
-            1787559600000,
-            isUtc: true,
-          ));
-
-      expect(
-        () => DebugAuthRequest.fromChannel({'reqId': 22}),
-        throwsA(isA<ArgumentError>()),
-      );
-
-      final status = DebugAuthStatus.fromChannel({
-        'status': 'authorized',
-        'requestId': 'auth-5',
-        'expiresAt': '2026-08-24T09:20:00Z',
-        'clientLabel': 'devtool',
-        'token': 'must-not-be-exposed',
-      });
-      expect(status.status, 'authorized');
-      expect(status.requestId, 'auth-5');
-      expect(status.expiresAt, DateTime.parse('2026-08-24T09:20:00Z'));
-      expect(status.clientLabel, 'devtool');
-      expect(status, isNot(isA<DebugAuthClaim>()));
-
-      final claim = DebugAuthClaim.fromChannel({
-        'token': 'plain-token',
-        'tokenId': 'tok-1',
-        'expiresAt': '2026-08-24T10:20:00Z',
-        'status': 'authorized',
-      });
-      expect(claim.token, 'plain-token');
-      expect(claim.tokenId, 'tok-1');
-      expect(claim.expiresAt, DateTime.parse('2026-08-24T10:20:00Z'));
-      expect(claim.status, 'authorized');
-    });
-
-    test('approve sends payload and maps non-null/null claims', () async {
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      final sent = <MethodCall>[];
-      BindingHelper.captureOutgoing(
-        messenger,
-        sent.add,
-        reply: (call) {
-          if (call.method == kMethodAuthApprove) {
-            return {
-              'token': 'plain-token',
-              'tokenId': 'tok-1',
-              'expiresAt': '2026-08-24T10:20:00Z',
-              'status': 'authorized',
-            };
-          }
-          return null;
-        },
-      );
-
-      final bridge = NativeControlPlaneBridge();
-      final claim = await bridge.approveAuthorization(
-        'auth-6',
-        ttl: const Duration(minutes: 5),
-        clientLabel: 'devtool',
-      );
-
-      final approve = sent.singleWhere((c) => c.method == kMethodAuthApprove);
-      expect(approve.arguments, {
-        'requestId': 'auth-6',
-        'ttlSeconds': 300,
-        'clientLabel': 'devtool',
-      });
-      expect(claim?.token, 'plain-token');
-      expect(claim?.tokenId, 'tok-1');
-
-      BindingHelper.captureOutgoing(messenger, sent.add);
-      expect(await bridge.approveAuthorization('auth-7'), isNull);
-      await bridge.dispose();
-    });
-
-    test('deny revoke and status use auth methods with typed status reply',
+  group('plane.start payload (post-authorization removal)', () {
+    test('default start() channel args are the closed no-authorization set',
         () async {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -611,56 +419,27 @@ void main() {
         messenger,
         sent.add,
         reply: (call) {
-          if (call.method == kMethodAuthStatus) {
-            return {
-              'status': 'pending',
-              'requestId': 'auth-8',
-              'expiresAt': '2026-08-24T09:20:00Z',
-              'clientLabel': 'devtool',
-            };
+          if (call.method == kMethodPlaneStart) {
+            return <String, Object?>{'uri': 'http://127.0.0.1:45678'};
           }
           return null;
         },
       );
 
       final bridge = NativeControlPlaneBridge();
-      await bridge.denyAuthorization('auth-8', reason: 'cancelled');
-      await bridge.revokeAuthorization(tokenId: 'tok-2');
-      await bridge.revokeAuthorization(all: true);
-      final status = await bridge.authorizationStatus(requestId: 'auth-8');
+      final uri = await bridge.start(address: '0.0.0.0', port: 0);
 
-      expect(
-        sent.singleWhere((c) => c.method == kMethodAuthDeny).arguments,
-        {'requestId': 'auth-8', 'reason': 'cancelled'},
-      );
-      expect(
-        sent
-            .firstWhere((c) =>
-                c.method == kMethodAuthRevoke &&
-                (c.arguments as Map)['tokenId'] == 'tok-2')
-            .arguments,
-        {'tokenId': 'tok-2'},
-      );
-      expect(
-        sent
-            .firstWhere((c) =>
-                c.method == kMethodAuthRevoke &&
-                (c.arguments as Map)['all'] == true)
-            .arguments,
-        {'all': true},
-      );
-      expect(
-        sent.singleWhere((c) => c.method == kMethodAuthStatus).arguments,
-        {'requestId': 'auth-8'},
-      );
-      expect(status.status, 'pending');
-      expect(status.requestId, 'auth-8');
-      expect(status.expiresAt, DateTime.parse('2026-08-24T09:20:00Z'));
-
-      expect(
-        () => bridge.revokeAuthorization(),
-        throwsA(isA<ArgumentError>()),
-      );
+      final start =
+          sent.singleWhere((c) => c.method == kMethodPlaneStart);
+      final args = (start.arguments as Map).cast<String, Object?>();
+      expect(args['address'], '0.0.0.0');
+      expect(args['port'], 0);
+      expect(args.keys.toSet(), <String>{
+        'address',
+        'port',
+      }, reason: 'plane.start args are a closed set — no authorization '
+          'policy key may cross the channel after R008-BF021');
+      expect(uri, Uri.parse('http://127.0.0.1:45678'));
       await bridge.dispose();
     });
   });

@@ -62,9 +62,7 @@ RouteRequest _call(_Page page, int revision) => RouteRequest(
 
 void main() {
   late ControlPlane plane;
-  setUp(() => plane = ControlPlane(
-      transport: HttpSseTransport(),
-      authManager: const NoOpDebugAuthManager()));
+  setUp(() => plane = ControlPlane(transport: HttpSseTransport()));
   tearDown(() => plane.stop());
 
   test(

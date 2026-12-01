@@ -3,8 +3,12 @@ package com.pantas.debug.controlplane.flutter
 /**
  * FF001-1: channel protocol constants (Kotlin side).
  *
- * MUST stay string-identical with the Dart side
- * `lib/src/channel_protocol.dart` (verified by ChannelProtocolAlignmentTest).
+ * The shared wire family MUST stay string-identical with the Dart side
+ * `lib/src/channel_protocol.dart` (verified by ChannelProtocolAlignmentTest
+ * on both sides). The AUTH_* / AUTH_POLICY_* legacy family below is
+ * Kotlin-only since R008-BF021 removed the Dart-side authorization API —
+ * it survives as the explicit rejection path for old Dart binaries and is
+ * excluded from the reciprocal alignment assertions.
  * Wire truth source: repo-root PROTOCOL.md (HTTP/SSE layer) + this pair
  * (channel layer).
  *
@@ -20,10 +24,14 @@ object ChannelProtocol {
     const val EVENT_CHANNEL = "debug_control_plane/event"
 
     // -----------------------------------------------------------------------
-    // Dart -> native forward methods (11)
+    // Dart -> native forward methods (7)
     // -----------------------------------------------------------------------
 
-    /** Start the native plane. args `{address, port, appMeta?}` -> `{uri}`. */
+    /**
+     * Start the native plane. args `{address, port, appMeta?}` -> `{uri}`.
+     * The authorization policy argument was removed with the Dart API
+     * (R008-BF021); see [AUTH_POLICY] below for the legacy-host rejection.
+     */
     const val PLANE_START = "plane.start"
 
     /** Stop the native plane. args `{}` -> null. */
@@ -58,16 +66,20 @@ object ChannelProtocol {
      */
     const val CAPABILITY_INVOKE_RESULT = "capability.invoke.result"
 
-    /** Approve a pending debug authorization request. */
+    // R008-BF021: the Dart-side auth wire family was deleted. These forward
+    // method names are Kotlin-only now — a legacy Dart binary calling them
+    // lands in the plugin's notImplemented branch (explicit failure, never a
+    // silent fallback). Kept for wire-history clarity and JVM test consumers.
+    /** Legacy: approve a pending debug authorization request (removed Dart-side). */
     const val AUTH_APPROVE = "auth.approve"
 
-    /** Deny a pending debug authorization request. */
+    /** Legacy: deny a pending debug authorization request (removed Dart-side). */
     const val AUTH_DENY = "auth.deny"
 
-    /** Revoke an authorized debug token. */
+    /** Legacy: revoke an authorized debug token (removed Dart-side). */
     const val AUTH_REVOKE = "auth.revoke"
 
-    /** Query current debug authorization status. */
+    /** Legacy: query debug authorization status (removed Dart-side). */
     const val AUTH_STATUS = "auth.status"
 
     // -----------------------------------------------------------------------
@@ -82,7 +94,12 @@ object ChannelProtocol {
      */
     const val CAPABILITY_INVOKE = "capability.invoke"
 
-    /** Ask Dart/host UI to handle a pending debug authorization request. */
+    /**
+     * Legacy: ask Dart/host UI to handle a pending debug authorization
+     * request. The native side stopped emitting it in R008-BF015 and the
+     * Dart handler was removed in R008-BF021 — kept Kotlin-only for wire
+     * history (a stale native binary's call now fails loudly).
+     */
     const val AUTH_REQUEST = "auth.request"
 
     /** Rare native-side state pull. args `{reqId, capId}`. */
@@ -139,31 +156,38 @@ object ChannelProtocol {
     const val ERROR_INVALID_ARGUMENTS = "invalid_arguments"
 
     /**
-     * R008-BF015: the native authorization implementation was removed — any
-     * explicit non-null `authPolicy` on plane.start fails fast with this code
-     * before the plane mounts (transitional until BF021 removes the Dart API
-     * and the AUTH_* constants). The Dart-side mirror of this constant lands
-     * with BF021's cleanup.
+     * R008-BF015: the native authorization implementation was removed. Any
+     * plane.start call still carrying the authorization policy argument
+     * fails fast with this code before the plane mounts. Since R008-BF021
+     * the Dart API no longer sends that argument — this rejection path now
+     * guards against OLD Dart binaries only (explicit failure instead of a
+     * silent policy switch, per the S03 migration matrix). The Dart-side
+     * mirror constant is intentionally NOT reintroduced (zero consumers).
      */
     const val ERROR_UNSUPPORTED_AUTH_POLICY = "unsupported_auth_policy"
 
     // -----------------------------------------------------------------------
-    // authPolicy (R006): plane.start optional argument + wire values
+    // Legacy auth policy (R006) — Kotlin-only since R008-BF021
     // -----------------------------------------------------------------------
 
-    /** Optional `plane.start` argument name. Absent means [AUTH_POLICY_DEFAULT]. */
+    /**
+     * Legacy optional `plane.start` argument name (removed from the Dart API
+     * in R008-BF021). Its presence in a plane.start payload now selects the
+     * [ERROR_UNSUPPORTED_AUTH_POLICY] rejection branch; the plane never
+     * mounts with an auth gate.
+     */
     const val AUTH_POLICY = "authPolicy"
 
-    /** Default policy: the existing host-mediated approve/deny flow. */
+    /** Legacy default policy wire value (pre-BF015 host-mediated approve/deny flow). */
     const val AUTH_POLICY_DEFAULT = "default"
 
-    /** Auto policy: pending requests are approved instantly (R006 autoApprove). */
+    /** Legacy auto policy wire value (R006 autoApprove). */
     const val AUTH_POLICY_AUTO = "auto"
 
-    /** None policy: no auth gate — the plane mounts with a null auth manager. */
+    /** Legacy none policy wire value (null auth manager). */
     const val AUTH_POLICY_NONE = "none"
 
-    /** Legal [AUTH_POLICY] wire values. */
+    /** Legal [AUTH_POLICY] wire values (recognized before rejection). */
     val AUTH_POLICY_VALUES = setOf(AUTH_POLICY_DEFAULT, AUTH_POLICY_AUTO, AUTH_POLICY_NONE)
 
     /** Unknown capability id. */

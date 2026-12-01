@@ -30,21 +30,13 @@ void main() {
       controller.dispose();
     });
 
-    testWidgets('exposes all non-dialog stable identifiers before pending',
+    testWidgets('all stable identifiers render once the plane starts',
         (WidgetTester tester) async {
       final controller = AcceptanceController();
       await tester.pumpWidget(AcceptanceApp(controller: controller));
       await tester.pump();
 
-      const dialogIds = <String>{
-        'acceptance.auth_dialog.root',
-        'acceptance.auth_dialog.title',
-        'acceptance.auth_dialog.client_label',
-        'acceptance.auth_dialog.approve_button',
-        'acceptance.auth_dialog.deny_button',
-      };
       for (final identifier in acceptanceStableIdentifiers) {
-        if (dialogIds.contains(identifier)) continue;
         expect(
           find.byKey(ValueKey<String>(identifier)),
           findsOneWidget,
@@ -56,25 +48,38 @@ void main() {
       controller.dispose();
     });
 
-    testWidgets('all 12 stable identifiers present once pending dialog shows',
+    testWidgets('no authorization controls or dialog anchors exist',
         (WidgetTester tester) async {
       final controller = AcceptanceController();
       await tester.pumpWidget(AcceptanceApp(controller: controller));
       await tester.pump();
 
-      await runReal(
-        tester,
-        () => controller.simulateAuthRequest(clientLabel: 'desktop-cli'),
-      );
-
-      for (final identifier in acceptanceStableIdentifiers) {
+      // R008-BF021: the authorization UI surface is gone. The removed
+      // identifiers must stay absent and no auth control may render.
+      const removedIdentifiers = <String>[
+        'acceptance.status.auth_state_text',
+        'acceptance.controls.clear_token_button',
+        'acceptance.controls.expire_token_button',
+        'acceptance.auth_dialog.root',
+        'acceptance.auth_dialog.title',
+        'acceptance.auth_dialog.client_label',
+        'acceptance.auth_dialog.approve_button',
+        'acceptance.auth_dialog.deny_button',
+      ];
+      for (final identifier in removedIdentifiers) {
         expect(
           find.byKey(ValueKey<String>(identifier)),
-          findsOneWidget,
-          reason: 'Missing stable identifier: $identifier',
+          findsNothing,
+          reason: 'Removed authorization identifier must not render: '
+              '$identifier',
         );
       }
-      expect(controller.authState, AcceptanceAuthState.pending);
+      for (final removed in removedIdentifiers) {
+        expect(acceptanceStableIdentifiers, isNot(contains(removed)));
+      }
+      expect(find.text('Clear token'), findsNothing);
+      expect(find.text('Expire token'), findsNothing);
+      expect(find.text('Auth'), findsNothing);
 
       await runReal(tester, controller.stop);
       controller.dispose();
@@ -86,9 +91,8 @@ void main() {
       await tester.pumpWidget(AcceptanceApp(controller: controller));
       await tester.pump();
 
-      // The host starts the plane automatically; before any auth request the
-      // state stays idle with the placeholder/real endpoint visible.
-      expect(find.text('idle'), findsOneWidget);
+      // The host starts the plane automatically; the endpoint becomes real
+      // and the fixed 4-capability registration renders.
       expect(find.text('4 registered'), findsOneWidget);
       expect(
         find.byKey(const ValueKey<String>('acceptance.status.endpoint_text')),
@@ -98,159 +102,37 @@ void main() {
       await runReal(tester, controller.stop);
       controller.dispose();
     });
-
-    testWidgets('pending shows auth dialog; approve closes and sets approved',
-        (WidgetTester tester) async {
-      final controller = AcceptanceController();
-      await tester.pumpWidget(AcceptanceApp(controller: controller));
-      await tester.pump();
-
-      await runReal(
-        tester,
-        () => controller.simulateAuthRequest(clientLabel: 'desktop-cli'),
-      );
-
-      // Dialog visible with all five identifiers.
-      expect(
-        find.byKey(const ValueKey<String>('acceptance.auth_dialog.root')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey<String>('acceptance.auth_dialog.title')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(
-            const ValueKey<String>('acceptance.auth_dialog.client_label')),
-        findsOneWidget,
-      );
-      expect(find.textContaining('desktop-cli'), findsOneWidget);
-      expect(controller.authState, AcceptanceAuthState.pending);
-
-      final approveButton = find.byKey(
-        const ValueKey<String>('acceptance.auth_dialog.approve_button'),
-      );
-      final denyButton = find.byKey(
-        const ValueKey<String>('acceptance.auth_dialog.deny_button'),
-      );
-      // Both buttons rendered in the same dialog actions row.
-      expect(approveButton, findsOneWidget);
-      expect(denyButton, findsOneWidget);
-
-      await tester.tap(approveButton);
-      await tester.pump();
-      await tester.pump();
-
-      expect(
-        find.byKey(const ValueKey<String>('acceptance.auth_dialog.root')),
-        findsNothing,
-      );
-      expect(controller.authState, AcceptanceAuthState.approved);
-      expect(
-        find.descendant(
-          of: find.byKey(
-              const ValueKey<String>('acceptance.status.auth_state_text')),
-          matching: find.text('approved'),
-        ),
-        findsOneWidget,
-      );
-      expect(tester.takeException(), isNull);
-
-      await runReal(tester, controller.stop);
-      controller.dispose();
-    });
-
-    testWidgets('deny closes dialog and sets denied', (WidgetTester tester) async {
-      final controller = AcceptanceController();
-      await tester.pumpWidget(AcceptanceApp(controller: controller));
-      await tester.pump();
-
-      await runReal(
-        tester,
-        () => controller.simulateAuthRequest(clientLabel: 'desktop-cli'),
-      );
-
-      await tester.tap(find.byKey(
-        const ValueKey<String>('acceptance.auth_dialog.deny_button'),
-      ));
-      await tester.pump();
-      await tester.pump();
-
-      expect(controller.authState, AcceptanceAuthState.denied);
-      expect(
-        find.descendant(
-          of: find.byKey(
-              const ValueKey<String>('acceptance.status.auth_state_text')),
-          matching: find.text('denied'),
-        ),
-        findsOneWidget,
-      );
-      expect(tester.takeException(), isNull);
-
-      await runReal(tester, controller.stop);
-      controller.dispose();
-    });
-
-    testWidgets('controls tap without exceptions and update state',
-        (WidgetTester tester) async {
-      final controller = AcceptanceController();
-      await tester.pumpWidget(AcceptanceApp(controller: controller));
-      await tester.pump();
-
-      await tester.tap(find.byKey(
-        const ValueKey<String>('acceptance.controls.clear_token_button'),
-      ));
-      await tester.pump();
-      expect(controller.tokenPresent, isFalse);
-      expect(controller.authState, AcceptanceAuthState.cleared);
-
-      await tester.tap(find.byKey(
-        const ValueKey<String>('acceptance.controls.expire_token_button'),
-      ));
-      await tester.pump();
-      expect(controller.authState, AcceptanceAuthState.expired);
-
-      expect(tester.takeException(), isNull);
-
-      await runReal(tester, controller.stop);
-      controller.dispose();
-    });
   });
 
   // ---------------------------------------------------------------------
-  // R002-FF004 gap coverage: fixed-capability widget-level rendering and
-  // controller state-machine edge cases not covered above.
+  // Fixed-capability widget-level rendering (R002-FF004 gap coverage,
+  // re-anchored on the no-authorization surface in R008-BF021).
   // ---------------------------------------------------------------------
-  group('R002-FF004 fixed capability widget coverage', () {
+  group('fixed capability widget coverage', () {
     testWidgets(
-        'requests.list renders entries with route, statusCode and authResult',
+        'requests.list renders entries with route, statusCode and result',
         (WidgetTester tester) async {
       final controller = AcceptanceController();
       await tester.pumpWidget(AcceptanceApp(controller: controller));
       await tester.pump();
-
-      await runReal(
-        tester,
-        () => controller.simulateAuthRequest(clientLabel: 'desktop-cli'),
-      );
 
       await tester.ensureVisible(
         find.byKey(const ValueKey<String>('acceptance.requests.list')),
       );
       await tester.pump();
 
-      // Pending auth request appended with route + statusCode + authResult.
+      // The auto-start plane logged /plane/start (plane_started).
       expect(
         find.descendant(
           of: find.byKey(const ValueKey<String>('acceptance.requests.list')),
-          matching: find.textContaining('/auth/request'),
+          matching: find.textContaining('/plane/start'),
         ),
         findsOneWidget,
       );
       expect(
         find.descendant(
           of: find.byKey(const ValueKey<String>('acceptance.requests.list')),
-          matching: find.textContaining('202 pending'),
+          matching: find.textContaining('200 plane_started'),
         ),
         findsOneWidget,
       );
@@ -259,8 +141,9 @@ void main() {
       controller.dispose();
     });
 
-    testWidgets('last_result_text follows the latest authResult',
-        (WidgetTester tester) async {
+    testWidgets('last_result_text follows the latest result', (
+      WidgetTester tester,
+    ) async {
       final controller = AcceptanceController();
       await tester.pumpWidget(AcceptanceApp(controller: controller));
       await tester.pump();
@@ -268,15 +151,13 @@ void main() {
       // The plane auto-start logs /plane/start (plane_started) first.
       expect(find.text('plane_started'), findsOneWidget);
 
-      await runReal(
-        tester,
-        () => controller.simulateAuthRequest(clientLabel: 'desktop-cli'),
-      );
+      controller.refreshToolList();
+      await tester.pump();
       expect(
         find.descendant(
           of: find.byKey(
               const ValueKey<String>('acceptance.requests.last_result_text')),
-          matching: find.text('pending'),
+          matching: find.text('ok'),
         ),
         findsOneWidget,
       );

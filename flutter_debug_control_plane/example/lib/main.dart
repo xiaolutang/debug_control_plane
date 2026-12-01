@@ -9,17 +9,10 @@ import 'package:flutter_debug_control_plane/flutter_debug_control_plane.dart';
 import 'src/acceptance_controller.dart';
 import 'src/acceptance_plane.dart' show AcceptanceRequestLogEntry;
 import 'src/android_native_plane.dart';
-import 'src/auth_dialog.dart';
 
-/// R005-FF001 (DEC-R005-006): attach the file-backed token store at app
-/// assembly time, before the plane starts and before any claim can happen,
-/// so cold-restart token persistence (I2) holds on devices/simulators.
 Future<void> main() async {
-  // Ensure the bindings are ready for path_provider's platform channel.
   WidgetsFlutterBinding.ensureInitialized();
-  final controller = createAcceptanceController();
-  await controller.ensurePersistentStore();
-  runApp(AcceptanceApp(controller: controller));
+  runApp(AcceptanceApp(controller: createAcceptanceController()));
 }
 
 /// Plane mode selection (DEC-R002-005): Android devices run the debug plane
@@ -32,19 +25,13 @@ AcceptanceController createAcceptanceController() {
   return AcceptanceController();
 }
 
+/// R008-BF021: the authorization UI identifiers were removed with the auth
+/// surface; these are the always-mounted acceptance identifiers.
 const List<String> acceptanceStableIdentifiers = <String>[
   'acceptance.status.endpoint_text',
-  'acceptance.status.auth_state_text',
   'acceptance.status.capability_count_text',
   'acceptance.requests.list',
   'acceptance.requests.last_result_text',
-  'acceptance.controls.clear_token_button',
-  'acceptance.controls.expire_token_button',
-  'acceptance.auth_dialog.root',
-  'acceptance.auth_dialog.title',
-  'acceptance.auth_dialog.client_label',
-  'acceptance.auth_dialog.approve_button',
-  'acceptance.auth_dialog.deny_button',
 ];
 
 /// R003-FB002: page-scope demo stable identifiers (AcceptanceSpec
@@ -119,7 +106,6 @@ class _AcceptanceHomeHost extends StatefulWidget {
 class _AcceptanceHomeHostState extends State<_AcceptanceHomeHost> {
   AcceptanceController? _ownedController;
   bool _started = false;
-  bool _dialogShowing = false;
 
   AcceptanceController get _controller =>
       widget.controller ?? _ownedController!;
@@ -130,33 +116,12 @@ class _AcceptanceHomeHostState extends State<_AcceptanceHomeHost> {
     if (widget.controller == null) {
       _ownedController = createAcceptanceController();
     }
-    _controller.addListener(_onControllerChanged);
   }
 
   @override
   void dispose() {
-    _controller.removeListener(_onControllerChanged);
     _ownedController?.dispose();
     super.dispose();
-  }
-
-  /// Shows the pending auth dialog whenever authState == pending
-  /// (interaction assertion: dialog visible ⇔ authStatus == "pending").
-  void _onControllerChanged() {
-    final pending = _controller.authState == AcceptanceAuthState.pending;
-    if (pending &&
-        !_dialogShowing &&
-        mounted &&
-        ModalRoute.of(context)?.isCurrent != false) {
-      _dialogShowing = true;
-      showAuthDialog(
-        context,
-        clientLabel: _controller.pendingClientLabel,
-        requestId: _controller.pendingRequestId,
-        onApprove: _controller.approvePending,
-        onDeny: _controller.denyPending,
-      ).whenComplete(() => _dialogShowing = false);
-    }
   }
 
   @override
@@ -231,13 +196,12 @@ class AcceptanceHomePage extends StatelessWidget {
                 _StatusSection(
                   endpoint: controller.endpoint?.toString() ??
                       kAcceptanceEndpointPlaceholder,
-                  authState: controller.authState.name,
                   capabilityCount: controller.capabilityCount,
                 ),
                 const SizedBox(height: 12),
                 _RequestsSection(controller: controller),
                 const SizedBox(height: 12),
-                _ControlsSection(controller: controller),
+                const _ControlsSection(),
                 const SizedBox(height: 12),
                 _PageScopeEntrySection(
                   controller: controller,
@@ -255,12 +219,10 @@ class AcceptanceHomePage extends StatelessWidget {
 class _StatusSection extends StatelessWidget {
   const _StatusSection({
     required this.endpoint,
-    required this.authState,
     required this.capabilityCount,
   });
 
   final String endpoint;
-  final String authState;
   final int capabilityCount;
 
   @override
@@ -282,14 +244,6 @@ class _StatusSection extends StatelessWidget {
                   ],
                 ),
               ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          _MetricRow(
-            label: 'Auth',
-            child: _StableAnchor(
-              identifier: 'acceptance.status.auth_state_text',
-              child: Text(authState),
             ),
           ),
           const SizedBox(height: 10),
@@ -350,7 +304,7 @@ class _RequestListEmpty extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
       ),
       padding: const EdgeInsets.all(12),
-      child: const Text('allowed / rejected / expired / denied'),
+      child: const Text('request results appear here'),
     );
   }
 }
@@ -376,7 +330,7 @@ class _RequestList extends StatelessWidget {
           for (final entry in entries)
             Text(
               '${entry.method} ${entry.route} '
-              '${entry.statusCode} ${entry.authResult}',
+              '${entry.statusCode} ${entry.result}',
               key: ValueKey<int>(entry.sequence),
             ),
         ],
@@ -385,41 +339,15 @@ class _RequestList extends StatelessWidget {
   }
 }
 
+/// R008-BF021: the token controls were removed with the authorization
+/// surface. The section is kept as the anchor point of the controls area
+/// layout (scrolling contracts in integration tests reference it).
 class _ControlsSection extends StatelessWidget {
-  const _ControlsSection({required this.controller});
-
-  final AcceptanceController controller;
+  const _ControlsSection();
 
   @override
   Widget build(BuildContext context) {
-    return _Section(
-      title: 'Controls',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              _ControlButton(
-                identifier: 'acceptance.controls.clear_token_button',
-                icon: Icons.delete_outline,
-                label: 'Clear token',
-                onPressed: () => controller.clearToken(),
-              ),
-              _ControlButton(
-                identifier: 'acceptance.controls.expire_token_button',
-                icon: Icons.schedule,
-                label: 'Expire token',
-                onPressed: controller.canExpireToken
-                    ? () => controller.expireToken()
-                    : null,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
+    return const _Section(title: 'Controls', child: SizedBox.shrink());
   }
 }
 

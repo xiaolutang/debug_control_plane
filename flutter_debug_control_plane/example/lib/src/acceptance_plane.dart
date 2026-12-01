@@ -1,66 +1,26 @@
-import 'dart:async';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:debug_control_plane/debug_control_plane.dart';
-import 'package:path_provider/path_provider.dart';
 
 typedef AcceptanceRequestLogSink = void Function(AcceptanceRequestLogEntry);
 
+/// No-authorization acceptance plane (R008-BF021): the plane mounts a bare
+/// `ControlPlane` (no auth manager) and exposes the fixed 4-capability set
+/// for unguarded acceptance traffic. Request logs flow through a single
+/// sink channel.
 class AcceptancePlane {
-  AcceptancePlane({
-    AcceptanceRequestLogSink? onRequestLog,
-    DateTime Function()? now,
-    Random? random,
-    DebugAuthStore? store,
-  }) : authManager = AcceptanceDebugAuthManager(
-          onRequestLog: onRequestLog,
-          now: now ?? DateTime.now,
-          random: random ?? Random.secure(),
-          store: store,
-        );
+  AcceptancePlane({AcceptanceRequestLogSink? onRequestLog})
+      : _onRequestLog = onRequestLog;
 
-  final AcceptanceDebugAuthManager authManager;
+  final AcceptanceRequestLogSink? _onRequestLog;
+  int _logSequence = 0;
 
   ControlPlane? _plane;
   Uri? _endpoint;
-  bool _persistentStoreAttached = false;
 
   Uri? get endpoint => _endpoint;
 
   bool get isRunning => _endpoint != null;
-
-  /// Attaches the default file-backed token store (documents directory via
-  /// path_provider) and migrates any in-memory tokens into it.
-  ///
-  /// Idempotent: a no-op once already attached. Fails soft — when the platform
-  /// documents directory is unavailable (e.g. flutter_test's
-  /// MissingPluginException, pure Dart hosts) the manager keeps its in-memory
-  /// store and this returns without throwing.
-  Future<void> ensurePersistentStore() async {
-    if (_persistentStoreAttached) return;
-    _persistentStoreAttached = true;
-    if (authManager.usesDefaultInMemoryStore) {
-      try {
-        final docs = await getApplicationDocumentsDirectory();
-        final directory = Directory(
-          '${docs.path}${Platform.pathSeparator}debug_control_plane',
-        );
-        await directory.create(recursive: true);
-        final persistent = FileBackedDebugAuthStore(directory: directory.path);
-        authManager.swapStore(persistent);
-      } catch (error) {
-        // Fail-soft: keep the in-memory store when the platform directory
-        // channel is unavailable (tests, non-Flutter hosts).
-        authManager.recordSystem(
-          route: '/auth/token',
-          statusCode: 200,
-          authResult: 'persistent_store_unavailable',
-          message: 'File-backed token store unavailable: $error',
-        );
-      }
-    }
-  }
 
   Future<Uri> startDartPlane({
     Object? address,
@@ -71,7 +31,6 @@ class AcceptancePlane {
     final transport = HttpSseTransport();
     final plane = ControlPlane(
       transport: transport,
-      authManager: authManager,
       appMeta: () => <String, Object?>{
         'app': 'flutter-auth-acceptance-app',
         'deviceId': 'acceptance-simulator',
@@ -92,10 +51,11 @@ class AcceptancePlane {
     }
     _plane = plane;
     _endpoint = bound;
-    authManager.recordSystem(
+    _record(
+      method: 'SYSTEM',
       route: '/plane/start',
       statusCode: 200,
-      authResult: 'plane_started',
+      result: 'plane_started',
       message: bound.toString(),
     );
     return bound;
@@ -109,433 +69,31 @@ class AcceptancePlane {
   }
 
   List<Capability> buildCapabilities() => <Capability>[
-        _EchoCapability(authManager),
-        _DeviceInfoCapability(authManager, () => _endpoint),
-        _SecureActionCapability(authManager),
-        _ErrorCaseCapability(authManager),
+        _EchoCapability(this),
+        _DeviceInfoCapability(this, () => _endpoint),
+        _SecureActionCapability(this),
+        _ErrorCaseCapability(this),
       ];
-}
 
-class AcceptanceDebugAuthManager implements DebugAuthManager {
-  AcceptanceDebugAuthManager({
-    AcceptanceRequestLogSink? onRequestLog,
-    DateTime Function()? now,
-    Random? random,
-    DebugAuthStore? store,
-    Duration tokenTtl = const Duration(days: 7),
-  })  : _onRequestLog = onRequestLog,
-        _now = now ?? DateTime.now,
-        _random = random ?? Random.secure(),
-        _tokenTtl = tokenTtl,
-        _store = store ?? InMemoryDebugAuthStore(),
-        _explicitStore = store != null;
-
-  final AcceptanceRequestLogSink? _onRequestLog;
-  final DateTime Function() _now;
-  final Random _random;
-  final Duration _tokenTtl;
-  final Map<String, _PendingAuthorization> _pending =
-      <String, _PendingAuthorization>{};
-  DebugAuthStore _store;
-  final bool _explicitStore;
-
-  /// UI-demo convenience: in-memory expiry overrides keyed by token hash.
-  ///
-  /// Never persisted — lets [expireToken] make an individual token act as
-  /// `token_expired` immediately without abusing the revoke semantics of the
-  /// immutable store records (DEC-R005-005).
-  final Map<String, DateTime> _expiryOverrides = <String, DateTime>{};
-
-  String? _activeToken;
-  int _logSequence = 0;
-
-  bool get tokenPresent => _activeToken != null;
-
-  String? get activeToken => _activeToken;
-
-  Iterable<String> get pendingRequestIds => _pending.keys;
-
-  /// Whether [swapStore] may still replace the backing store (the
-  /// constructor-default in-memory store is in place and no explicit store
-  /// was injected).
-  bool get usesDefaultInMemoryStore =>
-      _store is InMemoryDebugAuthStore && !_explicitStore;
-
-  /// Assembly-time store replacement (R005-FF001).
-  ///
-  /// Swaps the backing store, migrating every record from the current
-  /// in-memory store into [replacement] before the swap so no live token is
-  /// lost. Intended for the acceptance plane's lazy file-store attach; not
-  /// part of the wire contract.
-  void swapStore(DebugAuthStore replacement) {
-    if (identical(replacement, _store)) return;
-    final current = _store;
-    if (current is InMemoryDebugAuthStore) {
-      for (final record in current.snapshot()) {
-        replacement.putToken(record);
-      }
-    }
-    _store = replacement;
-  }
-
-  Future<void> approvePending(String requestId) async {
-    final pending = _pending[requestId];
-    if (pending == null) return;
-    pending.status = AcceptanceAuthStatus.approved;
-    _emit(
-      method: 'POST',
-      route: '/auth/status',
-      statusCode: 200,
-      authResult: 'approved',
-      requestId: requestId,
-      clientLabel: pending.clientLabel,
-    );
-  }
-
-  Future<void> denyPending(String requestId) async {
-    final pending = _pending[requestId];
-    if (pending == null) return;
-    pending.status = AcceptanceAuthStatus.denied;
-    _emit(
-      method: 'POST',
-      route: '/auth/status',
-      statusCode: 403,
-      authResult: 'denied',
-      requestId: requestId,
-      clientLabel: pending.clientLabel,
-    );
-  }
-
-  void clearToken() {
-    if (_activeToken != null) {
-      _store.markAllRevoked(_now());
-    }
-    _activeToken = null;
-    recordSystem(
-      route: '/auth/token',
-      statusCode: 200,
-      authResult: 'cleared',
-    );
-  }
-
-  void expireToken() {
-    final token = _activeToken;
-    if (token == null) return;
-    final hash = debugAuthTokenHash(token);
-    final record = _store.tokenByHash(hash);
-    if (record == null) return;
-    _expiryOverrides[hash] = _now().subtract(const Duration(seconds: 1));
-    recordSystem(
-      route: '/auth/token',
-      statusCode: 200,
-      authResult: 'expired',
-    );
-  }
-
-  void recordCapability({
-    required String method,
-    required String route,
-    required String capability,
-    required int statusCode,
-    required String authResult,
-    String? message,
-  }) {
-    _emit(
-      method: method,
-      route: route,
-      capability: capability,
-      statusCode: statusCode,
-      authResult: authResult,
-      message: message,
-    );
-  }
-
-  void recordSystem({
-    required String route,
-    required int statusCode,
-    required String authResult,
-    String? message,
-  }) {
-    _emit(
-      method: 'SYSTEM',
-      route: route,
-      statusCode: statusCode,
-      authResult: authResult,
-      message: message,
-    );
-  }
-
-  @override
-  Future<AuthDecision> authorize(AuthRequest request) async {
-    if (request.routeClass != AuthRouteClass.sensitive) {
-      return const AuthAuthorized();
-    }
-
-    final token = request.bearerToken;
-    if (token == null) {
-      _emitDenied(request, DebugAuth.authorizationRequired());
-      return DebugAuth.authorizationRequired();
-    }
-    final record = _store.tokenByHash(debugAuthTokenHash(token));
-    if (record == null) {
-      final denied = DebugAuth.invalidToken();
-      _emitDenied(request, denied);
-      return denied;
-    }
-    if (record.revokedAt != null) {
-      final denied = DebugAuth.tokenRevoked();
-      _emitDenied(request, denied);
-      return denied;
-    }
-    if (!_effectiveExpiresAt(record).isAfter(_now())) {
-      final denied = DebugAuth.tokenExpired();
-      _emitDenied(request, denied);
-      return denied;
-    }
-    _activeToken = token;
-    return const AuthAuthorized();
-  }
-
-  /// Effective expiry = min(record.expiresAt, in-memory override).
-  DateTime _effectiveExpiresAt(TokenRecord record) {
-    final override = _expiryOverrides[record.tokenHash];
-    if (override != null && override.isBefore(record.expiresAt)) {
-      return override;
-    }
-    return record.expiresAt;
-  }
-
-  @override
-  Future<Map<String, Object?>> helloAuthState(String? token) async {
-    var hasValidToken = false;
-    if (token != null) {
-      final record = _store.tokenByHash(debugAuthTokenHash(token));
-      hasValidToken = record != null &&
-          record.revokedAt == null &&
-          _effectiveExpiresAt(record).isAfter(_now());
-    }
-    return <String, Object?>{
-      'authRequired': true,
-      'authStatus': hasValidToken ? 'authorized' : 'authorization_required',
-      'tokenPresent': hasValidToken,
-      'authEndpoints': const <String, String>{
-        'request': '/auth/request',
-        'status': '/auth/status',
-        'claim': '/auth/claim',
-      },
-    };
-  }
-
-  @override
-  Future<AuthRouteResult> requestAuthorization(
-    Map<String, Object?> body,
-  ) async {
-    final clientNonce = _stringValue(body['clientNonce']);
-    final reusable = _findReusablePending(clientNonce);
-    if (reusable != null) {
-      _emit(
-        method: 'POST',
-        route: '/auth/request',
-        statusCode: 202,
-        authResult: 'pending',
-        requestId: reusable.requestId,
-        clientLabel: reusable.clientLabel,
-      );
-      return AuthRouteOk(
-        <String, Object?>{
-          'requestId': reusable.requestId,
-          'status': reusable.status.wireValue,
-          'clientLabel': reusable.clientLabel,
-        },
-        statusCode: 202,
-      );
-    }
-
-    final requestId = _newId('req');
-    final pending = _PendingAuthorization(
-      requestId: requestId,
-      clientNonce: clientNonce,
-      clientLabel: _stringValue(body['clientLabel']) ?? 'unknown client',
-      createdAt: _now(),
-    );
-    _pending[requestId] = pending;
-    _emit(
-      method: 'POST',
-      route: '/auth/request',
-      statusCode: 202,
-      authResult: 'pending',
-      requestId: requestId,
-      clientLabel: pending.clientLabel,
-    );
-    return AuthRouteOk(
-      <String, Object?>{
-        'requestId': requestId,
-        'status': 'pending',
-        'clientLabel': pending.clientLabel,
-      },
-      statusCode: 202,
-    );
-  }
-
-  @override
-  Future<AuthRouteResult> authorizationStatus(
-    Map<String, Object?> body,
-  ) async {
-    final requestId = _stringValue(body['requestId']);
-    final pending = requestId == null ? null : _pending[requestId];
-    if (pending == null) {
-      return const AuthRouteDenied(
-        statusCode: 401,
-        code: 'invalid_token',
-        message: 'Debug authorization token is invalid.',
-      );
-    }
-    if (!_nonceMatches(body, pending)) {
-      return const AuthRouteDenied(
-        statusCode: 401,
-        code: 'invalid_token',
-        message: 'Debug authorization token is invalid.',
-      );
-    }
-    if (pending.status == AcceptanceAuthStatus.denied) {
-      return const AuthRouteDenied(
-        statusCode: 403,
-        code: 'authorization_denied',
-        message: 'Debug authorization was denied.',
-      );
-    }
-    return AuthRouteOk(<String, Object?>{
-      'requestId': pending.requestId,
-      'status': pending.status.wireValue,
-    });
-  }
-
-  @override
-  Future<AuthRouteResult> claimAuthorization(
-    Map<String, Object?> body,
-  ) async {
-    final requestId = _stringValue(body['requestId']);
-    final pending = requestId == null ? null : _pending[requestId];
-    if (pending == null || !_nonceMatches(body, pending)) {
-      return const AuthRouteDenied(
-        statusCode: 401,
-        code: 'invalid_token',
-        message: 'Debug authorization token is invalid.',
-      );
-    }
-    if (pending.status == AcceptanceAuthStatus.denied) {
-      return const AuthRouteDenied(
-        statusCode: 403,
-        code: 'authorization_denied',
-        message: 'Debug authorization was denied.',
-      );
-    }
-    if (pending.status != AcceptanceAuthStatus.approved) {
-      return AuthRouteOk(<String, Object?>{
-        'requestId': pending.requestId,
-        'status': pending.status.wireValue,
-      });
-    }
-
-    final token = _newId('tok');
-    final tokenId = _newId('token');
-    final expiresAt = _now().add(_tokenTtl);
-    _store.putToken(TokenRecord(
-      tokenId: tokenId,
-      tokenHash: debugAuthTokenHash(token),
-      createdAt: _now(),
-      expiresAt: expiresAt,
-      clientLabel: pending.clientLabel,
-    ));
-    _activeToken = token;
-    _pending.remove(pending.requestId);
-    _emit(
-      method: 'POST',
-      route: '/auth/claim',
-      statusCode: 200,
-      authResult: 'claimed',
-      requestId: pending.requestId,
-      clientLabel: pending.clientLabel,
-    );
-    return AuthRouteOk(<String, Object?>{
-      'requestId': pending.requestId,
-      'status': 'approved',
-      'token': token,
-      'tokenId': tokenId,
-      'expiresAt': expiresAt.toUtc().toIso8601String(),
-    });
-  }
-
-  void _emitDenied(AuthRequest request, AuthDenied denied) {
-    _emit(
-      method: request.method,
-      route: '/${request.segments.join('/')}',
-      statusCode: denied.statusCode,
-      authResult: denied.code,
-      message: denied.message,
-    );
-  }
-
-  void _emit({
+  void _record({
     required String method,
     required String route,
     required int statusCode,
-    required String authResult,
+    required String result,
     String? capability,
-    String? requestId,
-    String? clientLabel,
     String? message,
   }) {
     _onRequestLog?.call(AcceptanceRequestLogEntry(
       sequence: _logSequence++,
-      timestamp: _now(),
+      timestamp: DateTime.now(),
       method: method,
       route: route,
-      capability: capability,
-      authResult: authResult,
       statusCode: statusCode,
-      requestId: requestId,
-      clientLabel: clientLabel,
+      capability: capability,
+      result: result,
       message: message,
     ));
   }
-
-  bool _nonceMatches(
-    Map<String, Object?> body,
-    _PendingAuthorization pending,
-  ) {
-    final expected = pending.clientNonce;
-    return expected == null || _stringValue(body['clientNonce']) == expected;
-  }
-
-  _PendingAuthorization? _findReusablePending(String? clientNonce) {
-    if (clientNonce == null) return null;
-    for (final pending in _pending.values) {
-      if (pending.clientNonce == clientNonce &&
-          pending.status != AcceptanceAuthStatus.denied) {
-        return pending;
-      }
-    }
-    return null;
-  }
-
-  String _newId(String prefix) {
-    final nowMicros = _now().microsecondsSinceEpoch.toRadixString(36);
-    final randomPart = _random.nextInt(1 << 32).toRadixString(36);
-    return '$prefix-$nowMicros-$randomPart';
-  }
-
-  String? _stringValue(Object? value) => value is String ? value : null;
-}
-
-enum AcceptanceAuthStatus {
-  pending('pending'),
-  approved('approved'),
-  denied('denied');
-
-  const AcceptanceAuthStatus(this.wireValue);
-
-  final String wireValue;
 }
 
 class AcceptanceRequestLogEntry {
@@ -544,11 +102,9 @@ class AcceptanceRequestLogEntry {
     required this.timestamp,
     required this.method,
     required this.route,
-    required this.authResult,
     required this.statusCode,
+    required this.result,
     this.capability,
-    this.requestId,
-    this.clientLabel,
     this.message,
   });
 
@@ -556,11 +112,9 @@ class AcceptanceRequestLogEntry {
   final DateTime timestamp;
   final String method;
   final String route;
-  final String authResult;
   final int statusCode;
+  final String result;
   final String? capability;
-  final String? requestId;
-  final String? clientLabel;
   final String? message;
 
   /// Returns a copy with [sequence] overridden.
@@ -574,11 +128,9 @@ class AcceptanceRequestLogEntry {
         timestamp: timestamp,
         method: method,
         route: route,
-        authResult: authResult,
         statusCode: statusCode,
         capability: capability,
-        requestId: requestId,
-        clientLabel: clientLabel,
+        result: result,
         message: message,
       );
 
@@ -588,34 +140,16 @@ class AcceptanceRequestLogEntry {
         'method': method,
         'route': route,
         if (capability != null) 'capability': capability,
-        'authResult': authResult,
         'statusCode': statusCode,
-        if (requestId != null) 'requestId': requestId,
-        if (clientLabel != null) 'clientLabel': clientLabel,
+        'result': result,
         if (message != null) 'message': message,
       };
 }
 
-class _PendingAuthorization {
-  _PendingAuthorization({
-    required this.requestId,
-    required this.clientLabel,
-    required this.createdAt,
-    this.clientNonce,
-    this.status = AcceptanceAuthStatus.pending,
-  });
-
-  final String requestId;
-  final String? clientNonce;
-  final String clientLabel;
-  final DateTime createdAt;
-  AcceptanceAuthStatus status;
-}
-
 abstract class _AcceptanceCapability implements Capability {
-  _AcceptanceCapability(this.authManager);
+  _AcceptanceCapability(this._plane);
 
-  final AcceptanceDebugAuthManager authManager;
+  final AcceptancePlane _plane;
 
   @override
   Stream<DebugEvent> get events => const Stream<DebugEvent>.empty();
@@ -624,22 +158,22 @@ abstract class _AcceptanceCapability implements Capability {
     required String method,
     required String route,
     required int statusCode,
-    required String authResult,
+    required String result,
     String? message,
   }) {
-    authManager.recordCapability(
+    _plane._record(
       method: method,
       route: route,
-      capability: id,
       statusCode: statusCode,
-      authResult: authResult,
+      result: result,
+      capability: id,
       message: message,
     );
   }
 }
 
 class _EchoCapability extends _AcceptanceCapability {
-  _EchoCapability(super.authManager);
+  _EchoCapability(super.plane);
 
   @override
   String get id => 'debug.echo';
@@ -658,7 +192,7 @@ class _EchoCapability extends _AcceptanceCapability {
               method: 'POST',
               route: '/debug/echo',
               statusCode: 200,
-              authResult: 'allowed',
+              result: 'allowed',
             );
             return <String, Object?>{
               'ok': true,
@@ -674,7 +208,7 @@ class _EchoCapability extends _AcceptanceCapability {
 }
 
 class _DeviceInfoCapability extends _AcceptanceCapability {
-  _DeviceInfoCapability(super.authManager, this._endpoint);
+  _DeviceInfoCapability(super.plane, this._endpoint);
 
   final Uri? Function() _endpoint;
 
@@ -692,7 +226,7 @@ class _DeviceInfoCapability extends _AcceptanceCapability {
               method: 'GET',
               route: '/debug/device-info',
               statusCode: 200,
-              authResult: 'allowed',
+              result: 'allowed',
             );
             return <String, Object?>{
               'ok': true,
@@ -718,7 +252,7 @@ class _DeviceInfoCapability extends _AcceptanceCapability {
 }
 
 class _SecureActionCapability extends _AcceptanceCapability {
-  _SecureActionCapability(super.authManager);
+  _SecureActionCapability(super.plane);
 
   @override
   String get id => 'debug.secureAction';
@@ -731,13 +265,13 @@ class _SecureActionCapability extends _AcceptanceCapability {
         Command(
           method: 'POST',
           path: const ['debug', 'secure-action'],
-          description: 'Sensitive acceptance command that must pass auth.',
+          description: 'Acceptance command served without authorization.',
           handler: (_) async {
             recordCapabilityLog(
               method: 'POST',
               route: '/debug/secure-action',
               statusCode: 200,
-              authResult: 'allowed',
+              result: 'allowed',
             );
             return <String, Object?>{
               'ok': true,
@@ -753,7 +287,7 @@ class _SecureActionCapability extends _AcceptanceCapability {
 }
 
 class _ErrorCaseCapability extends _AcceptanceCapability {
-  _ErrorCaseCapability(super.authManager);
+  _ErrorCaseCapability(super.plane);
 
   @override
   String get id => 'debug.errorCase';
@@ -772,7 +306,7 @@ class _ErrorCaseCapability extends _AcceptanceCapability {
               method: 'POST',
               route: '/debug/error-case',
               statusCode: 200,
-              authResult: 'allowed',
+              result: 'allowed',
               message: 'stable_business_error',
             );
             return <String, Object?>{

@@ -4,94 +4,8 @@ import 'dart:math';
 import 'package:debug_control_plane/debug_control_plane.dart';
 import 'package:flutter/services.dart';
 
-import 'auth_policy.dart';
 import 'bridge_capability.dart';
 import 'channel_protocol.dart';
-
-/// Called when native reports a pending debug-plane authorization request.
-typedef DebugAuthRequestHandler = Future<void> Function(
-    DebugAuthRequest request);
-
-/// Native -> Dart pending authorization request.
-class DebugAuthRequest {
-  const DebugAuthRequest({
-    required this.requestId,
-    this.reqId,
-    this.clientLabel,
-    this.endpoint,
-    this.method,
-    this.createdAt,
-  });
-
-  factory DebugAuthRequest.fromChannel(Object? raw) {
-    final args = _requiredMap(raw, 'DebugAuthRequest');
-    return DebugAuthRequest(
-      requestId: _requiredString(args, 'requestId'),
-      reqId: _optionalInt(args['reqId']),
-      clientLabel: _optionalString(args['clientLabel']),
-      endpoint: _optionalString(args['endpoint']),
-      method: _optionalString(args['method']),
-      createdAt: _optionalDateTime(args['createdAt']),
-    );
-  }
-
-  final String requestId;
-  final int? reqId;
-  final String? clientLabel;
-  final String? endpoint;
-  final String? method;
-  final DateTime? createdAt;
-}
-
-/// Authorization status exposed to Flutter hosts.
-class DebugAuthStatus {
-  const DebugAuthStatus({
-    required this.status,
-    this.requestId,
-    this.expiresAt,
-    this.clientLabel,
-  });
-
-  factory DebugAuthStatus.fromChannel(Object? raw) {
-    final args = _requiredMap(raw, 'DebugAuthStatus');
-    return DebugAuthStatus(
-      status: _requiredString(args, 'status'),
-      requestId: _optionalString(args['requestId']),
-      expiresAt: _optionalDateTime(args['expiresAt']),
-      clientLabel: _optionalString(args['clientLabel']),
-    );
-  }
-
-  final String status;
-  final String? requestId;
-  final DateTime? expiresAt;
-  final String? clientLabel;
-}
-
-/// Token claim data returned by an authorization approval.
-class DebugAuthClaim {
-  const DebugAuthClaim({
-    this.token,
-    this.tokenId,
-    this.expiresAt,
-    this.status,
-  });
-
-  factory DebugAuthClaim.fromChannel(Object? raw) {
-    final args = _requiredMap(raw, 'DebugAuthClaim');
-    return DebugAuthClaim(
-      token: _optionalString(args['token']),
-      tokenId: _optionalString(args['tokenId']),
-      expiresAt: _optionalDateTime(args['expiresAt']),
-      status: _optionalString(args['status']),
-    );
-  }
-
-  final String? token;
-  final String? tokenId;
-  final DateTime? expiresAt;
-  final String? status;
-}
 
 /// Native registration outcome is unknown; retain the prepared handler and
 /// resolve it using [NativeControlPlaneBridge.resolveRegistration].
@@ -203,7 +117,6 @@ class NativeControlPlaneBridge {
           .nextInt(256)
           .toRadixString(16)
           .padLeft(2, '0')).join();
-  DebugAuthRequestHandler? _authRequestHandler;
 
   /// Registered app capability ids, in registration order (legacy app-only
   /// debug view — page capability ids are NOT listed; see KD-2).
@@ -234,7 +147,6 @@ class NativeControlPlaneBridge {
     }
     _channel.setMethodCallHandler(null);
     _attached = false;
-    _authRequestHandler = null;
     await _cancelEventPumps(_caps.keys.toList());
     _caps.clear();
     _registeredIds.clear();
@@ -253,28 +165,24 @@ class NativeControlPlaneBridge {
 
   /// Start the native plane (`plane.start`).
   ///
-  /// [authPolicy] (R006-FF001, optional) selects the assembly-time
-  /// authorization policy: omitted → the param stays absent from the
-  /// channel payload (byte-compatible with 0.5.1, native assembles the
-  /// default policy); non-null → serialized as its lowercase
-  /// [AuthPolicy.wireName] and an unknown value fails fast natively with
-  /// `invalid_arguments` (the plane is not mounted).
-  ///
   /// Returns the bound URI, or `null` if the transport is connection-less.
   /// Native bind failure (EADDRINUSE) resurfaces as a [SocketException]
   /// shaped [PlatformException] (code [kErrorCodeBindFailed], errorCode=98)
   /// — FF002-3 maps it onto the R024 degradation catch.
+  ///
+  /// The channel payload never carries the authorization policy key: the
+  /// authorization API was removed in R008-BF021 and the plane always mounts
+  /// unguarded. A legacy binary still sending that key is rejected natively
+  /// with `unsupported_auth_policy` before the plane mounts.
   Future<Uri?> start({
     required Object address,
     required int port,
     Map<String, Object?> Function()? appMeta,
-    AuthPolicy? authPolicy,
   }) async {
     final raw = await _channel.invokeMethod<dynamic>(kMethodPlaneStart, {
       'address': '$address',
       'port': port,
       if (appMeta != null) 'appMeta': appMeta(),
-      if (authPolicy != null) kAuthPolicyArgName: authPolicy.wireName,
     });
     if (!_hubRunning && !_cleanupPending && _registrations.isEmpty)
       _hubSelected = false;
@@ -807,57 +715,6 @@ class NativeControlPlaneBridge {
   }
 
   // ---------------------------------------------------------------------------
-  // Authorization (forward + native pending callback)
-  // ---------------------------------------------------------------------------
-
-  /// Register or clear the native -> Dart pending authorization handler.
-  void setAuthorizationHandler(DebugAuthRequestHandler? handler) {
-    _authRequestHandler = handler;
-  }
-
-  /// Approve a pending authorization request.
-  Future<DebugAuthClaim?> approveAuthorization(
-    String requestId, {
-    Duration? ttl,
-    String? clientLabel,
-  }) async {
-    final raw = await _channel.invokeMethod<dynamic>(kMethodAuthApprove, {
-      'requestId': requestId,
-      if (ttl != null) 'ttlSeconds': ttl.inSeconds,
-      if (clientLabel != null) 'clientLabel': clientLabel,
-    });
-    return raw == null ? null : DebugAuthClaim.fromChannel(raw);
-  }
-
-  /// Deny a pending authorization request.
-  Future<void> denyAuthorization(String requestId, {String? reason}) async {
-    await _channel.invokeMethod<void>(kMethodAuthDeny, {
-      'requestId': requestId,
-      if (reason != null) 'reason': reason,
-    });
-  }
-
-  /// Revoke a single token or all tokens.
-  Future<void> revokeAuthorization({String? tokenId, bool all = false}) async {
-    if (tokenId == null && !all) {
-      throw ArgumentError(
-          'Either tokenId must be provided or all must be true.');
-    }
-    await _channel.invokeMethod<void>(kMethodAuthRevoke, {
-      if (tokenId != null) 'tokenId': tokenId,
-      if (all) 'all': true,
-    });
-  }
-
-  /// Read the current authorization status.
-  Future<DebugAuthStatus> authorizationStatus({String? requestId}) async {
-    final raw = await _channel.invokeMethod<dynamic>(kMethodAuthStatus, {
-      if (requestId != null) 'requestId': requestId,
-    });
-    return DebugAuthStatus.fromChannel(raw);
-  }
-
-  // ---------------------------------------------------------------------------
   // Reverse invoke handling (native → Dart)
   // ---------------------------------------------------------------------------
 
@@ -876,23 +733,10 @@ class NativeControlPlaneBridge {
         return _handleCapabilityInvoke(call);
       case kMethodCapabilityStatePull:
         return _handleCapabilityStatePull(call);
-      case kMethodAuthRequest:
-        return _handleAuthRequest(call);
       default:
+        // Includes the removed auth.* reverse invokes — unknown methods must
+        // keep failing loudly (MissingPluginException), never silently.
         throw MissingPluginException(call.method);
-    }
-  }
-
-  Future<void> _handleAuthRequest(MethodCall call) async {
-    final handler = _authRequestHandler;
-    if (handler == null) {
-      return;
-    }
-    try {
-      await handler(DebugAuthRequest.fromChannel(call.arguments));
-    } catch (_) {
-      // Auth pending is intentionally independent from capability.invoke fill-in
-      // semantics; native owns pending expiry and status transitions.
     }
   }
 
@@ -1171,29 +1015,4 @@ Map<String, Object?> _requiredMap(Object? raw, String label) {
     throw ArgumentError('$label payload must be a map.');
   }
   return raw.cast<String, Object?>();
-}
-
-String _requiredString(Map<String, Object?> args, String key) {
-  final value = args[key];
-  if (value is String && value.isNotEmpty) {
-    return value;
-  }
-  throw ArgumentError('Missing required string field: $key.');
-}
-
-String? _optionalString(Object? value) => value is String ? value : null;
-
-int? _optionalInt(Object? value) => value is int ? value : null;
-
-DateTime? _optionalDateTime(Object? value) {
-  if (value is DateTime) {
-    return value;
-  }
-  if (value is int) {
-    return DateTime.fromMillisecondsSinceEpoch(value, isUtc: true);
-  }
-  if (value is String) {
-    return DateTime.tryParse(value);
-  }
-  return null;
 }

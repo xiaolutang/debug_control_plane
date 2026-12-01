@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart' show OutlinedButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/widgets.dart' show ValueKey;
@@ -35,16 +34,6 @@ class _FakeMessenger implements BinaryMessenger {
   @override
   void setMessageHandler(String channel, MessageHandler? handler) {
     _handler = handler;
-  }
-
-  /// Delivers a native->Dart call into the bridge's handler.
-  Future<void> deliver(String method, Object? arguments) async {
-    final handler = _handler;
-    expect(handler, isNotNull, reason: 'no channel handler attached');
-    await handler!(
-      const StandardMethodCodec()
-          .encodeMethodCall(MethodCall(method, arguments)),
-    );
   }
 
   @override
@@ -98,7 +87,12 @@ void main() {
     expect(controller.capabilityCount, 4);
 
     expect(messenger.callsWhere('plane.start'), hasLength(1));
-    expect(messenger.callsWhere('plane.start').first.arguments['port'], 0);
+    final startArgs =
+        messenger.callsWhere('plane.start').first.arguments as Map;
+    expect(startArgs['port'], 0);
+    // R008-BF021: the bridge start payload never carries an authorization
+    // policy key (byte-compatible absent param).
+    expect(startArgs.keys.toSet(), <String>{'address', 'port', 'appMeta'});
     final registers = messenger.callsWhere('capability.register');
     expect(registers, hasLength(4));
     expect(
@@ -117,130 +111,22 @@ void main() {
     // Attaching a second bridge over the same fake channel would silently
     // replace the first handler — the bridge must surface StateError
     // instead (transparency contract).
-    // The first bridge's handler is installed on the fake messenger; a
-    // second attach on the SAME bridge instance is the production hazard.
     expect(messenger.hasHandler, isTrue);
     expect(() => host.attachAgain(), throwsStateError);
   });
 
-  test('3. native pending callback drives pending state + synthesized log',
+  test('8. channel handler is uninstalled after stop (late calls dropped)',
       () async {
-    await controller.start();
-
-    await messenger.deliver('auth.request', <String, Object?>{
-      'requestId': 'auth-test-1',
-      'clientLabel': 'desktop-cli',
-    });
-    await Future<void>.delayed(Duration.zero);
-
-    expect(controller.authState, AcceptanceAuthState.pending);
-    expect(controller.pendingRequestId, 'auth-test-1');
-    expect(controller.pendingClientLabel, 'desktop-cli');
-
-    final pendingEntry = controller.requestLog.firstWhere(
-      (e) => e.route == '/auth/request' && e.authResult == 'pending',
-    );
-    expect(pendingEntry.statusCode, 202);
-    expect(pendingEntry.requestId, 'auth-test-1');
-  });
-
-  test('4. approve maps to auth.approve and synthesizes claimed entry',
-      () async {
-    await controller.start();
-    await messenger.deliver('auth.request', <String, Object?>{
-      'requestId': 'auth-test-2',
-      'clientLabel': 'desktop-cli',
-    });
-    await Future<void>.delayed(Duration.zero);
-
-    messenger.answers['auth.approve'] = <String, Object?>{
-      'token': 'dcp_x',
-      'tokenId': 'tok-1',
-      'status': 'authorized',
-    };
-    await controller.approvePending();
-    await Future<void>.delayed(Duration.zero);
-
-    final approve = messenger.callsWhere('auth.approve').single;
-    expect(approve.arguments['requestId'], 'auth-test-2');
-    expect(controller.tokenPresent, isTrue);
-    expect(controller.authState, AcceptanceAuthState.approved);
-    expect(
-      controller.requestLog
-          .any((e) => e.authResult == 'claimed' && e.statusCode == 200),
-      isTrue,
-    );
-  });
-
-  test('5. deny maps to auth.deny and synthesizes denied entry', () async {
-    await controller.start();
-    await messenger.deliver('auth.request', <String, Object?>{
-      'requestId': 'auth-test-3',
-    });
-    await Future<void>.delayed(Duration.zero);
-
-    await controller.denyPending();
-    await Future<void>.delayed(Duration.zero);
-
-    expect(messenger.callsWhere('auth.deny').single.arguments['requestId'],
-        'auth-test-3');
-    expect(controller.authState, AcceptanceAuthState.denied);
-    expect(
-      controller.requestLog
-          .any((e) => e.authResult == 'denied' && e.statusCode == 403),
-      isTrue,
-    );
-  });
-
-  test('6. clearToken maps to auth.revoke(all: true) and clears token',
-      () async {
-    await controller.start();
-    await messenger.deliver('auth.request', <String, Object?>{
-      'requestId': 'auth-test-4',
-    });
-    await Future<void>.delayed(Duration.zero);
-    messenger.answers['auth.approve'] = <String, Object?>{
-      'tokenId': 'tok-2',
-      'status': 'authorized',
-    };
-    await controller.approvePending();
-    await Future<void>.delayed(Duration.zero);
-    expect(controller.tokenPresent, isTrue);
-
-    await controller.clearToken();
-    await Future<void>.delayed(Duration.zero);
-
-    final revoke = messenger.callsWhere('auth.revoke').single;
-    expect(revoke.arguments['all'], true);
-    expect(controller.tokenPresent, isFalse);
-    expect(controller.authState, AcceptanceAuthState.cleared);
-    expect(
-      controller.requestLog
-          .any((e) => e.authResult == 'cleared' && e.route == '/auth/token'),
-      isTrue,
-    );
-  });
-
-  test('7. expire token is disabled in native mode', () async {
-    await controller.start();
-    expect(controller.canExpireToken, isFalse);
-    controller.expireToken();
-    expect(controller.authState, isNot(AcceptanceAuthState.expired));
-    expect(messenger.callsWhere('auth.status'), isEmpty);
-  });
-
-  test('8. pending callback arriving after stop is dropped', () async {
     await controller.start();
     await controller.stop();
 
-    // After stop() the bridge handler is disposed and the host's pending
-    // gate is closed: a late native callback must not reopen the dialog.
-    // (deliver() can no longer route — the handler is uninstalled — so we
-    // assert the drop via the host's gate directly.)
+    // After stop() the bridge handler is disposed: a late native callback
+    // has no route into the app (the auth pending callback wiring was
+    // removed with the authorization surface in R008-BF021).
     expect(messenger.hasHandler, isFalse);
-    expect(controller.authState, AcceptanceAuthState.idle);
     expect(
-      controller.requestLog.any((e) => e.requestId == 'auth-late'),
+      controller.requestLog
+          .any((e) => e.route.startsWith('/auth/') && e.statusCode == 202),
       isFalse,
     );
   });
@@ -265,66 +151,30 @@ void main() {
     expect(controller.endpoint, isNull);
   });
 
-  testWidgets('10. 12 stable identifiers render in native mode widget tree',
+  testWidgets('10. stable identifiers render in native mode widget tree',
       (tester) async {
     await tester.pumpWidget(AcceptanceApp(controller: controller));
     await tester.runAsync(controller.start);
     await tester.pump();
 
-    const dialogIds = <String>{
-      'acceptance.auth_dialog.root',
-      'acceptance.auth_dialog.title',
-      'acceptance.auth_dialog.client_label',
-      'acceptance.auth_dialog.approve_button',
-      'acceptance.auth_dialog.deny_button',
-    };
     for (final identifier in acceptanceStableIdentifiers) {
-      if (dialogIds.contains(identifier)) continue;
       expect(
         find.byKey(ValueKey<String>(identifier)),
         findsOneWidget,
         reason: 'Missing stable identifier (native mode): $identifier',
       );
     }
-
-    // Dialog identifiers appear once a native pending callback arrives.
-    await tester.runAsync(() => messenger.deliver(
-            'auth.request', <String, Object?>{
-          'requestId': 'auth-ui-1',
-          'clientLabel': 'desktop-cli'
-        }));
-    await tester.pump();
-    await tester.pump();
-
-    for (final identifier in acceptanceStableIdentifiers) {
-      expect(
-        find.byKey(ValueKey<String>(identifier)),
-        findsOneWidget,
-        reason: 'Missing dialog identifier (native mode): $identifier',
-      );
-    }
+    // R008-BF021: no authorization UI in native mode either.
+    expect(
+      find.byKey(const ValueKey<String>('acceptance.auth_dialog.root')),
+      findsNothing,
+    );
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('11. expire button disabled in native mode', (tester) async {
-    await tester.pumpWidget(AcceptanceApp(controller: controller));
-    await tester.runAsync(controller.start);
-    await tester.pump();
-
-    final buttonFinder = find.descendant(
-      of: find.byKey(
-          const ValueKey<String>('acceptance.controls.expire_token_button')),
-      matching: find.byType(OutlinedButton),
-    );
-    await tester.ensureVisible(buttonFinder);
-    final button = tester.widget<OutlinedButton>(buttonFinder);
-    // State same-source: disabled button has null onPressed.
-    expect(button.onPressed, isNull);
-  });
-
-  test('12. Dart mode regression: default controller keeps canExpireToken', () {
+  test('12. Dart mode regression: default controller keeps 4 capabilities',
+      () {
     final dartController = AcceptanceController();
-    expect(dartController.canExpireToken, isTrue);
     expect(dartController.capabilityCount, 4);
     dartController.dispose();
   });
