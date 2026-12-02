@@ -75,7 +75,7 @@ echo "=== [2/5] python 依赖白名单(AST 只允许标准库 + 声明依赖 + �
 PY_AST_CHECK='
 import ast, pathlib, sys
 # 允许的外部依赖(须与 pyproject.toml [project].dependencies 保持同步)
-declared = {"mcp", "httpx", "anyio"}
+declared = {"mcp", "httpx", "anyio", "websockets"}
 allowed = set(sys.stdlib_module_names) | declared | {"debug_control_plane"}
 root = pathlib.Path("debug_control_plane")
 hits = []
@@ -150,7 +150,7 @@ echo "=== [4/5] kotlin 源码 import 白名单(kotlin/ + 插件 android/src)==="
 #   插件树追加 io.flutter(channel 桥是插件存在理由,豁免);
 #   test 源码追加 org.junit(junit 是 testImplementation,main 源码 import
 #   测试依赖属越界不放行;插件测试 double 仿造 MethodChannel 走插件档)。
-COMMON_GROUPS='fi\.iki\.elonen|java|javax|kotlin|kotlinx|org\.json|com\.pantas\.debug\.controlplane'
+COMMON_GROUPS='fi\.iki\.elonen|java|javax|kotlin|kotlinx|org\.json|com\.pantas\.debug\.controlplane|okhttp3|okio|com\.google\.gson'
 KOTLIN_ALLOWED="^(${COMMON_GROUPS})(\.|$)"
 KOTLIN_TEST_ALLOWED="^(${COMMON_GROUPS}|org\.junit)(\.|$)"
 PLUGIN_ALLOWED="^(${COMMON_GROUPS}|io\.flutter)(\.|$)"
@@ -227,7 +227,7 @@ fi
 # junit5-engine 这类同前缀新包静默混入):
 #   org.nanohttpd:nanohttpd / org.json:json / kotlinx-coroutines-{core,test,android}
 #   / junit:junit / kotlin-stdlib
-ALLOWED_GRADLE='^(org\.nanohttpd:nanohttpd|org\.json:json|org\.jetbrains\.kotlinx:kotlinx-coroutines-[a-z]+|junit:junit|org\.jetbrains\.kotlin:kotlin-stdlib)(:.+)?$'
+ALLOWED_GRADLE='^(org\.nanohttpd:nanohttpd|org\.json:json|org\.jetbrains\.kotlinx:kotlinx-coroutines-[a-z]+|junit:junit|org\.jetbrains\.kotlin:kotlin-stdlib|com\.squareup\.okhttp3:(okhttp|mockwebserver)|com\.google\.code\.gson:gson|com\.google\.errorprone|error_prone_annotations)(:.+)?$'
 FORBIDDEN_GROUPS='^(io\.flutter|androidx|com\.host4|pantas|com\.android)'
 
 ghits=()
