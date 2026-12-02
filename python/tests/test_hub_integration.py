@@ -49,7 +49,7 @@ class Integration(unittest.IsolatedAsyncioTestCase):
                     json.dumps(
                         {
                             "type": "hello",
-                            "hubProtocol": 1,
+                            "hubProtocol": 2,
                             "deviceId": ident,
                             "deviceName": ident,
                             "appId": "app",
@@ -61,10 +61,14 @@ class Integration(unittest.IsolatedAsyncioTestCase):
                 gen = json.loads(await ws.recv())["generation"]
 
                 async def loop():
+                    # v2 App answer loop: the branch below answers BOTH the
+                    # BF012 post-welcome self-started snapshot request AND the
+                    # MCP-plane snapshot queries with the same real semantics
+                    # (snapshotResult carrying declared capabilities).
                     async for raw in ws:
                         request = json.loads(raw)
                         common = {
-                            "hubProtocol": 1,
+                            "hubProtocol": 2,
                             "instanceId": ident * 32,
                             "generation": gen,
                             "requestId": request["requestId"],
@@ -222,6 +226,7 @@ class Integration(unittest.IsolatedAsyncioTestCase):
         async with await hub.start("127.0.0.1", 0) as server:
             base = "ws://127.0.0.1:" + str(server.sockets[0].getsockname()[1])
             instance = "c" * 32
+            answer_tasks = []
 
             async def attach(device_name, app_name):
                 ws = await connect(base + "/app")
@@ -229,7 +234,7 @@ class Integration(unittest.IsolatedAsyncioTestCase):
                     json.dumps(
                         {
                             "type": "hello",
-                            "hubProtocol": 1,
+                            "hubProtocol": 2,
                             "deviceId": "device",
                             "deviceName": device_name,
                             "appId": "app",
@@ -238,7 +243,34 @@ class Integration(unittest.IsolatedAsyncioTestCase):
                         }
                     )
                 )
-                return ws, json.loads(await ws.recv())["generation"]
+                generation = json.loads(await ws.recv())["generation"]
+
+                async def answer_snapshots():
+                    # v2 App duty: answer the hub's self-started snapshot
+                    # requests (BF012) so the connection stays synchronized.
+                    try:
+                        async for raw in ws:
+                            request = json.loads(raw)
+                            if request["type"] != "snapshot":
+                                continue
+                            await ws.send(
+                                json.dumps(
+                                    dict(
+                                        type="snapshotResult",
+                                        hubProtocol=2,
+                                        instanceId=instance,
+                                        generation=request["generation"],
+                                        requestId=request["requestId"],
+                                        registryRevision=0,
+                                        capabilities=[],
+                                    )
+                                )
+                            )
+                    except Exception:
+                        pass
+
+                answer_tasks.append(asyncio.create_task(answer_snapshots()))
+                return ws, generation
 
             first, generation = await attach("Device One", "App One")
             params = StdioServerParameters(
@@ -284,3 +316,4 @@ class Integration(unittest.IsolatedAsyncioTestCase):
                         (item["device_name"], item["app_name"], item["online"]),
                         ("Device Two", "App Two", False),
                     )
+                    await asyncio.gather(*answer_tasks, return_exceptions=True)

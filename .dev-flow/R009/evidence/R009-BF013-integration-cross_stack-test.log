@@ -1,0 +1,88 @@
+---
+type: test-log
+task_id: R009-BF013
+layer: integration
+domain: cross_stack
+run_at: 2026-12-02T17:55:32Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R009-BF013 (integration.cross_stack)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.integration.cross_stack
+
+## Test Command Source
+- path: .dev-flow/R009/test-overrides/R009-BF013/integration-cross_stack.sh
+- command: bash .dev-flow/R009/test-overrides/R009-BF013/integration-cross_stack.sh
+
+## Setup
+- command: （跳过）
+- exit: N/A
+
+## Test
+- command: bash .dev-flow/R009/test-overrides/R009-BF013/integration-cross_stack.sh
+- exit: 0
+- passed: 115
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+00:00 +71: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r008-flutter.sKozGKve/flutter_debug_control_plane/test/native_hub_bridge_test.dart: page scope closeBegin stops event forwarding and drains the in-flight invoke before closeAwait
+00:00 +72: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r008-flutter.sKozGKve/flutter_debug_control_plane/test/native_hub_bridge_test.dart: PageCapabilityScope registerAll publishes page declarations through the commit point and dispose closes them
+00:00 +73: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r008-flutter.sKozGKve/flutter_debug_control_plane/test/bridge_capability_test.dart: BridgeCapability forwards id/resources/commands/state from inner
+00:00 +74: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r008-flutter.sKozGKve/flutter_debug_control_plane/test/bridge_capability_test.dart: D2 single-subscription: first events access returns the stream
+00:00 +75: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r008-flutter.sKozGKve/flutter_debug_control_plane/test/bridge_capability_test.dart: D2 single-subscription: second events access throws StateError
+00:00 +76: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r008-flutter.sKozGKve/flutter_debug_control_plane/test/bridge_capability_test.dart: D2 single-subscription: throws even if first stream never listened
+00:00 +77: All tests passed!
+[R009-BF013] step d: plugin mode green
+[R009-BF013] step e: plugin android JVM suite via the BF006 override
+[R009-BF013] step e preflight: stale gradle daemons stopped (metaspace hygiene)
+[R009-BF013] BF006 adjudicated-change check: DebugControlPlaneFlutterPluginTest.kt carries ONLY the adjudicated drain migrations across both rulings (3 removed bare-EOF assertion lines + import/helper/whitelisted drain swaps; zero test-method signature changes)
+Flutter SDK /Users/tangxiaolu/fvm/versions/stable, engine a10d8ac38de835021c8d2f920dbf50a920ccc030, debug source /Users/tangxiaolu/fvm/versions/stable/bin/cache/artifacts/engine/android-arm/flutter.jar
+BF006 embedding jar: /Users/tangxiaolu/fvm/versions/stable/bin/cache/artifacts/engine/android-arm/flutter.jar
+ci/r008-local-flutter-test.sh plugin --exec ../kotlin/gradlew --console=plain --rerun-tasks --no-build-cache -p android testDebugUnitTest -PflutterDebugJar=<SDK jar> -I <reports.gradle>
+> Task :testDebugUnitTest
+Resolved Kotlin core from the local :kotlin composite
+BUILD SUCCESSFUL in 25s
+PASS DebugControlPlaneFlutterPluginTest.a dropped handshake retries onto a later generation
+PASS DebugControlPlaneFlutterPluginTest.concurrent stops and commits race to a single shared client stop
+PASS DebugControlPlaneFlutterPluginTest.last engine reference stops the shared client and a fresh start builds a new session
+PASS DebugControlPlaneFlutterPluginTest.late confirmations from a destroyed engine stay out of the replacement
+PASS DebugControlPlaneFlutterPluginTest.one engine stop keeps the shared connection alive for the peer engine
+PASS DebugControlPlaneFlutterPluginTest.stale tokens operations and epochs are rejected across an engine restart
+plugin: 115 passed, 0 failed, 0 errors, 0 skipped
+[R009-BF013] step e: BF006 suite green (zero-edit promise held + HubRegistrationTest migration green)
+[R009-BF013] step f: mixed-version quadrants with the real R008 build
+[q1] HEAD hub v2-only on 127.0.0.1:64400; spawning the R008 JVM driver from /var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/bf013.HIjoj59i/r008-export
+[q1] HEAD hub rejected every v1 hello: close 1008 protocol_incompatible (observed via the rejection ledger)
+[q1] rejection ledger for version 1 over a 10s window: 4 — actual v1 App behavior: unconditional retry (~1 redial/s, never CONNECTED)
+[q1] hub list_instances over the real MCP wire: [] (zero registration)
+[q1] old driver ready line: absent (driver alive and retrying at capture time)
+[q1] PASS: Q1 v1 App + v2 Hub — stable rejection, zero registration, v1 retry recorded
+[R009-BF013] step f: Q1 (old v1 driver + HEAD v2 hub) PASS
+[q2] old (R008) hub v1-only on 127.0.0.1:64411 (PYTHONPATH=/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/bf013.HIjoj59i/r008-export/python, interpreter=/Users/tangxiaolu/project/debug_control_plane/python/.venv/bin/python)
+[q2] HEAD v2 driver exit code: 1 (no ready line on stdout — version-incompatible terminal, no infinite reconnect)
+[q2] dial count observed on the real wire (transparent counting proxy): 1
+[q2] driver stderr tail: BUILD FAILED in 10s
+[q2] live old hub still rejects a fresh v2 hello: close protocol_incompatible (stable)
+[q2] PASS: Q2 v2 App + v1 Hub — rejection, INCOMPATIBLE terminal, bounded dials
+[R009-BF013] step f: Q2 (HEAD v2 driver + old v1 hub) PASS
+[R009-BF013] step f: Q1/Q2 Flutter variants deferred — no online device (JVM quadrants executed for real)
+XLF_DEFERRED:device_required (BF013 Flutter mixed-version quadrants: exported-tree/HEAD example App legs)
+[R009-BF013] step g: original R008 entry (ci/r008-hub-e2e.sh) with the device protocol as-is
+[R009-BF013] device occupancy check: 0 online device(s) via adb; no parallel-session device usage observed on this machine (discipline record)
+XLF_DEFERRED:device_required
+[R009-BF013] step g: device leg deferred (exit 77, exact XLF_DEFERRED:device_required captured above)
+[R009-BF013] BF006 change confirmation: 3 removed line(s), 48 added line(s) — adjudicated drain migration scope
+[R009-BF013] OVERRIDE PASS: eight steps complete (a SHA chain+anchor, b python, c gradle, d helper dart+plugin, e plugin JVM, f quadrants, g r008 entry, h cleanup)
+[R009-BF013] cleanup: removed scratch /var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T//bf013.HIjoj59i
+[R009-BF013] step h: cleanup done (own temp dirs removed; orchestrators reap their own process groups in finally)
+```

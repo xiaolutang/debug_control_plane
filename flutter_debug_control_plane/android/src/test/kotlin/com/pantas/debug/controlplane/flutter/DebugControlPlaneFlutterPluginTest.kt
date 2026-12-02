@@ -24,6 +24,7 @@ import org.junit.Test
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.DataInputStream
+import java.io.EOFException
 import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -824,6 +825,26 @@ class DebugControlPlaneFlutterPluginTest {
             }
         }
 
+        /**
+         * R009-BF013 adjudicated drain (contract change): a v2 client flushes
+         * its bounded outbox once a snapshot round trip opens the ordering
+         * gate (BF005 §5 — a snapshot response never clears the pending
+         * signal), so legal frames may remain buffered past what awaitFrame
+         * consumed. Drains to EOF and returns every leftover frame — the
+         * caller still asserts no unexpected residue; a socket that never
+         * reaches EOF fails via the read timeout.
+         */
+        fun drainToEof(socket: Socket): List<JSONObject> {
+            val frames = mutableListOf<JSONObject>()
+            try {
+                while (true) {
+                    frames.add(JSONObject(readFrame(socket)))
+                }
+            } catch (_: EOFException) {
+                return frames
+            }
+        }
+
         private fun sendFrame(socket: Socket, hello: JSONObject, generation: Long, frame: JSONObject) {
             frame.put("hubProtocol", hello.get("hubProtocol"))
                 .put("instanceId", hello.getString("instanceId"))
@@ -1033,7 +1054,15 @@ class DebugControlPlaneFlutterPluginTest {
                 assertEquals(HubConnectionPhase.STOPPED, bLease.state.value.phase)
                 hub.assertNoConnection() // no new dial
                 socket.soTimeout = 1500
-                assertEquals(-1, try { socket.getInputStream().read() } catch (_: IOException) { -1 }) // closed, no new frame
+                // R009-BF013 second adjudicated drain (same class as the earlier
+                // migration): B's stop-cleanup unregister is a real commit, so the
+                // hub may legally flush a capabilitiesChanged while the client
+                // closes — the bare read()==-1 probe is a timing race, not a
+                // deterministic EOF check. Consume legal leftovers, then require EOF.
+                val leftovers = hub.drainToEof(socket)
+                assertTrue(leftovers.toString(), leftovers.all {
+                    it.optString("type") == "capabilitiesChanged" && it.optLong("registryRevision", -1) >= 0
+                })
 
                 // After the stop the retired registration/token family is refused:
                 assertEquals("not_started", b.call(ChannelProtocol.EVENTS_EMIT, mapOf(
@@ -1094,7 +1123,16 @@ class DebugControlPlaneFlutterPluginTest {
                 hub.assertNoConnection()
                 assertEquals(1, hub.sockets.size) // one dial for the whole shared session
                 socket.soTimeout = 1500
-                assertEquals(-1, try { socket.getInputStream().read() } catch (_: IOException) { -1 })
+                // R009-BF013 adjudicated equivalent-strength drain: consume any
+                // post-stop leftovers with a legal-frame whitelist, then require
+                // EOF (drainToEof fails on timeout) — the v1-era bare EOF probe
+                // assumed no additional outbound frame could exist, which the v2
+                // outbox flush (a legal capabilitiesChanged after the snapshot
+                // round trip above) now violates.
+                val leftovers = hub.drainToEof(socket)
+                assertTrue(leftovers.toString(), leftovers.all {
+                    it.optString("type") == "capabilitiesChanged" && it.optLong("registryRevision", -1) >= 0
+                })
             } finally {
                 cleanupHub(a, b, c)
             }
@@ -1287,7 +1325,14 @@ class DebugControlPlaneFlutterPluginTest {
                 e.call(ChannelProtocol.PLANE_STOP_HUB).also { assertNull(it.errorCode) }
                 assertEquals(HubConnectionPhase.STOPPED, lease.state.value.phase) // exclusive stop 即停
                 socket.soTimeout = 1500
-                assertEquals(-1, try { socket.getInputStream().read() } catch (_: IOException) { -1 })
+                // R009-BF013 second adjudicated drain, third point (class-level
+                // closure): this engine registers nothing before stopping, but the
+                // hub-side detach face is not provably push-free — the same
+                // whitelist drain keeps the EOF requirement deterministic.
+                val leftovers = hub.drainToEof(socket)
+                assertTrue(leftovers.toString(), leftovers.all {
+                    it.optString("type") == "capabilitiesChanged" && it.optLong("registryRevision", -1) >= 0
+                })
             } finally {
                 cleanupHub(e)
             }

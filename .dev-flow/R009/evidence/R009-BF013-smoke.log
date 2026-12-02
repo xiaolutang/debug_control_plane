@@ -1,0 +1,26 @@
+# R009-BF013 smoke（真实 socket 闭环，BF012 smoke 终态版）
+# 入口: PYTHONPATH=python python/.venv/bin/python /tmp/r009_bf013_smoke.py （仓库根执行; 真实 hub + 真实 websockets 生命周期，非 mock 传输）
+interpreter: /Users/tangxiaolu/project/debug_control_plane/python/.venv/bin/python
+python: 3.11.13 (main, Aug 14 2025, 16:05:31) [Clang 20.1.4 ]
+default accepted set: [2]
+v2 welcome: hubProtocol=2 generation=1
+self-start snapshot: type=snapshot hubProtocol=2
+self-start committed: committed=3 valid=True
+event-triggered snapshot: type=snapshot
+sync committed: committed=6 observed=6 watermark=6 valid=True pending=True
+v1 hello rejected (attempt 1): close_code=1008 reason=protocol_incompatible
+rejection ledger after attempt 1: {1: [1, 3103223.977924791]}
+v1 hello rejected (attempt 2): close_code=1008 reason=protocol_incompatible
+rejection ledger after attempt 2: {1: [2, 3103223.978867583]}
+v1 stranger registered: False (must be False)
+v2 instance entry persists offline: connected=False
+exit_code=0
+smoke_exit=0
+
+
+## simplify 复跑（收敛后三端基线）
+
+- 收敛执行：simplify-r009bf013 subagent（xlfoundry-simplify，独立上下文）
+- 收敛 2 处（均 comment-only 零行为）：HubClient.kt:456 sendRevision 守卫注释陈旧前向引用修正（翻转已落地）；HubClientTest.kt:515-517 幻影覆盖声明修正（「covered by BF005 tests」实测不存在，v1 无发送面边界实际仅由生产守卫持有）
+- 复跑：python 全量 455 passed/7 skipped/293 subtests；kotlin build 178/0/0；plugin JVM（BF006 正式入口）115/0/0（三个 drain 迁移用例均 PASS）
+- routing: none；未收敛项六视角逐条记录（共享真相源微改无净值/已裁决形态不 helper 化/合同钉定矩阵保留）

@@ -68,11 +68,11 @@ class HubClientDraftTest {
         val d = Dialer(); val id = "01".repeat(16)
         val client = HubClient(HubConfig("ws://localhost:18080/app", "d", "Device", "a", "App"), d, id, 10, 80)
         client.start(); until { d.sockets.size == 1 && d.sockets[0].sent.isNotEmpty() }
-        d.receives[0]("""{"type":"welcome","hubProtocol":1,"instanceId":"$id","generation":7}""")
+        d.receives[0]("""{"type":"welcome","hubProtocol":2,"instanceId":"$id","generation":7}""")
         until { client.state.value.phase == HubConnectionPhase.CONNECTED }
         assertEquals(7L, client.state.value.generation)
         d.stops[0](); until { d.sockets.size >= 2 && d.sockets[1].sent.isNotEmpty() }
-        d.receives[1]("""{"type":"welcome","hubProtocol":1,"instanceId":"${"ff".repeat(16)}","generation":1}""")
+        d.receives[1]("""{"type":"welcome","hubProtocol":2,"instanceId":"${"ff".repeat(16)}","generation":1}""")
         until { d.sockets.size >= 3 && d.sockets[2].sent.isNotEmpty() }
         assertTrue(d.sockets[1].closed)
         until { d.sockets.size >= 4 }
@@ -81,7 +81,7 @@ class HubClientDraftTest {
     }
     @Test fun malformedOrOversizeWelcomeIsRejected() = runBlocking {
         val id = "01".repeat(16)
-        val valid = """{"type":"welcome","hubProtocol":1,"instanceId":"$id","generation":1}"""
+        val valid = """{"type":"welcome","hubProtocol":2,"instanceId":"$id","generation":1}"""
         val invalid = listOf(valid.replace("\"", "'"), valid + " trailing", valid.dropLast(1) + ",}",
             valid.replace("\"generation\":1", "\"generation\":1,\"generation\":2"),
             valid.replace(id, "雪".repeat(350000)))
@@ -105,12 +105,12 @@ class HubClientDraftTest {
         val d=Dialer(); val id="01".repeat(16); val plane=ControlPlane(FakeTransport(),this)
         val client=HubClient(HubConfig("ws://localhost:18080/app","d","D","a","A"),d,id,10,1000,plane)
         client.start(); until { d.sockets.isNotEmpty() && d.sockets[0].sent.isNotEmpty() }
-        d.receives[0]("""{"type":"welcome","hubProtocol":1,"instanceId":"$id","generation":1}""")
+        d.receives[0]("""{"type":"welcome","hubProtocol":2,"instanceId":"$id","generation":1}""")
         until { client.state.value.phase==HubConnectionPhase.CONNECTED }
-        d.receives[0]("""{"type":"snapshot","hubProtocol":1,"instanceId":"$id","generation":1,"requestId":"s"}""")
+        d.receives[0]("""{"type":"snapshot","hubProtocol":2,"instanceId":"$id","generation":1,"requestId":"s"}""")
         until { d.sockets[0].sent.size>=2 }
         assertEquals("snapshotResult",JSONObject(d.sockets[0].sent[1]).getString("type"))
-        d.receives[0]("""{"type":"request","hubProtocol":1,"instanceId":"$id","generation":1,"requestId":"r","method":"GET","segments":["state"],"headers":{},"body":null}""")
+        d.receives[0]("""{"type":"request","hubProtocol":2,"instanceId":"$id","generation":1,"requestId":"r","method":"GET","segments":["state"],"headers":{},"body":null}""")
         until { d.sockets[0].sent.size>=3 }
         assertEquals("r",JSONObject(d.sockets[0].sent[2]).getString("requestId"))
         client.stop()
@@ -122,11 +122,11 @@ class HubClientDraftTest {
         cap.onResource={ _,_ -> entered.complete(Unit); release.await(); mapOf("ok" to true) }; plane.register(cap)
         val client=HubClient(HubConfig("ws://localhost:18080/app","d","D","a","A"),d,id,10,1000,plane)
         client.start(); until { d.sockets.isNotEmpty() && d.sockets[0].sent.isNotEmpty() }
-        d.receives[0]("""{"type":"welcome","hubProtocol":1,"instanceId":"$id","generation":1}""")
+        d.receives[0]("""{"type":"welcome","hubProtocol":2,"instanceId":"$id","generation":1}""")
         until { client.state.value.phase==HubConnectionPhase.CONNECTED }
-        d.receives[0]("""{"type":"request","hubProtocol":1,"instanceId":"$id","generation":1,"requestId":"old","method":"GET","segments":["slow"],"headers":{},"body":null}""")
+        d.receives[0]("""{"type":"request","hubProtocol":2,"instanceId":"$id","generation":1,"requestId":"old","method":"GET","segments":["slow"],"headers":{},"body":null}""")
         entered.await(); d.stops[0](); until { d.sockets.size>=2 && d.sockets[1].sent.isNotEmpty() }
-        d.receives[1]("""{"type":"welcome","hubProtocol":1,"instanceId":"$id","generation":2}""")
+        d.receives[1]("""{"type":"welcome","hubProtocol":2,"instanceId":"$id","generation":2}""")
         until { client.state.value.generation==2L }
         release.complete(Unit); delay(50)
         assertEquals(1,d.sockets[0].sent.size); assertEquals(1,d.sockets[1].sent.size)
@@ -136,9 +136,9 @@ class HubClientDraftTest {
         val d=Dialer(); val id="01".repeat(16); val plane=ControlPlane(FakeTransport(),this)
         val client=HubClient(HubConfig("ws://localhost:18080/app","d","D","a","A"),d,id,10,1000,plane)
         client.start(); until { d.sockets.isNotEmpty() && d.sockets[0].sent.isNotEmpty() }
-        d.receives[0]("""{"type":"welcome","hubProtocol":1,"instanceId":"$id","generation":1}""")
+        d.receives[0]("""{"type":"welcome","hubProtocol":2,"instanceId":"$id","generation":1}""")
         until { client.state.value.phase==HubConnectionPhase.CONNECTED }
-        fun frame(method: String,id2: String) = """{"type":"request","hubProtocol":1,"instanceId":"$id","generation":1,"requestId":"$id2","method":"$method","segments":["state"],"headers":{},"body":[1]}"""
+        fun frame(method: String,id2: String) = """{"type":"request","hubProtocol":2,"instanceId":"$id","generation":1,"requestId":"$id2","method":"$method","segments":["state"],"headers":{},"body":[1]}"""
         d.receives[0](frame("GET","g")); until { d.sockets[0].sent.size>=2 }
         assertEquals(200,JSONObject(d.sockets[0].sent[1]).getInt("status"))
         d.receives[0](frame("POST","p")); until { d.sockets[0].sent.size>=3 }
@@ -151,10 +151,10 @@ class HubClientDraftTest {
         val d=Dialer(); val id="01".repeat(16); val plane=ControlPlane(FakeTransport(),this)
         val client=HubClient(HubConfig("ws://localhost:18080/app","d","D","a","A"),d,id,10,1000,plane)
         client.start(); until { d.sockets.isNotEmpty() && d.sockets[0].sent.isNotEmpty() }
-        d.receives[0]("""{"type":"welcome","hubProtocol":1,"instanceId":"$id","generation":1}""")
+        d.receives[0]("""{"type":"welcome","hubProtocol":2,"instanceId":"$id","generation":1}""")
         until { client.state.value.phase==HubConnectionPhase.CONNECTED }
         d.sockets[0].rejectSend=true
-        d.receives[0]("""{"type":"snapshot","hubProtocol":1,"instanceId":"$id","generation":1,"requestId":"s"}""")
+        d.receives[0]("""{"type":"snapshot","hubProtocol":2,"instanceId":"$id","generation":1,"requestId":"s"}""")
         until { d.sockets.size>=2 }; assertTrue(d.sockets[0].closed); client.stop()
     }
     @Test fun inFlightLimitClosesAndCancelsRequests() = runBlocking {
@@ -164,13 +164,13 @@ class HubClientDraftTest {
         cap.onResource={ _,_ -> count.incrementAndGet(); try { awaitCancellation() } finally { cancelled.incrementAndGet() } }; plane.register(cap)
         val client=HubClient(HubConfig("ws://localhost:18080/app","d","D","a","A"),d,id,10,1000,plane)
         client.start(); until { d.sockets.isNotEmpty() && d.sockets[0].sent.isNotEmpty() }
-        d.receives[0]("""{"type":"welcome","hubProtocol":1,"instanceId":"$id","generation":1}""")
+        d.receives[0]("""{"type":"welcome","hubProtocol":2,"instanceId":"$id","generation":1}""")
         until { client.state.value.phase==HubConnectionPhase.CONNECTED }
         for (i in 1..64) {
-            d.receives[0]("""{"type":"request","hubProtocol":1,"instanceId":"$id","generation":1,"requestId":"$i","method":"GET","segments":["slow"],"headers":{},"body":null}""")
+            d.receives[0]("""{"type":"request","hubProtocol":2,"instanceId":"$id","generation":1,"requestId":"$i","method":"GET","segments":["slow"],"headers":{},"body":null}""")
             until { count.get()>=i }
         }
-        d.receives[0]("""{"type":"request","hubProtocol":1,"instanceId":"$id","generation":1,"requestId":"65","method":"GET","segments":["slow"],"headers":{},"body":null}""")
+        d.receives[0]("""{"type":"request","hubProtocol":2,"instanceId":"$id","generation":1,"requestId":"65","method":"GET","segments":["slow"],"headers":{},"body":null}""")
         until { d.sockets.size>=2 }; until { cancelled.get()==64 }
         assertEquals(64,count.get()); assertTrue(d.sockets[0].closed); client.stop(); planeScope.cancel()
     }
@@ -179,20 +179,20 @@ class HubClientDraftTest {
         val cap=FakeCapability("events"); plane.register(cap); delay(30)
         val client=HubClient(HubConfig("ws://localhost:18080/app","d","D","a","A"),d,id,10,1000,plane)
         client.start(); until { d.sockets.isNotEmpty() && d.sockets[0].sent.isNotEmpty() }
-        d.receives[0]("""{"type":"welcome","hubProtocol":1,"instanceId":"$id","generation":1}""")
+        d.receives[0]("""{"type":"welcome","hubProtocol":2,"instanceId":"$id","generation":1}""")
         until { client.state.value.phase==HubConnectionPhase.CONNECTED }
-        d.receives[0]("""{"type":"subscribe","hubProtocol":1,"instanceId":"$id","generation":1,"subscriptionId":"sub","eventTypes":["wanted"]}""")
+        d.receives[0]("""{"type":"subscribe","hubProtocol":2,"instanceId":"$id","generation":1,"subscriptionId":"sub","eventTypes":["wanted"]}""")
         until { d.sockets[0].sent.size>=2 }; assertEquals("subscribed",JSONObject(d.sockets[0].sent[1]).getString("type"))
         cap.emit(DebugEvent("ignored")); delay(30); assertEquals(2,d.sockets[0].sent.size)
         cap.emit(DebugEvent("wanted",payload=mapOf("x" to 1))); until { d.sockets[0].sent.size>=3 }
         assertEquals("event",JSONObject(d.sockets[0].sent[2]).getString("type"))
-        d.receives[0]("""{"type":"unsubscribe","hubProtocol":1,"instanceId":"$id","generation":1,"subscriptionId":"sub"}""")
+        d.receives[0]("""{"type":"unsubscribe","hubProtocol":2,"instanceId":"$id","generation":1,"subscriptionId":"sub"}""")
         until { d.sockets[0].sent.size>=4 }; assertEquals("subscriptionEnd",JSONObject(d.sockets[0].sent[3]).getString("type"))
         cap.emit(DebugEvent("wanted")); delay(30); assertEquals(4,d.sockets[0].sent.size)
-        d.receives[0]("""{"type":"subscribe","hubProtocol":1,"instanceId":"$id","generation":1,"subscriptionId":"again","eventTypes":[]}""")
+        d.receives[0]("""{"type":"subscribe","hubProtocol":2,"instanceId":"$id","generation":1,"subscriptionId":"again","eventTypes":[]}""")
         until { d.sockets[0].sent.size>=5 }; d.stops[0]()
         until { d.sockets.size>=2 && d.sockets[1].sent.isNotEmpty() }
-        d.receives[1]("""{"type":"welcome","hubProtocol":1,"instanceId":"$id","generation":2}""")
+        d.receives[1]("""{"type":"welcome","hubProtocol":2,"instanceId":"$id","generation":2}""")
         until { client.state.value.generation==2L }
         cap.emit(DebugEvent("wanted")); delay(30)
         assertEquals(5,d.sockets[0].sent.size); assertEquals(1,d.sockets[1].sent.size)
@@ -204,9 +204,9 @@ class HubClientDraftTest {
         plane.register(FakeCapability("large",stateMap=mapOf("value" to "雪".repeat(400000))))
         val client=HubClient(HubConfig("ws://localhost:18080/app","d","D","a","A"),d,id,10,1000,plane)
         client.start(); until { d.sockets.isNotEmpty() && d.sockets[0].sent.isNotEmpty() }
-        d.receives[0]("""{"type":"welcome","hubProtocol":1,"instanceId":"$id","generation":1}""")
+        d.receives[0]("""{"type":"welcome","hubProtocol":2,"instanceId":"$id","generation":1}""")
         until { client.state.value.phase==HubConnectionPhase.CONNECTED }
-        d.receives[0]("""{"type":"request","hubProtocol":1,"instanceId":"$id","generation":1,"requestId":"r","method":"GET","segments":["state"],"headers":{},"body":null}""")
+        d.receives[0]("""{"type":"request","hubProtocol":2,"instanceId":"$id","generation":1,"requestId":"r","method":"GET","segments":["state"],"headers":{},"body":null}""")
         until { d.sockets.size>=2 }; assertEquals(1,d.sockets[0].sent.size); assertTrue(d.sockets[0].closed)
         client.stop(); planeScope.cancel()
     }
@@ -215,9 +215,9 @@ class HubClientDraftTest {
         val cap=FakeCapability("events"); plane.register(cap); delay(30)
         val client=HubClient(HubConfig("ws://localhost:18080/app","d","D","a","A"),d,id,10,1000,plane)
         client.start(); until { d.sockets.isNotEmpty() && d.sockets[0].sent.isNotEmpty() }
-        d.receives[0]("""{"type":"welcome","hubProtocol":1,"instanceId":"$id","generation":1}""")
+        d.receives[0]("""{"type":"welcome","hubProtocol":2,"instanceId":"$id","generation":1}""")
         until { client.state.value.phase==HubConnectionPhase.CONNECTED }
-        d.receives[0]("""{"type":"subscribe","hubProtocol":1,"instanceId":"$id","generation":1,"subscriptionId":"s","eventTypes":[]}""")
+        d.receives[0]("""{"type":"subscribe","hubProtocol":2,"instanceId":"$id","generation":1,"subscriptionId":"s","eventTypes":[]}""")
         until { d.sockets[0].sent.size>=2 }; d.sockets[0].throwSend=true
         cap.emit(DebugEvent("event")); until { d.sockets.size>=2 }
         assertTrue(d.sockets[0].closed); client.stop(); planeScope.cancel()
@@ -227,8 +227,8 @@ class HubClientDraftTest {
         val cap=FakeCapability("events"); plane.register(cap); delay(30)
         val client=HubClient(HubConfig("ws://localhost:18080/app","d","D","a","A"),d,id,10,1000,plane)
         client.start(); until { d.sockets.isNotEmpty() && d.sockets[0].sent.isNotEmpty() }
-        d.receives[0]("""{"type":"welcome","hubProtocol":1,"instanceId":"$id","generation":1}"""); until { client.state.value.phase==HubConnectionPhase.CONNECTED }
-        d.receives[0]("""{"type":"subscribe","hubProtocol":1,"instanceId":"$id","generation":1,"subscriptionId":"s","eventTypes":[]}"""); until { d.sockets[0].sent.size>=2 }
+        d.receives[0]("""{"type":"welcome","hubProtocol":2,"instanceId":"$id","generation":1}"""); until { client.state.value.phase==HubConnectionPhase.CONNECTED }
+        d.receives[0]("""{"type":"subscribe","hubProtocol":2,"instanceId":"$id","generation":1,"subscriptionId":"s","eventTypes":[]}"""); until { d.sockets[0].sent.size>=2 }
         val gate=java.util.concurrent.CountDownLatch(1); d.sockets[0].blockEvent=gate
         cap.emit(DebugEvent("first")); withContext(Dispatchers.IO) { assertTrue(d.sockets[0].eventStarted.await(2,java.util.concurrent.TimeUnit.SECONDS)) }
         repeat(100) { cap.emit(DebugEvent("more")); delay(2) }

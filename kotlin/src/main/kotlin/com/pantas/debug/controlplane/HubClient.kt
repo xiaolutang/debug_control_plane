@@ -114,9 +114,11 @@ class HubClient internal constructor(
     private val handshakeMillis: Long = 5000,
     private val plane: ControlPlane? = null,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
-    // R009-BF005 controlled v2 opt-in (appendix I): default 1 keeps every existing
-    // constructor byte-identical to the R008 v1 wire form; the v2-only flip is BF013.
-    private val protocolVersion: Int = 1,
+    // R009-BF013 atomical flip (appendix I): the default wire form is v2 — every
+    // existing constructor now speaks v2 (hello/welcome/frames = 2, live outbox).
+    // An explicit non-2 value is a test-only controlled injection; v1 keeps no
+    // send face (appendix H frame table).
+    private val protocolVersion: Int = 2,
 ) {
     constructor(config: HubConfig) : this(config, OkHttpHubDialer(), HubProcessIdentity.value)
     constructor(config: HubConfig, plane: ControlPlane) : this(config, OkHttpHubDialer(), HubProcessIdentity.value, plane=plane)
@@ -451,7 +453,7 @@ class HubClient internal constructor(
      */
     suspend fun sendRevision(generation: Long, revision: Long): Boolean {
         // v1 mode has no capabilitiesChanged send face at all (appendix H frame table);
-        // flipping the default to v2 is BF013's, never an implicit per-call choice.
+        // BF013 flipped the default to v2 — still never an implicit per-call choice.
         if (protocolVersion != 2) return false
         val target = synchronized(lock) { attempt?.takeIf { connectedGeneration == generation } } ?: return false
         val payload = JSONObject()

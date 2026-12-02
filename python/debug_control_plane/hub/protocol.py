@@ -1,10 +1,12 @@
-"""Experimental hub codec, transitional v1 + v2. Limit is UTF-8 bytes; 1 MiB.
+"""Experimental hub codec, v1 + v2 tables with a v2-only default. Limit is UTF-8 bytes; 1 MiB.
 
 Transport must enforce the same configured limit while receiving, before full
 frames are buffered. Codec checks again on decode and after serialization.
-Default entry points stay v1-only (byte-for-byte v1 behavior); callers opt
-into the transitional dual version set {1, 2} or v2-only {2} via the
-``protocol_versions`` keyword (PROTOCOL.md appendix I). v2 keeps all v1 frame
+Default entry points are v2-only (the R009-BF013 atomical flip removed the
+transitional v1 default path); v1 wire behavior stays reachable only through
+the explicit ``protocol_versions=(1,)`` keyword — the appendix H truth source
+(fixtures/hub-v1) and controlled version-injection tests keep consuming it.
+The dual set {1, 2} likewise remains an explicit opt-in. v2 keeps all v1 frame
 shapes, adds ``capabilitiesChanged``, and bounds ``registryRevision`` to the
 JSON safe integer range on every v2 frame that carries it.
 """
@@ -34,7 +36,11 @@ V2_FIELDS = {
     "capabilitiesChanged": ("instanceId", "generation", "registryRevision"),
 }
 _FRAME_TABLES = {1: FIELDS, 2: V2_FIELDS}
-_V2_ONLY = frozenset({2})
+# The hub protocol version this central plane speaks by default (appendix I).
+# R009-BF013: the atomical v2-only switch — the default accepted set of both
+# the codec entry points and the server is derived from this constant.
+SUPPORTED_HUB_PROTOCOL = 2
+_V2_ONLY = frozenset({SUPPORTED_HUB_PROTOCOL})
 
 
 class FrameError(ValueError):
@@ -187,7 +193,7 @@ def _limit(value):
     return value
 
 
-def decode_frame(raw, *, max_frame_bytes=MAX_FRAME_BYTES, protocol_versions=(1,)):
+def decode_frame(raw, *, max_frame_bytes=MAX_FRAME_BYTES, protocol_versions=_V2_ONLY):
     _limit(max_frame_bytes)
     versions = _accepted_versions(protocol_versions)
     if type(raw) is not str:
@@ -207,7 +213,7 @@ def decode_frame(raw, *, max_frame_bytes=MAX_FRAME_BYTES, protocol_versions=(1,)
         raise FrameError("invalid_frame") from exc
 
 
-def encode_frame(frame, *, max_frame_bytes=MAX_FRAME_BYTES, protocol_versions=(1,)):
+def encode_frame(frame, *, max_frame_bytes=MAX_FRAME_BYTES, protocol_versions=_V2_ONLY):
     _limit(max_frame_bytes)
     _validate(frame, _accepted_versions(protocol_versions))
     try:

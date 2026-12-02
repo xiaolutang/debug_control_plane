@@ -65,8 +65,11 @@ class HubClientTest {
         }
     }
 
+    // R009-BF013 flip: the default client speaks v2, so every legacy peer
+    // frame helper carries hubProtocol=2 (v1 stays reachable only through the
+    // explicit internal constructor injection).
     private fun frame(type: String, instance: String, generation: Long) =
-        JSONObject().put("type", type).put("hubProtocol", 1).put("instanceId", instance).put("generation", generation)
+        JSONObject().put("type", type).put("hubProtocol", 2).put("instanceId", instance).put("generation", generation)
 
     private suspend fun HubClient.awaitPhase(phase: HubConnectionPhase) =
         withTimeout(5000) { state.first { it.phase == phase } }
@@ -506,8 +509,14 @@ class HubClientTest {
             FailureSession(onMessage, onEnd).also { sessions.add(it); onOpen(it) }
     }
 
-    // Boundary: default construction stays v1 wire-exact and has no outbox send face.
-    @Test fun v1DefaultKeepsHelloOneAndHasNoOutboxFace() = runTest {
+    // Boundary inverted by the R009-BF013 flip: default construction speaks
+    // the v2 wire (hello=2, snapshotResult=2) AND has the live outbox face —
+    // a post-snapshot commit really emits capabilitiesChanged on the socket.
+    // (The former v1DefaultKeepsHelloOneAndHasNoOutboxFace counterexample is
+    // now the v1-positive: only an explicitly injected protocolVersion=1 has
+    // no send face — the unchanged BF005 sendRevision guard holds that
+    // boundary; this test pins the positive v2 side.)
+    @Test fun defaultSpeaksV2AndSendsCapabilitiesChanged() = runTest {
         val id = "31".repeat(16)
         val dialer = LocalDialer()
         val plane = ControlPlane(FakeTransport(), backgroundScope)
@@ -517,19 +526,21 @@ class HubClientTest {
             client.start()
             runCurrent()
             val session = dialer.sessions.single()
-            assertEquals(1, session.sent.single().getInt("hubProtocol"))
+            assertEquals(2, session.sent.single().getInt("hubProtocol"))
             session.receive(frame("welcome", id, 1))
             session.receive(frame("snapshot", id, 1).put("requestId", "s"))
             runCurrent()
             val snapshot = session.sent.last()
             assertEquals("snapshotResult", snapshot.getString("type"))
-            assertEquals(1L, snapshot.getLong("hubProtocol"))
+            assertEquals(2L, snapshot.getLong("hubProtocol"))
             assertEquals(0L, snapshot.getLong("registryRevision"))
             plane.register(FakeCapability("cap"))
             runCurrent()
-            advanceTimeBy(5000)
-            runCurrent()
-            assertTrue(session.sent.none { it.getString("type") == "capabilitiesChanged" })
+            val signal = session.sent.last()
+            assertEquals("capabilitiesChanged", signal.getString("type"))
+            assertEquals(2, signal.getInt("hubProtocol"))
+            assertEquals(1L, signal.getLong("registryRevision"))
+            assertEquals(1L, signal.getLong("generation"))
         } finally { client.stop() }
     }
 

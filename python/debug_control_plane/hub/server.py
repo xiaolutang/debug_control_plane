@@ -4,13 +4,16 @@ import argparse
 import asyncio
 import ipaddress
 import itertools
+import json
 import sys
+import time
 
 from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
 from .protocol import (
     MAX_FRAME_BYTES,
+    SUPPORTED_HUB_PROTOCOL,
     FrameError,
     _accepted_versions,
     decode_capabilities_changed,
@@ -20,7 +23,27 @@ from .protocol import (
 from .registry import InstanceRegistry, RegistryError
 
 
+def _peek_hub_protocol(raw):
+    """Best-effort hubProtocol extraction for the rejection ledger.
+
+    A frame whose decode failed with protocol_incompatible still carries an
+    integer version worth counting; every other shape (unparsable, missing or
+    non-integer version) lands in the ledger's overflow bucket.
+    """
+    try:
+        frame = json.loads(raw)
+    except (ValueError, TypeError):
+        return None
+    version = frame.get("hubProtocol") if isinstance(frame, dict) else None
+    return version if type(version) is int else None
+
+
 class HubServer:
+    # Appendix I.1 "record" face (R009-BF013): at most this many distinct
+    # integer versions get their own ledger entry; further distinct versions
+    # roll into the None overflow bucket, hard-bounding the ledger.
+    _REJECTION_LEDGER_MAX_VERSIONS = 16
+
     def __init__(
         self,
         *,
@@ -29,7 +52,7 @@ class HubServer:
         hello_timeout=5,
         ping_interval=10,
         pong_timeout=30,
-        protocol_versions=(1, 2),
+        protocol_versions=(SUPPORTED_HUB_PROTOCOL,),
     ):
         if (
             min(hello_timeout, ping_interval, pong_timeout) <= 0
@@ -37,9 +60,11 @@ class HubServer:
             or max_frame_bytes < 1
         ):
             raise ValueError("invalid limits")
-        # Transitional dual version set {1, 2} (appendix I): every connection
-        # pins its hello version for its whole lifetime. The atomical v2-only
-        # flip of this default belongs to BF013.
+        # Terminal v2-only default (appendix I, R009-BF013 atomical flip):
+        # the central default accepted set derives from SUPPORTED_HUB_PROTOCOL.
+        # Controlled sets — v1-only (1,) for the appendix H truth source and
+        # version-injection tests, or dual {1, 2} — remain explicit opt-ins;
+        # every connection still pins its hello version for its whole lifetime.
         self.protocol_versions = _accepted_versions(protocol_versions)
         self.registry = registry or InstanceRegistry(offline_after=pong_timeout)
         self.subscriptions = {}
@@ -54,6 +79,14 @@ class HubServer:
         self._connections = {}
         # (identity, generation) -> refresh ticket already sent on the wire
         self._refresh_wired = {}
+        # task -> (identity, generation) for in-flight refresh flights
+        # (R009-BF013 residual: strong references, done-callback removal)
+        self._refresh_tasks = {}
+        # Bounded per-version rejection ledger: version-or-None ->
+        # [count, last-seen monotonic]. Purely observational — it feeds no
+        # limiting decision (the hello-timeout stay bound is the limiter) and
+        # its key count is capped by _REJECTION_LEDGER_MAX_VERSIONS.
+        self._rejections = {}
 
     async def start(self, host="0.0.0.0", port=18080):
         return await serve(
@@ -187,6 +220,8 @@ class HubServer:
         except asyncio.TimeoutError:
             await socket.close(code=1008, reason="hello timeout")
         except FrameError as exc:
+            if exc.code == "protocol_incompatible":
+                self._record_rejection(raw)
             await socket.close(code=1008, reason=exc.code)
         except RegistryError as exc:
             await socket.close(code=1008, reason=exc.code)
@@ -197,6 +232,19 @@ class HubServer:
             if identity is not None and generation is not None:
                 self._refresh_wired.pop((identity, generation), None)
                 self.registry.detach(identity, generation, socket)
+                # R009-BF013 residual: settle this connection's refresh
+                # flights deterministically — cancel still-pending flights
+                # bound to the detached (identity, generation) and await them
+                # (bounded: cancellation unwinds through the request cleanup).
+                pending = [
+                    task
+                    for task, key in self._refresh_tasks.items()
+                    if key == (identity, generation)
+                ]
+                for task in pending:
+                    task.cancel()
+                if pending:
+                    await asyncio.gather(*pending, return_exceptions=True)
                 for state in list(self.subscriptions.values()):
                     if (
                         state["instance"] == identity
@@ -207,12 +255,42 @@ class HubServer:
 
     def _pinned_version(self, socket):
         # Sockets registered outside handle() (tests attach fakes straight to
-        # the registry) keep the v1 wire form; real connections carry their pin.
+        # the registry) have no pin; they encode in the supported default form
+        # (R009-BF013: v2). Real connections always carry their own pin.
         pinned = self._connections.get(socket)
-        return pinned[2] if pinned is not None else 1
+        return pinned[2] if pinned is not None else SUPPORTED_HUB_PROTOCOL
+
+    def _record_rejection(self, raw):
+        """Count one protocol_incompatible rejection (appendix I.1 "记录").
+
+        Minimal bounded in-memory ledger: per-version [count, last-seen].
+        Distinct integer versions get their own entry while capacity lasts;
+        beyond the cap (and for unparsable frames) rejections roll into the
+        None bucket, so the ledger can never grow unboundedly.
+        """
+        version = _peek_hub_protocol(raw)
+        if type(version) is int and (
+            version in self._rejections
+            or len(self._rejections) < self._REJECTION_LEDGER_MAX_VERSIONS
+        ):
+            key = version
+        else:
+            key = None
+        entry = self._rejections.get(key)
+        if entry is None:
+            self._rejections[key] = [1, time.monotonic()]
+        else:
+            entry[0] += 1
+            entry[1] = time.monotonic()
 
     def _start_refresh(self, identity, generation):
-        """Wire one armed refresh flight: ticket-accounted, never duplicated."""
+        """Wire one armed refresh flight: ticket-accounted, never duplicated.
+
+        The flight keeps a strong reference (task -> key map with a
+        done-callback removal) so the event loop cannot garbage-collect it
+        mid-flight; handle()'s finally settles pending flights of a detached
+        connection deterministically (R009-BF013 residual convergence).
+        """
         sync = self.registry.sync_state(identity)
         if sync is None or sync.generation != generation:
             return
@@ -220,7 +298,9 @@ class HubServer:
         if self._refresh_wired.get(key) == sync.refresh_ticket:
             return
         self._refresh_wired[key] = sync.refresh_ticket
-        asyncio.create_task(self._send_refresh(identity, generation))
+        task = asyncio.create_task(self._send_refresh(identity, generation))
+        self._refresh_tasks[task] = key
+        task.add_done_callback(self._refresh_tasks.pop)
 
     async def _send_refresh(self, identity, generation):
         """Fetch one full snapshot for the current generation and commit it

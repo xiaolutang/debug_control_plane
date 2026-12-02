@@ -6,6 +6,12 @@ set -euo pipefail
 # 本脚本既是 .dev-flow/R008/test-overrides/R008-BF016/integration-cross_stack.sh
 # 的调用目标，也是用户手工复跑入口；不修改 ci/ci-check-all.sh（BF017 职责）。
 #
+# R009-BF013 后的世界：中心（python server.py 默认 v2-only）与原生客户端
+#（HubClient 默认 2，plugin 共享 client / HubTestDriver 零改动自动 v2）已原子
+# 切换，本入口整体运行在 v2 wire 上——脚本逻辑零改动（设备选择协议、环境
+# 预检、DCP_HUB_E2E 开门变量语义不变），互通性由翻转本身保证，回归证明归
+# .dev-flow/R009/test-overrides/R009-BF013/integration-cross_stack.sh 步骤 (g)。
+#
 # 设备选择协议（R008-BF026，与 BF024 逐条一致）：
 #   * `adb devices` 在线（state 恰为 device）唯一则用之；
 #   * 设 DCP_TEST_DEVICE 则用指定 serial（不在线显式失败）；

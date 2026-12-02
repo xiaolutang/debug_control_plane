@@ -197,7 +197,10 @@ class HubRegistrationTest {
         for (i in body.indices) body[i] = (body[i].toInt() xor mask[i % 4].toInt()).toByte()
         val hello = JSONObject(String(body))
         assertEquals("hello", hello.getString("type"))
-        val frame = JSONObject().put("type", "welcome").put("hubProtocol", 1)
+        // R009-BF013 flip: the shared native client defaults to v2 — anchor it
+        // and echo the hello's hubProtocol back (BF006 LoopbackHubServer form).
+        assertEquals(2, hello.getInt("hubProtocol"))
+        val frame = JSONObject().put("type", "welcome").put("hubProtocol", hello.get("hubProtocol"))
             .put("instanceId", hello.getString("instanceId")).put("generation", generation).toString().toByteArray()
         beforeWelcomeFrame()
         check(frame.size < 126)

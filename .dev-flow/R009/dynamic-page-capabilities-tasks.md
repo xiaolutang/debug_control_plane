@@ -368,7 +368,7 @@ contextMdPaths: [".dev-flow/architecture.md", ".dev-flow/R009/analysis/manifest.
 - 改动理由/上下文：遵循已审查设计与测试矩阵，使用 R008 实际交付的协议和路径；禁止以 mock 代替端到端验证。
 
 
-## R009-BF013：协议 v2 原子切换与旧测试迁移 `⬜ 待处理`
+## R009-BF013：协议 v2 原子切换与旧测试迁移 `✅ 已完成`
 
 - 文件: `python/debug_control_plane/hub/server.py` + `python/debug_control_plane/hub/protocol.py` + `kotlin/src/main/kotlin/com/pantas/debug/controlplane/HubClient.kt` + `python/tests/test_hub_server.py` + `python/tests/test_hub_protocol.py` + `kotlin/src/test/kotlin/com/pantas/debug/controlplane/HubClientTest.kt` + `kotlin/src/test/kotlin/com/pantas/debug/controlplane/HubIntegrationTest.kt` + `ci/r008-hub-e2e.sh` + `.dev-flow/R009/test-overrides/R009-BF013/integration-cross_stack.sh` + `python/tests/test_r008_hub_e2e.py` + `flutter_debug_control_plane/example/integration_test/hub_native_driver_test.dart` + `flutter_debug_control_plane/example/integration_test/hub_channel_test.dart`
 - 改动类型: 修改
@@ -379,7 +379,7 @@ contextMdPaths: [".dev-flow/architecture.md", ".dev-flow/R009/analysis/manifest.
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF205", "BF206", "BF207"]
 - sourceSlices: ["S01-dynamic-capabilities"]
 - sourceDesigns: [".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-backend.md", ".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-client.md"]
