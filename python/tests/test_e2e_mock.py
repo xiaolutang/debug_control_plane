@@ -351,8 +351,11 @@ def test_explicit_http_command_state_selector_and_events(tmp_pool):
     ]
     assert all("Authorization" not in call.headers for call in cfg.calls)
     assert cfg.calls[2].body == {"profileId": "xyz"}
-    assert cfg.calls[2].headers["X-DCP-Page-Id"] == "p"
-    assert cfg.calls[2].headers["X-DCP-Scope-Revision"] == "7"
+    # HTTP/1.1 header names are case-insensitive; the wire recorder keeps the
+    # client's original casing (httpx normalizes to TitleCase), so match lowercased.
+    lowered = {name.lower(): value for name, value in cfg.calls[2].headers.items()}
+    assert lowered["x-dcp-page-id"] == "p"
+    assert lowered["x-dcp-scope-revision"] == "7"
 
 
 @pytest.mark.parametrize("hello", [_STUB_HELLO, _LEGACY_HELLO])
