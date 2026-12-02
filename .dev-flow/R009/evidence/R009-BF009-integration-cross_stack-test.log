@@ -1,0 +1,88 @@
+---
+type: test-log
+task_id: R009-BF009
+layer: integration
+domain: cross_stack
+run_at: 2026-12-02T19:51:12Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R009-BF009 (integration.cross_stack)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.integration.cross_stack
+
+## Test Command Source
+- path: .dev-flow/R009/test-overrides/R009-BF009/integration-cross_stack.sh
+- command: bash .dev-flow/R009/test-overrides/R009-BF009/integration-cross_stack.sh
+
+## Setup
+- command: （跳过）
+- exit: N/A
+
+## Test
+- command: bash .dev-flow/R009/test-overrides/R009-BF009/integration-cross_stack.sh
+- exit: 0
+- passed: 1
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+PASS [s3] a-stop-hide-visible — A page bf009.page.ax hidden from the bound view (pages=['bf009.page.one'])
+PASS [s3] shared-connection-survives-a-stop — B hubState still answers under its own operation c7fdff9d… (phase='connected')
+[R009-BF009] tools/list_changed received at 3113137.952
+PASS [s4] b-commit-list-changed — tools/list_changed 216ms after the register control reply (bound: 3s, BF008 上界)
+[R009-BF009] tools/list_changed received at 3113137.961
+PASS [s4] relist-reflects-new-page — tools=['bf009_page_one_state', 'bf009_page_two_state', 'get_state', 'invoke_command', 'list_capabilities', 'list_instances', 'read_resource', 'select_instance', 'subscribe_events'] pages={'bf009.page.one': 'bf009-page-1', 'bf009.page.two': 'bf009-page-2'} revision 2->4
+PASS [s5] other-instance-session-unaffected — session 2 (kotlin-bound) zero list_changed over the whole window; its view carries only the kotlin fixture tool and get_state attributes to the kotlin instance
+[connected] Finished 6 tests on r017_test(AVD) - 16
+[connected] > Task :app:connectedHubalphaDebugAndroidTest
+[connected] 
+[connected] [Incubating] Problems report is available at: file:///private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r008-flutter.i9QDMRtB/flutter_debug_control_plane/example/build/reports/problems/problems-report.html
+[connected] 
+[connected] Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+[connected] 
+[connected] You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+[connected] 
+[connected] For more on this, please refer to https://docs.gradle.org/9.1.0/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+[connected] 
+[connected] BUILD SUCCESSFUL in 27s
+[connected] 163 actionable tasks: 78 executed, 81 from cache, 4 up-to-date
+PASS [s6] device-side-oracle-green — connected task exit 0 (5 legacy @Test + coordinatorDriven real-hub @Test with device-side post-conditions)
+[R009-BF009] cleanup: releasing only resources owned by this e2e
+[kotlin] {"id":"k-1","result":{"phase":"STOPPED"}}
+[kotlin] {"id":"k-2","result":{"exiting":true}}
+[R009-BF009] cleanup: kotlin-gradle terminated own process group
+[R009-BF009] cleanup: serve terminated own process group
+[R009-BF009] cleanup: removed own forward tcp:53391
+[R009-BF009] cleanup: removed own reverse tcp:45075
+[R009-BF009] cleanup: com.debugplane.debug_control_plane_acceptance_example.hubalpha absent
+[R009-BF009] cleanup: removed mirror init /var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/bf009-mirror.ba1easn4.init.gradle.kts
+[R009-BF009] cleanup done (AVD left running; foreign mappings untouched)
+[R009-BF009] summary: 12 passed, 0 failed
+[R009-BF009] evidence-block-begin
+[R009-BF009] PASS s1 hub-port0-ready — serve subprocess HUB_READY on 127.0.0.1:53384
+[R009-BF009] PASS s1 adb-reverse — device tcp:45075 -> host tcp:53384
+[R009-BF009] PASS s1 second-instance-ready — kotlin instanceId=d2ac4aad08bc010cf15737f6ae455a8d
+[R009-BF009] PASS s1 app-handshake-ready — app instance b0a6d87a93f5dc4264fe05baddccd4c6 online via list_instances (shared v2 dial accepted)
+[R009-BF009] PASS s2 bound-view-baseline — app-bound caps=['bf009.page.ax', 'bf009.page.one'] revision=2 tools include ['bf009_page_ax_state', 'bf009_page_one_state']
+[R009-BF009] PASS s3 a-stop-hide-notified — tools/list_changed 235ms after the A-stop control reply (bound: 3s)
+[R009-BF009] PASS s3 a-stop-hide-visible — A page bf009.page.ax hidden from the bound view (pages=['bf009.page.one'])
+[R009-BF009] PASS s3 shared-connection-survives-a-stop — B hubState still answers under its own operation c7fdff9d… (phase='connected')
+[R009-BF009] PASS s4 b-commit-list-changed — tools/list_changed 216ms after the register control reply (bound: 3s, BF008 上界)
+[R009-BF009] PASS s4 relist-reflects-new-page — tools=['bf009_page_one_state', 'bf009_page_two_state', 'get_state', 'invoke_command', 'list_capabilities', 'list_instances', 'read_resource', 'select_instance', 'subscribe_events'] pages={'bf009.page.one': 'bf009-page-1', 'bf009.page.two': 'bf009-page-2'} revision 2->4
+[R009-BF009] PASS s5 other-instance-session-unaffected — session 2 (kotlin-bound) zero list_changed over the whole window; its view carries only the kotlin fixture tool and get_state attributes to the kotlin instance
+[R009-BF009] PASS s6 device-side-oracle-green — connected task exit 0 (5 legacy @Test + coordinatorDriven real-hub @Test with device-side post-conditions)
+[R009-BF009] evidence-block-end
+.
+1 passed in 37.71s
+[R009-BF009] 路径 d pytest 退出码：0
+[R009-BF009] cleanup done (temp logs removed; coordinators reaped their own process groups in finally)
+```

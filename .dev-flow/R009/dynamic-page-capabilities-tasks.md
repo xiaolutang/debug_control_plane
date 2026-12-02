@@ -333,7 +333,7 @@ contextMdPaths: [".dev-flow/architecture.md", ".dev-flow/R009/analysis/manifest.
 - 执行与测试入口: 为上述测试文件增加可运行的失败、边界和并发场景；确认对应配置 runner 实际运行。
 - 改动理由/上下文：遵循已审查设计与测试矩阵，使用 R008 实际交付的协议和路径；禁止以 mock 代替端到端验证。
 
-## R009-BF009：flutter_debug_control_plane/example/integration_test/hub_channel_test.dart — 真实 Flutter Android MethodChannel 原生提交边界 `⬜ 待处理`
+## R009-BF009：flutter_debug_control_plane/example/integration_test/hub_channel_test.dart — 真实 Flutter Android MethodChannel 原生提交边界 `✅ 已完成`
 
 - 文件: `flutter_debug_control_plane/example/integration_test/hub_channel_test.dart` + `.dev-flow/R009/test-overrides/R009-BF009/integration-cross_stack.sh` + `flutter_debug_control_plane/example/android/app/src/androidTest/kotlin/com/pantas/debug/controlplane/example/TwoEngineLifecycleTest.kt` + `flutter_debug_control_plane/example/android/app/src/debug/kotlin/com/pantas/debug/controlplane/example/TwoEngineTestHost.kt` + `python/tests/test_r009_flutter_dynamic_e2e.py`
 - 改动类型: 修改
@@ -344,7 +344,7 @@ contextMdPaths: [".dev-flow/architecture.md", ".dev-flow/R009/analysis/manifest.
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF205", "BF206"]
 - sourceSlices: ["S01-dynamic-capabilities"]
 - sourceDesigns: [".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-backend.md", ".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-client.md"]

@@ -29,9 +29,15 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.io.BufferedOutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.nio.ByteBuffer
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -108,6 +114,19 @@ object TwoEngineTestHost {
     private var eventsJob: kotlinx.coroutines.Job? = null
     private var lastDispatch: Map<String, Any?>? = null
     private val hostEvents = MutableSharedFlow<DebugEvent>(extraBufferCapacity = 64)
+
+    // R009-BF009 coordinator control plane: a loopback-only TCP server that
+    // exposes the SAME control vocabulary the androidTest uses, so the
+    // host-side Python coordinator can drive the A-stop / B-commit timing
+    // (the 3s list_changed bound needs a coordinator-anchored event start).
+    // Debug source set only, never shipped in release builds; the port is
+    // chosen by the coordinator and passed in as an instrumentation arg
+    // (no stdout dependency for the port exposure).
+    private var controlServer: ServerSocket? = null
+    @Volatile private var controlStopped = false
+    private val engineStartInfo = LinkedHashMap<String, Pair<Long, String>>()
+    private var coordinatorLatch: CountDownLatch? = null
+    @Volatile private var coordinatorPayload: Map<String, Any?>? = null
 
     // -------------------------------------------------------------------------
     // Lifecycle
@@ -239,13 +258,41 @@ object TwoEngineTestHost {
                     ensureServiceHub(config)
                     // Same shape as a first Dart-side startHub: no epoch on
                     // the wire (the engine attach already owns the epoch).
-                    done(callPlugin(pluginOf(tag(call)), "plane.startHub", mapOf(
+                    val reply = callPlugin(pluginOf(tag(call)), "plane.startHub", mapOf(
                         "hubUrl" to config.url,
                         "deviceId" to config.deviceId,
                         "deviceName" to config.deviceName,
                         "appId" to config.appId,
                         "appName" to config.appName,
-                    )))
+                    ))
+                    // R009-BF009: remember the engine's start identity so the
+                    // coordinator can drive stopHub/hubState with the real
+                    // epoch/operationId pair without a second status face.
+                    (reply["value"] as? Map<*, *>)?.let { value ->
+                        val startedEpoch = (value["engineEpoch"] as? Number)?.toLong()
+                        val startedOp = value["operationId"] as? String
+                        if (startedEpoch != null && startedOp != null) {
+                            engineStartInfo[tag(call)] = startedEpoch to startedOp
+                        }
+                    }
+                    done(reply)
+                }
+
+                "startInfo" -> {
+                    val info = engineStartInfo[tag(call)]
+                        ?: error("engine ${tag(call)} has no recorded start")
+                    done(mapOf("ok" to true, "value" to mapOf(
+                        "engineEpoch" to info.first,
+                        "operationId" to info.second)))
+                }
+
+                "coordinatorDone" -> {
+                    // Releases the androidTest's bounded wait; the payload
+                    // carries what the coordinator committed (e.g. newCapId)
+                    // so the device-side oracle can verify it natively.
+                    coordinatorPayload = argsOf(call)
+                    coordinatorLatch?.countDown()
+                    done(mapOf("ok" to true, "released" to true))
                 }
 
                 "hubState" -> done(callPlugin(pluginOf(tag(call)), "plane.hubState", argsOf(call)))
@@ -450,6 +497,169 @@ object TwoEngineTestHost {
         (call.arguments as? Map<*, *>)?.entries?.associate { it.key.toString() to it.value }
             ?: emptyMap()
 
+    // -------------------------------------------------------------------------
+    // R009-BF009 coordinator control plane (loopback TCP, same-id POST)
+    // -------------------------------------------------------------------------
+
+    /**
+     * Starts the coordinator control server on the loopback interface.
+     *
+     * The port is chosen by the host-side coordinator and passed in as an
+     * instrumentation arg; 0 binds an ephemeral port (returned). Requests are
+     * one POST per connection with a JSON body `{"id", "op", "args"}` and are
+     * dispatched through the SAME [call] pipeline the androidTest uses (the
+     * real MethodChannel injection path), replying `{"id", "result"}` or
+     * `{"id", "error"}` — the BF024 control protocol shape, so the Python
+     * coordinator reuses its `_control_sync` form verbatim.
+     */
+    @Synchronized
+    fun startControlServer(port: Int): Int {
+        if (controlServer != null) error("control server already started")
+        val server = ServerSocket(port, 8, InetAddress.getLoopbackAddress())
+        controlStopped = false
+        coordinatorLatch = CountDownLatch(1)
+        coordinatorPayload = null
+        val thread = Thread({ serveControlLoop(server) }, "TwoEngineControlServer")
+        thread.isDaemon = true
+        thread.start()
+        controlServer = server
+        return server.localPort
+    }
+
+    /** Blocks the instrumentation thread for the coordinator window (bounded). */
+    fun awaitCoordinator(timeoutSeconds: Int): Map<String, Any?>? {
+        val latch = coordinatorLatch ?: error("control server not started")
+        if (!latch.await(timeoutSeconds.toLong(), TimeUnit.SECONDS)) return null
+        return coordinatorPayload
+    }
+
+    private fun serveControlLoop(server: ServerSocket) {
+        while (!controlStopped) {
+            // Blocking accept: teardown closes the socket, which is the only
+            // way out of the loop (no soTimeout is set on the server socket).
+            val client = try {
+                server.accept()
+            } catch (closed: Exception) {
+                break // server closed by teardown
+            }
+            Thread({ runCatching { serveControlClient(client) } }, "TwoEngineControlConn")
+                .apply { isDaemon = true }
+                .start()
+        }
+    }
+
+    private fun serveControlClient(socket: Socket) {
+        socket.use { client ->
+            client.soTimeout = 70_000 // above the 45s control-future bound
+            val body = readHttpPostBody(client) ?: run {
+                writeControlReply(client, null, "bad_request")
+                return
+            }
+            val frame = try {
+                JSONObject(body)
+            } catch (parse: Exception) {
+                writeControlReply(client, null, "bad_json")
+                return
+            }
+            val replyId = frame.optString("id")
+            val op = frame.optString("op")
+            val args = jsonToMap(frame.optJSONObject("args"))
+            val reply = try {
+                call(op, args)
+            } catch (failure: Throwable) {
+                writeControlReply(client, replyId, failure.message ?: "control_failed")
+                return
+            }
+            if (reply["ok"] == true) {
+                writeControlReply(client, replyId, null, reply)
+            } else {
+                val code = reply["code"] ?: "op_failed"
+                val message = reply["message"]
+                writeControlReply(
+                    client, replyId,
+                    "$code${if (message != null) ": $message" else ""}")
+            }
+        }
+    }
+
+    /** Reads one Content-Length-bounded POST body from the socket (UTF-8). */
+    private fun readHttpPostBody(client: Socket): String? {
+        val raw = client.getInputStream()
+        val header = ByteArray(8192)
+        var headerLen = 0
+        var headerEnd = -1
+        while (headerEnd < 0) {
+            if (headerLen >= header.size) return null
+            val n = raw.read(header, headerLen, header.size - headerLen)
+            if (n < 0) return null
+            headerLen += n
+            headerEnd = indexOfHeaderEnd(header, headerLen)
+        }
+        val headerText = String(header, 0, headerEnd, Charsets.UTF_8)
+        var contentLength = -1
+        for (line in headerText.split("\r\n")) {
+            val colon = line.indexOf(':')
+            if (colon > 0 && line.substring(0, colon).trim().equals("Content-Length", ignoreCase = true)) {
+                contentLength = line.substring(colon + 1).trim().toIntOrNull() ?: -1
+            }
+        }
+        if (contentLength < 0 || contentLength > 1 shl 20) return null
+        val alreadyRead = headerLen - (headerEnd + 4)
+        val body = ByteArray(contentLength)
+        System.arraycopy(header, headerEnd + 4, body, 0, alreadyRead.coerceAtMost(contentLength))
+        var read = alreadyRead.coerceAtMost(contentLength)
+        while (read < contentLength) {
+            val n = raw.read(body, read, contentLength - read)
+            if (n < 0) return null
+            read += n
+        }
+        return String(body, Charsets.UTF_8)
+    }
+
+    private fun indexOfHeaderEnd(bytes: ByteArray, length: Int): Int {
+        for (i in 0..length - 4) {
+            if (bytes[i] == '\r'.code.toByte() && bytes[i + 1] == '\n'.code.toByte() &&
+                bytes[i + 2] == '\r'.code.toByte() && bytes[i + 3] == '\n'.code.toByte()
+            ) return i
+        }
+        return -1
+    }
+
+    private fun writeControlReply(client: Socket, id: String?, error: String?, result: Map<String, Any?>? = null) {
+        val payload = JSONObject()
+        if (id != null) payload.put("id", id)
+        // Android org.json put() does NOT auto-wrap Maps (unlike the desktop
+        // library): an unwrapped Map would stringify as a Java map literal and
+        // the coordinator would see a string, not a JSON object.
+        if (error != null) {
+            payload.put("error", error)
+        } else {
+            payload.put("result", JSONObject(result ?: emptyMap<Any, Any?>()))
+        }
+        val bytes = payload.toString().toByteArray(Charsets.UTF_8)
+        val head = ("HTTP/1.1 200 OK\r\n" +
+            "Content-Type: application/json\r\n" +
+            "Content-Length: ${bytes.size}\r\n" +
+            "Connection: close\r\n\r\n").toByteArray(Charsets.UTF_8)
+        val out = BufferedOutputStream(client.getOutputStream())
+        out.write(head)
+        out.write(bytes)
+        out.flush()
+    }
+
+    private fun jsonToMap(obj: JSONObject?): Map<String, Any?> {
+        if (obj == null) return emptyMap()
+        val map = LinkedHashMap<String, Any?>()
+        for (key in obj.keys()) {
+            val value = obj.get(key)
+            map[key] = when (value) {
+                is JSONObject -> jsonToMap(value)
+                else -> value
+            }
+        }
+        return map
+    }
+
     private fun configOf(call: MethodCall): HubConfig {
         @Suppress("UNCHECKED_CAST")
         val config = call.argument<Map<String, String>>("config") ?: error("config required")
@@ -500,6 +710,15 @@ object TwoEngineTestHost {
     private fun teardownInternal() {
         runCatching { hangGate?.complete(Unit) }
         hangGate = null
+        // R009-BF009: stop the coordinator control plane first so no request
+        // races the engine teardown; release any pending bounded wait.
+        controlStopped = true
+        runCatching { controlServer?.close() }
+        controlServer = null
+        coordinatorLatch?.countDown()
+        coordinatorLatch = null
+        coordinatorPayload = null
+        engineStartInfo.clear()
         for (tag in plugins.keys.toList()) {
             runCatching {
                 engines[tag]?.getPlugins()?.remove(DebugControlPlaneFlutterPlugin::class.java)
@@ -509,6 +728,10 @@ object TwoEngineTestHost {
         eventsJob = null
         val client = hostClient
         val scope = hostScope
+        // R008-BF025 evidence :138 registered this capture fix: the release
+        // coroutine used to re-read the hostPlane field AFTER it was nulled,
+        // racing the plane stop away. Capture the local before nulling.
+        val plane = hostPlane
         hostClient = null
         hostConfig = null
         hostCap = null
@@ -516,7 +739,7 @@ object TwoEngineTestHost {
         synchronized(collectedEvents) { collectedEvents.clear() }
         scope?.launch {
             runCatching { client?.stop() }
-            runCatching { hostPlane?.stop() }
+            runCatching { plane?.stop() }
             PlaneCarrier.unmount()
             scope.cancel()
         }

@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -395,6 +396,136 @@ class TwoEngineLifecycleTest {
     }
 
     // -------------------------------------------------------------------------
+    // R009-BF009: real-hub, coordinator-driven A stop → B page commit
+    // -------------------------------------------------------------------------
+
+    /**
+     * Real-hub leg of R009-BF009 (AC2). Requires the `hubUrl` instrumentation
+     * arg — placeholder-config runs (the five legacy tests, and any manual
+     * `connectedHubalphaDebugAndroidTest` without args) SKIP this test via an
+     * assumption instead of failing on a hub that is not theirs to dial.
+     *
+     * Division of labor (contract risk R3, option (a) — recorded in evidence):
+     * this test is the DEVICE-SIDE fixture — it starts the loopback
+     * coordinator control server FIRST (port passed in as an arg, so the
+     * coordinator never depends on instrumentation stdout for the port),
+     * brings up the real shared connection (A starts, both engines join with
+     * one config = one hub instance), registers A's and B's initial pages,
+     * then holds a BOUNDED window while the host-side Python coordinator
+     * drives A's stopHub and B's new page commit through the control plane
+     * (anchoring the 3s list_changed bound at the coordinator) and finally
+     * signals `coordinatorDone` with the ids it committed.
+     *
+     * The post-conditions below are the device-side oracle, all queried over
+     * the real plugin channel: A's operation really died (stale_operation),
+     * the SHARED connection survived A's stop for B (BF006 semantics on a
+     * real hub), and the native registry advanced past the baseline carrying
+     * exactly the coordinator's commit (A's page hidden, B's new page in).
+     */
+    @Test
+    fun coordinatorDrivenRealHubAStopThenBCommit() {
+        val args = InstrumentationRegistry.getArguments()
+        val hubUrl = args.getString("hubUrl")?.trim().orEmpty()
+        assumeTrue(
+            "real-hub leg requires the hubUrl instrumentation arg " +
+                "(placeholder-config runs skip this test)",
+            hubUrl.isNotEmpty())
+        val controlPort = args.getString("controlPort")?.toIntOrNull() ?: 0
+        val scenarioTimeout = args.getString("scenarioTimeoutSeconds")?.toIntOrNull() ?: 600
+        val config = mapOf(
+            "url" to hubUrl,
+            "deviceId" to (args.getString("deviceId") ?: "r009-two-engine-host"),
+            "deviceName" to (args.getString("deviceName")
+                ?: "R009 TwoEngine real-hub fixture"),
+            "appId" to (args.getString("appId") ?: "r009.flutter.twoengine"),
+            "appName" to (args.getString("appName") ?: "R009 BF009 real-hub host"),
+        )
+
+        // 1) Coordinator control plane first: the port listens BEFORE any hub
+        //    dial, so the host-side driver never races the fixture.
+        val boundPort = TwoEngineTestHost.startControlServer(controlPort)
+        android.util.Log.i("TwoEngineLifecycleTest",
+            "R009-BF009 control server on 127.0.0.1:$boundPort (requested $controlPort)")
+
+        // 2) Real shared connection: A starts (service-owned dial), A's page
+        //    registers, B's initial page registers, B joins the same config.
+        val startA = call("start", mapOf("engine" to "A", "config" to config))
+        assertTrue("start A failed: $startA", startA["ok"] == true)
+        val epochA = longOf(valueOf(startA)["engineEpoch"])
+        val opA = stringOf(valueOf(startA)["operationId"])
+        val regA = call("register", mapOf(
+            "engine" to "A", "capId" to REAL_CAP_A, "pageId" to REAL_PAGE_A,
+            "registrationId" to hexId("a9f1"), "engineEpoch" to epochA))
+        assertTrue("register A page failed: $regA", regA["ok"] == true)
+
+        val epochB = describeEpoch("B")
+        val regB = call("register", mapOf(
+            "engine" to "B", "capId" to REAL_CAP_B, "pageId" to REAL_PAGE_B,
+            "registrationId" to hexId("b9f1"), "engineEpoch" to epochB))
+        assertTrue("register B initial page failed: $regB", regB["ok"] == true)
+        val startB = call("start", mapOf("engine" to "B", "config" to config))
+        assertTrue("start B join failed: $startB", startB["ok"] == true)
+        val opB = stringOf(valueOf(startB)["operationId"])
+
+        // 3) Baseline before handing the window over.
+        val baseline = valueOf(call("snapshot"))
+        val baselineRevision = longOf(baseline["registryRevision"])
+
+        // 4) Bounded coordinator window (explicit timeout; gradle owns the
+        //    outer run). The coordinator signals done with its commit ids.
+        val payload = TwoEngineTestHost.awaitCoordinator(scenarioTimeout)
+        assertTrue(
+            "coordinator window timed out after ${scenarioTimeout}s " +
+                "(control port $boundPort)",
+            payload != null)
+
+        // 5) Device-side post-conditions over the real channel.
+        // A's operation really died with the coordinator's stopHub.
+        val staleA = call("hubState", mapOf(
+            "engine" to "A", "engineEpoch" to epochA, "operationId" to opA))
+        assertTrue("A hubState after coordinator stop must fail: $staleA",
+            staleA["ok"] == false)
+        assertTrue("expected stale_operation: $staleA",
+            staleA["code"] == "stale_operation")
+
+        // The shared connection SURVIVED A's stop: B still answers under its
+        // own operation identity (BF006 shared-lifetime on a real hub).
+        val stateB = call("hubState", mapOf(
+            "engine" to "B", "engineEpoch" to epochB, "operationId" to opB))
+        assertTrue("B hubState after A stop failed: $stateB", stateB["ok"] == true)
+        assertTrue("B operation identity must survive A stop: $stateB",
+            stringOf(valueOf(stateB)["operationId"]) == opB)
+
+        // The registry advanced past the baseline over the window.
+        val after = valueOf(call("snapshot"))
+        val afterRevision = longOf(after["registryRevision"])
+        assertTrue(
+            "registry revision must advance over the coordinator window " +
+                "($baselineRevision -> $afterRevision)",
+            afterRevision > baselineRevision)
+
+        // Exactly the coordinator's commits: B's new page in, A's page hidden
+        // by the stop. The commit takes the register form (contract allows
+        // register/close+register), so B's initial page legitimately REMAINS —
+        // the change is additive and both ids must be observable.
+        val newCapId = stringOf(payload?.get("newCapId")
+            ?: error("coordinator payload missing newCapId"))
+        val newPageId = stringOf(payload?.get("newPageId")
+            ?: error("coordinator payload missing newPageId"))
+        @Suppress("UNCHECKED_CAST")
+        val caps = after["capabilities"] as List<Map<String, Any?>>
+        assertTrue(
+            "coordinator's new page ($newCapId/$newPageId) missing: $caps",
+            caps.any { it["id"] == newCapId && it["pageId"] == newPageId })
+        assertTrue(
+            "A's page ($REAL_CAP_A) must be hidden by the coordinator stop: $caps",
+            caps.none { it["id"] == REAL_CAP_A })
+        assertTrue(
+            "B's initial page ($REAL_CAP_B) must survive the additive commit: $caps",
+            caps.any { it["id"] == REAL_CAP_B })
+    }
+
+    // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
 
@@ -455,5 +586,12 @@ class TwoEngineLifecycleTest {
         const val PAGE = "two-engine-page"
         const val HOST_CAP = "two.engine.hostpage"
         const val HOST_PAGE = "two-engine-hostpage"
+
+        // R009-BF009 real-hub leg: engine-scoped page caps (A's page hides on
+        // A's stop; B's page is the one the coordinator swaps).
+        const val REAL_CAP_A = "bf009.page.ax"
+        const val REAL_PAGE_A = "bf009-page-a"
+        const val REAL_CAP_B = "bf009.page.one"
+        const val REAL_PAGE_B = "bf009-page-1"
     }
 }

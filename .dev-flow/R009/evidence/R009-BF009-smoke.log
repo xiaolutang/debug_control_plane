@@ -1,0 +1,8 @@
+# R009-BF009 smoke（simplify 收敛后完整 override 复跑）
+
+- 收敛执行：simplify-r009bf009 subagent（xlfoundry-simplify，独立上下文），7 处收敛均测试/检具类行为等价（死常量/重复解析 helper/裸字符串常量化/46 行近重复替身合并/注释漂移/不可达 catch+只写字段/mktemp 泄漏修复）
+- 因触碰设备链 Kotlin 文件，按纪律完整重跑 override（占用检查：emulator-5574 无 instrumentation/gradle 进程方启动）：exit 0
+- 路径 c：All tests passed!（3/3 testWidgets，2 既有+1 新增零回归）
+- 路径 d：12 passed, 0 failed——list_changed A-stop 243ms / B-commit 230ms（≤3s 上界）、隔离断言零收到、connected Finished 6 tests（5 legacy+新 @Test 设备面 oracle）、revision 2→4、pytest 1 passed in 37.41s
+- python 全量：455 passed, 8 skipped（与基线一致）
+- dart 766→722 行；TestHost 888→884 行；完整复跑日志 /tmp/bf009-simplify-rerun.log（repo 外）

@@ -41,6 +41,23 @@ import 'package:integration_test/integration_test.dart';
 // 的物理 detach 清理在路径 B（TwoEngineLifecycleTest instrumentation）
 // 以真实双 engine 覆盖 —— 无中心 hub 时 hub 注册的 reverse invoke 缺少
 // dispatch 源（hub 侧外部验证归 BF016），core 层同屏障语义由路径 B 触发。
+//
+// 组 3（R009-BF009 'only native commit emits revision'，提交边界信号面）：
+// 与组 1 的差异化（evidence 记录的裁决映射）——组 1 是 register-before-start
+// 的竞态/交错叙事；组 3 是 start-before-register 的信号发射叙事：对每类
+// 变更（abort / native commit / 页面关闭 / 过期调用）锚定「哪个观察面推进、
+// 哪个观察面恒静默」，错误码逐字锚定（registration_aborted /
+// invalid_request / stale_operation / registration_closed）。
+//   - prepare/abort 不产生信号：tombstone 只以拒绝形态可观察（迟到同 id
+//     register 被拒 + 绑定身份不开放），key 不被占用；
+//   - snapshot/commit barrier：不 await 的 registerHub 在提交前窗口内
+//     eventBinding 不可用，真实通道交错（hubState 往返）不改判；commit
+//     确认后绑定身份开放、resolveRegistration=committed、新 token 可投递；
+//   - 页面关闭亦是一次真实提交：closeBegin/closeAwait 后绑定身份关闭、
+//     旧 registrationId 进入终态 registration_closed、同 key 新 id 可再提交；
+//   - 过期调用可观察：旧 epoch register 被 plugin epoch 门拒
+//     （invalid_request），stopHub 后旧 operationId 查询被拒
+//     （stale_operation）。
 
 const String _hubUrl = String.fromEnvironment('HUB_URL',
     defaultValue: 'ws://127.0.0.1:9/app');
@@ -56,6 +73,7 @@ const int _stepTimeoutSeconds =
     int.fromEnvironment('CHANNEL_STEP_TIMEOUT_SECONDS', defaultValue: 30);
 
 const String _capId = 'channel.page.cap';
+const String _signalCapId = 'channel.signal.cap';
 
 void main() {
   final IntegrationTestWidgetsFlutterBinding binding =
@@ -73,6 +91,12 @@ void main() {
       timeout: const Timeout(Duration(minutes: 10)), (tester) async {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.runAsync(() => _legacyModeScenarios());
+  });
+
+  testWidgets('only native commit emits revision',
+      timeout: const Timeout(Duration(minutes: 10)), (tester) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() => _commitSignalScenarios());
   });
 }
 
@@ -322,6 +346,199 @@ Future<void> _hubModeScenarios() async {
 }
 
 // ---------------------------------------------------------------------------
+// 组 3：提交边界信号面（R009-BF009，DEC-R009-05）
+// ---------------------------------------------------------------------------
+
+Future<void> _commitSignalScenarios() async {
+  final NativeControlPlaneBridge bridge = NativeControlPlaneBridge();
+  bridge.attach();
+  final StreamSubscription<void> sub =
+      bridge.hubStates.listen((_) {}); // 保持广播流活跃
+  const MethodChannel raw = MethodChannel(kMethodChannel);
+  final CapabilityScope scope =
+      CapabilityScope.page(pageId: 'commit-signal-page-1');
+  try {
+    // ---- 1) start 在前：engine epoch 先于任何注册存在（与组 1 的
+    // register-before-start 互补的启动序）。占位 URL 下连接在原生侧异步
+    // 进行、不被依赖；epoch 是 attach 事实不是连接事实。
+
+    final int epoch = await bridge.startHub(
+      hubUrl: Uri.parse(_hubUrl),
+      deviceId: _deviceId,
+      deviceName: _deviceName,
+      appId: _appId,
+      appName: _appName,
+    );
+    expect(epoch, greaterThan(0));
+    final String operationId = bridge.lastHubState?['operationId'] as String;
+    expect(operationId, isNotEmpty);
+
+    // ---- 2) prepare/abort 不产生信号 --------------------------------------
+    // tombstone 只以拒绝形态可观察：绑定身份不开放、迟到同 id register 被
+    // 拒（错误码逐字）；key 不被 tombstone 占用的正面证明（同 capId 以新
+    // id 再提交成功）由组 1 的 fresh-id 再提交承载。
+
+    const String abortedId = '0ff10ff10ff10ff10ff10ff10ff10ff1';
+    final Object? aborted = await raw.invokeMethod<dynamic>(
+        kMethodCapabilityResolveOrAbort, <String, Object?>{
+      kRegistrationId: abortedId,
+      kEngineEpoch: epoch,
+    });
+    expect((aborted as Map)['status'], kRegistrationAborted);
+
+    // abort 不产生任何生效点：绑定身份依旧不可用（无信号泄漏）。
+    expect(() => bridge.eventBinding(_signalCapId, scope: scope),
+        throwsStateError);
+
+    // 迟到的同 id register 撞 tombstone：拒绝即 abort 的唯一可观察面。
+    await expectLater(
+      raw.invokeMethod<dynamic>(kMethodCapabilityRegister,
+          <String, Object?>{
+            ..._declFor('signal-probe'),
+            kEngineEpoch: epoch,
+            kRegistrationId: abortedId,
+            kEventToken: abortedId,
+          }),
+      throwsA(_platformExceptionWithCode('registration_aborted')),
+    );
+
+    // ---- 3) snapshot/commit barrier：commit 是唯一生效点 -------------------
+
+    final _PageCapability cap =
+        _PageCapability('commit-signal-page-1', capId: _signalCapId);
+    // registerHub 不 await：进入 engine.describe → capability.register 的
+    // 真实通道窗口（提交后、响应前）。
+    final Future<void> registering =
+        bridge.registerHub(BridgeCapability(cap), scope: scope);
+
+    // 提交前窗口（同步紧随调用，让出点之前）：绑定身份不可用 —— 半提交
+    // 状态不可见。
+    expect(() => bridge.eventBinding(_signalCapId, scope: scope),
+        throwsStateError);
+
+    // 并发状态查询真实交错（hubState 的通道往返即交错窗口）：注册不改变
+    // hub 连接相位（占位 URL 无真实中心，相位只可能在 stopped/connecting/
+    // retrying 前连接集合内）——commit 之外的「信号」不存在。
+    for (int i = 0; i < 3; i++) {
+      final Map<String, Object?> concurrent = await bridge.hubState();
+      expect(concurrent['phase'], anyOf('stopped', 'connecting', 'retrying'));
+    }
+
+    // commit 确认后：绑定身份开放、终态 committed、新 token 可投递 ——
+    // 这三面共同构成「native commit 发射了 revision」的 Dart 侧观察。
+    await registering;
+    final CapabilityEventBinding binding =
+        bridge.eventBinding(_signalCapId, scope: scope);
+    expect(binding.registrationId.length, 32);
+    expect(binding.engineEpoch, epoch);
+    expect(
+        await bridge.resolveRegistration(binding.registrationId),
+        kRegistrationCommitted);
+    await bridge.emitEvent(
+      _signalCapId,
+      DebugEvent(
+        type: 'signal_committed',
+        sequence: 0,
+        payload: const <String, Object?>{'page': 'commit-signal-page-1'},
+      ),
+      scope: scope,
+      registrationId: binding.registrationId,
+      engineEpoch: binding.engineEpoch,
+    );
+
+    // ---- 4) 页面关闭亦是一次真实提交、可观察 -------------------------------
+
+    final String closedId = binding.registrationId;
+    final String closeId = await bridge.closeBegin(_signalCapId, scope: scope);
+    await bridge.closeAwait(closeId);
+
+    // 关闭后的观察面：绑定身份关闭（无残留生效点）。
+    expect(() => bridge.eventBinding(_signalCapId, scope: scope),
+        throwsStateError);
+    // 关闭进入终态：旧 registrationId 的 resolve 是 registration_closed
+    // （而非可再投递的 committed/aborted）—— 关闭可观察、不可逆。
+    await expectLater(
+      raw.invokeMethod<dynamic>(kMethodCapabilityResolveOrAbort,
+          <String, Object?>{
+        kRegistrationId: closedId,
+        kEngineEpoch: epoch,
+      }),
+      throwsA(_platformExceptionWithCode('registration_closed')),
+    );
+
+    // 关闭释放了 key：同 key 以新 registrationId 再提交成功（无孤儿）。
+    final _PageCapability capAgain =
+        _PageCapability('commit-signal-page-1', capId: _signalCapId);
+    await bridge.registerHub(BridgeCapability(capAgain), scope: scope);
+    final CapabilityEventBinding binding2 =
+        bridge.eventBinding(_signalCapId, scope: scope);
+    expect(binding2.registrationId, isNot(closedId));
+    expect(
+        await bridge.resolveRegistration(binding2.registrationId),
+        kRegistrationCommitted);
+
+    // ---- 5) 过期调用可观察（错误码逐字锚定） -------------------------------
+
+    // 旧（不存在）epoch 的 register：plugin epoch 门拒 invalid_request。
+    await expectLater(
+      raw.invokeMethod<dynamic>(kMethodCapabilityRegister,
+          <String, Object?>{
+            ..._declFor('signal-epoch-probe'),
+            kEngineEpoch: epoch + 1000000,
+            kRegistrationId: 'dddddddddddddddddddddddddddddddd',
+            kEventToken: 'dddddddddddddddddddddddddddddddd',
+          }),
+      throwsA(_platformExceptionWithCode('invalid_request')),
+    );
+    // 旧 epoch 的 emit 同门拒绝。
+    await expectLater(
+      raw.invokeMethod<dynamic>(kMethodEventsEmit, <String, Object?>{
+        'capId': _signalCapId,
+        'event': const <String, Object?>{'type': 'stale_epoch'},
+        'scope': 'page',
+        'pageId': 'commit-signal-page-1',
+        kRegistrationId: binding2.registrationId,
+        kEventToken: binding2.registrationId,
+        kEngineEpoch: epoch + 1000000,
+      }),
+      throwsA(_platformExceptionWithCode('invalid_request')),
+    );
+
+    // stopHub 使当前 operationId 失效：旧 operationId 的迟到查询被拒。
+    final Map<String, Object?>? stopReport = await bridge.stopHub();
+    expect(stopReport, isNull);
+    await expectLater(
+      raw.invokeMethod<dynamic>(kMethodPlaneHubState, <String, Object?>{
+        kOperationId: operationId,
+      }),
+      throwsA(_platformExceptionWithCode('stale_operation')),
+    );
+
+    // ---- 6) 收尾：stopHub 已隐藏注册，经 unregister 的本地释放分支清空。
+
+    await bridge.unregister(_signalCapId, scope: scope);
+  } finally {
+    try {
+      final Deadline deadline = Deadline(Duration(seconds: _stepTimeoutSeconds));
+      while (await bridge.stopHub() != null) {
+        if (deadline.expired) {
+          throw StateError('stopHub cleanup did not drain in time');
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+    } catch (error) {
+      debugPrint('dcp-channel: signal stopHub drain failed: $error');
+    }
+    await sub.cancel();
+    try {
+      await bridge.dispose();
+    } catch (error) {
+      debugPrint('dcp-channel: signal dispose failed: $error');
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
 // 组 2：legacy HTTP 模式（真实请求驱动 reverse invoke）
 // ---------------------------------------------------------------------------
 
@@ -438,10 +655,15 @@ Future<Map<String, Object?>> _postJson(HttpClient client, Uri base,
 
 /// 页面能力测试替身：handler 留在 Dart 侧（闭包不过通道），事件流单订阅
 /// （D2：每次注册用新实例，注册前的帧由单订阅 controller 缓冲）。
+/// [capId] 缺省为组 1/2 的 [_capId]；组 3 以独立 cap id 实例化（同形态复用，
+/// 避免 46 行近重复替身类）。
 class _PageCapability implements Capability {
-  _PageCapability(this.pageId) : _events = StreamController<DebugEvent>();
+  _PageCapability(this.pageId, {String? capId})
+      : capId = capId ?? _capId,
+        _events = StreamController<DebugEvent>();
 
   final String pageId;
+  final String capId;
   final StreamController<DebugEvent> _events;
   int invocations = 0;
 
@@ -450,7 +672,7 @@ class _PageCapability implements Capability {
   }
 
   @override
-  String get id => _capId;
+  String get id => capId;
 
   @override
   List<Resource> get resources => <Resource>[
