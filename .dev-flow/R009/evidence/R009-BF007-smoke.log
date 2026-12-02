@@ -1,0 +1,8 @@
+attach -> generation 1 refresh_inflight True ticket 1
+event(3) -> applied watermark 3 observed 3
+snapshot(2) low -> dropped committed 0 ticket 2
+snapshot(3) ok -> committed committed 3 valid True
+fail -> True valid False inflight False
+read after fail -> SyncError unavailable
+event(4) recovery -> applied ticket 3
+snapshot(4) -> committed read -> (4, ['caps@4'])

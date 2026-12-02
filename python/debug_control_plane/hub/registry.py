@@ -6,6 +6,14 @@ bounded in-flight request bookkeeping. RegistryError codes are the closed set
 {identity_conflict, target_offline, connection_lost, request_timeout, busy};
 only connection_lost and request_timeout set outcome_unknown (the request may
 have reached the app, so callers must not replay blindly).
+
+R009 adds the per-instance capability synchronizer: CapabilitySync carries the
+design §4 six-tuple (generation, committedRevision, observedRevision, view,
+valid) per instance per generation, with an independent event watermark that
+only event signals advance. Snapshots commit under the >= observed and >=
+committed barrier with a generation+connection recheck; too-low results are
+dropped and re-fetched, failed refreshes mark the view explicitly unavailable,
+and a new generation rebuilds from zero (appendix I.2/H.2 semantics).
 """
 
 import asyncio
@@ -13,12 +21,111 @@ import itertools
 import time
 from dataclasses import dataclass, field
 
+from .protocol import MAX_SAFE_INTEGER
+
 
 class RegistryError(Exception):
     def __init__(self, code):
         self.code = code
         self.outcome_unknown = code in ("connection_lost", "request_timeout")
         super().__init__(code)
+
+
+class SyncError(Exception):
+    """Capability-sync failure; closed codes {unavailable, stale_generation,
+    binding_changed, inconsistent_snapshot} — additive to RegistryError so the
+    R008 consumer surface stays untouched."""
+
+    def __init__(self, code):
+        self.code = code
+        super().__init__(code)
+
+
+def _check_revision(value):
+    # Defensive only: the BF002 codec already guarantees the appendix I.2 range
+    # at decode time. Strict ``type`` check keeps bool out (house discipline).
+    if type(value) is not int or not 0 <= value <= MAX_SAFE_INTEGER:
+        raise ValueError("invalid registryRevision")
+    return value
+
+
+@dataclass
+class CapabilitySync:
+    """Per-instance, per-generation capability sync state (design §4 six-tuple).
+
+    ``observed_revision`` and ``event_watermark`` advance only from event
+    signals (the watermark starts at -1 so a first revision-0 signal still
+    counts); ``committed_revision`` advances only through snapshot commits.
+    The two tracks stay independently monotonic: a commit never advances or
+    clears the event watermark or the pending notification signal, and events
+    never roll a committed snapshot back.
+    """
+
+    generation: int
+    observed_revision: int = 0
+    event_watermark: int = -1
+    committed_revision: int = 0
+    view: object = None
+    valid: bool = False
+    notification_pending: bool = False
+    refresh_inflight: bool = False
+    refresh_requested: bool = False
+    refresh_ticket: int = 0
+    on_refresh: object = None
+
+    def __post_init__(self):
+        # A new generation always starts one full re-fetch by itself.
+        self._demand_refresh()
+
+    def apply_event(self, revision):
+        """Absorb a capabilitiesChanged invalidation signal (appendix I.2)."""
+        _check_revision(revision)
+        if revision <= self.event_watermark:
+            return "duplicate"
+        self.event_watermark = revision
+        if revision > self.observed_revision:
+            self.observed_revision = revision
+        self.notification_pending = True
+        self._demand_refresh()
+        return "applied"
+
+    def _demand_refresh(self):
+        if self.refresh_inflight:
+            self.refresh_requested = True
+            return False
+        self.refresh_inflight = True
+        self.refresh_requested = False
+        self.refresh_ticket += 1
+        if self.on_refresh is not None:
+            self.on_refresh()
+        return True
+
+    def apply_snapshot(self, revision, capabilities):
+        """Barrier-commit a snapshotResult: >= observed and >= committed, else
+        drop the result and re-arm a single-flight re-fetch."""
+        _check_revision(revision)
+        self.refresh_inflight = False
+        requested = self.refresh_requested
+        self.refresh_requested = False
+        if revision < self.observed_revision or revision < self.committed_revision:
+            self._demand_refresh()
+            return "dropped"
+        self.committed_revision = revision
+        self.view = capabilities
+        self.valid = True
+        if requested:
+            self._demand_refresh()
+        return "committed"
+
+    def fail(self):
+        """Mark the refresh failed: explicitly unavailable, no automatic retry."""
+        self.valid = False
+        self.refresh_inflight = False
+        self.refresh_requested = False
+
+    def clear_notification(self):
+        """BF008 consumption point: only the notification queue clears this."""
+        self.notification_pending = False
 
 
 @dataclass
@@ -32,6 +139,7 @@ class Entry:
     pending: dict = field(default_factory=dict)
     connected: bool = True
     ready: bool = True
+    sync: object = None
 
     @property
     def online(self):
@@ -56,14 +164,16 @@ class InstanceRegistry:
             raise RegistryError("identity_conflict")
         if old and old.connected:
             self._fail(old)
+        generation = next(self._generations)
         entry = Entry(
             identity,
             connection,
-            next(self._generations),
+            generation,
             self.clock(),
             device_name=device_name,
             app_name=app_name,
             ready=ready,
+            sync=CapabilitySync(generation=generation),
         )
         self.entries[instance_id] = entry
         return entry.generation
@@ -205,3 +315,65 @@ class InstanceRegistry:
             entry = self._current(instance_id, generation, connection)
             if entry and entry.pending.get(request_id, (None,))[0] is future:
                 del entry.pending[request_id]
+
+    # R009 capability sync surface: routed through the same single-loop
+    # critical sections as the R008 bookkeeping above (no await between the
+    # generation/connection recheck and the state transition; wire sends stay
+    # outside and belong to the BF012 routing layer).
+
+    def sync_state(self, instance_id):
+        """The current generation's CapabilitySync, or None once detached."""
+        entry = self.entries.get(instance_id)
+        return entry.sync if entry and entry.connected else None
+
+    def sync_event(self, instance_id, generation, connection, revision):
+        """Route a capabilitiesChanged signal; closed outcomes
+        {applied, duplicate, stale} — stale signals never write into a
+        newer generation."""
+        entry = self._current(instance_id, generation, connection)
+        if not entry:
+            return "stale"
+        return entry.sync.apply_event(revision)
+
+    def sync_snapshot(self, instance_id, generation, connection, revision, capabilities):
+        """Commit a snapshotResult through the barrier; closed outcomes
+        {committed, dropped, stale} — a drop always re-arms a re-fetch."""
+        entry = self._current(instance_id, generation, connection)
+        if not entry:
+            return "stale"
+        return entry.sync.apply_snapshot(revision, capabilities)
+
+    def sync_fail(self, instance_id, generation, connection):
+        """Report a failed refresh: the view becomes explicitly unavailable."""
+        entry = self._current(instance_id, generation, connection)
+        if not entry:
+            return False
+        entry.sync.fail()
+        return True
+
+    def sync_read(self, instance_id, *, epoch_check=None):
+        """Read the verified committed view; fails explicitly rather than
+        serving a stale cache (appendix H.2)."""
+        entry = self.entries.get(instance_id)
+        if not entry or not entry.connected:
+            raise RegistryError("target_offline")
+        if not entry.sync.valid:
+            raise SyncError("unavailable")
+        if epoch_check is not None and not epoch_check():
+            raise SyncError("binding_changed")
+        return entry.sync.committed_revision, entry.sync.view
+
+    def sync_query_commit(
+        self, instance_id, generation, connection, revision, capabilities, *, epoch_check=None
+    ):
+        """Active-query commit: recheck generation and the injected binding
+        epoch guard before the barrier, and only then return the verified
+        view — a rejected query never returns an older one."""
+        entry = self._current(instance_id, generation, connection)
+        if not entry:
+            raise SyncError("stale_generation")
+        if epoch_check is not None and not epoch_check():
+            raise SyncError("binding_changed")
+        if entry.sync.apply_snapshot(revision, capabilities) != "committed":
+            raise SyncError("inconsistent_snapshot")
+        return entry.sync.committed_revision, entry.sync.view

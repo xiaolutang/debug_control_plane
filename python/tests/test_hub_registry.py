@@ -3,7 +3,13 @@ import gc
 import time
 import unittest
 
-from debug_control_plane.hub.registry import InstanceRegistry, RegistryError
+from debug_control_plane.hub.protocol import MAX_SAFE_INTEGER
+from debug_control_plane.hub.registry import (
+    CapabilitySync,
+    InstanceRegistry,
+    RegistryError,
+    SyncError,
+)
 
 
 class RegistryTests(unittest.IsolatedAsyncioTestCase):
@@ -288,6 +294,291 @@ class RegistryTests(unittest.IsolatedAsyncioTestCase):
         rid2, _, _, f = r.begin("i")
         self.assertTrue(r.resolve("i", g, self.a, rid2, "ok"))
         self.assertEqual(await r.wait("i", g, self.a, rid2, f), "ok")
+
+
+class CapabilitySyncTests(unittest.IsolatedAsyncioTestCase):
+    """R009-BF007 per-instance capability synchronizer scenarios (tasks.md)."""
+
+    def setUp(self):
+        self.now = 0
+        self.registry = InstanceRegistry(clock=lambda: self.now)
+        self.a = object()
+        self.b = object()
+        self.g = self.registry.attach("i", ("d", "a"), self.a)
+
+    def sync(self):
+        return self.registry.entries["i"].sync
+
+    def test_sync_anchor_shape_and_mounting(self):
+        fresh = CapabilitySync(generation=99)
+        self.assertEqual(
+            (
+                fresh.generation,
+                fresh.observed_revision,
+                fresh.event_watermark,
+                fresh.committed_revision,
+                fresh.view,
+                fresh.valid,
+            ),
+            (99, 0, -1, 0, None, False),
+        )
+        self.assertTrue(fresh.refresh_inflight)  # a new generation starts a full fetch
+        self.assertIs(self.registry.sync_state("i"), self.sync())
+        self.assertIsNone(self.registry.sync_state("missing"))
+
+    def test_scenario1_active_snapshot_before_same_revision_event(self):
+        r, s = self.registry, self.sync()
+        revision, view = r.sync_query_commit("i", self.g, self.a, 4, ["caps@4"])
+        self.assertEqual((revision, view), (4, ["caps@4"]))
+        self.assertEqual(
+            (s.committed_revision, s.event_watermark, s.notification_pending),
+            (4, -1, False),
+        )
+        # The same-revision event after the proactive snapshot must still fire
+        # the notification: the snapshot commit did not advance event_watermark.
+        self.assertEqual(r.sync_event("i", self.g, self.a, 4), "applied")
+        self.assertEqual((s.event_watermark, s.observed_revision), (4, 4))
+        self.assertTrue(s.notification_pending)
+        self.assertTrue(s.refresh_inflight)
+        # Neither a background nor an active snapshot commit may clear the
+        # pending signal or move the event watermark (test matrix: 快照不得清待发信号).
+        self.assertEqual(r.sync_snapshot("i", self.g, self.a, 4, ["caps@4"]), "committed")
+        r.sync_query_commit("i", self.g, self.a, 4, ["caps@4"])
+        self.assertEqual(s.event_watermark, 4)
+        self.assertTrue(s.notification_pending)
+
+    def test_scenario2_snapshot_keeps_lagging_then_converges(self):
+        r, s = self.registry, self.sync()
+        base = s.refresh_ticket
+        for revision in range(1, 6):
+            with self.subTest(revision=revision):
+                self.assertEqual(r.sync_event("i", self.g, self.a, revision), "applied")
+                self.assertEqual(s.event_watermark, revision)  # events never starved
+                self.assertEqual(
+                    r.sync_snapshot("i", self.g, self.a, revision - 1, [f"caps@{revision - 1}"]),
+                    "dropped",
+                )
+                self.assertEqual(s.committed_revision, 0)
+                self.assertTrue(s.refresh_inflight)  # re-fetch re-armed, never deadlocked
+                self.assertEqual(s.refresh_ticket, base + revision)
+        # Events stop; the snapshot catches up and the tracks converge.
+        self.assertEqual(r.sync_snapshot("i", self.g, self.a, 5, ["caps@5"]), "committed")
+        self.assertEqual(
+            (s.committed_revision, s.observed_revision, s.event_watermark, s.valid),
+            (5, 5, 5, True),
+        )
+
+    def test_scenario3_duplicate_gap_reconnect_silent_loss(self):
+        r = self.registry
+        # Revision gap 3 -> 7: no waiting for the missing 4-6, one full fetch.
+        s = self.sync()
+        self.assertEqual(r.sync_event("i", self.g, self.a, 3), "applied")
+        self.assertEqual(r.sync_snapshot("i", self.g, self.a, 3, ["caps@3"]), "committed")
+        self.assertEqual(r.sync_event("i", self.g, self.a, 7), "applied")
+        self.assertEqual(r.sync_snapshot("i", self.g, self.a, 7, ["caps@7"]), "committed")
+        self.assertEqual((s.observed_revision, s.committed_revision), (7, 7))
+        # Duplicate and late (<= watermark) signals are idempotent.
+        before = (s.event_watermark, s.refresh_ticket, s.notification_pending, s.refresh_inflight)
+        for revision in (7, 4):
+            with self.subTest(duplicate=revision):
+                self.assertEqual(r.sync_event("i", self.g, self.a, revision), "duplicate")
+        self.assertEqual(
+            (s.event_watermark, s.refresh_ticket, s.notification_pending, s.refresh_inflight),
+            before,
+        )
+        # Reconnect: the new generation rebuilds from zero; late old-generation
+        # results and signals must not write into it.
+        g2 = r.attach("i", ("d", "a"), self.b)
+        new_sync = r.sync_state("i")
+        self.assertIsNot(new_sync, s)
+        self.assertEqual(
+            (
+                new_sync.observed_revision,
+                new_sync.event_watermark,
+                new_sync.committed_revision,
+                new_sync.valid,
+            ),
+            (0, -1, 0, False),
+        )
+        self.assertTrue(new_sync.refresh_inflight)  # full re-fetch on the new generation
+        with self.subTest(late="snapshot"):
+            self.assertEqual(r.sync_snapshot("i", self.g, self.a, 7, ["late"]), "stale")
+        with self.subTest(late="event"):
+            self.assertEqual(r.sync_event("i", self.g, self.a, 9), "stale")
+        self.assertEqual(
+            (new_sync.observed_revision, new_sync.event_watermark, new_sync.committed_revision),
+            (0, -1, 0),
+        )
+        # The new generation converges on its own signals and snapshot.
+        self.assertEqual(r.sync_event("i", g2, self.b, 2), "applied")
+        self.assertEqual(r.sync_snapshot("i", g2, self.b, 2, ["caps@2"]), "committed")
+        self.assertEqual(new_sync.committed_revision, 2)
+        # Silent loss of the last event: no signal, no action (the state layer
+        # schedules no timers of its own) — reads keep serving the last
+        # verified view unchanged; only an active query recovers.
+        self.assertEqual(r.sync_read("i"), (2, ["caps@2"]))
+        revision, view = r.sync_query_commit("i", g2, self.b, 9, ["caps@9"])
+        self.assertEqual((revision, view), (9, ["caps@9"]))
+        self.assertEqual(new_sync.committed_revision, 9)
+
+    def test_scenario4_barrier_anchor_5_7_6(self):
+        r, s = self.registry, self.sync()
+        self.assertEqual(r.sync_event("i", self.g, self.a, 5), "applied")
+        self.assertEqual(r.sync_snapshot("i", self.g, self.a, 5, ["caps@5"]), "committed")
+        self.assertEqual(r.sync_event("i", self.g, self.a, 7), "applied")
+        ticket = s.refresh_ticket
+        # snapshot 6 >= committed 5 but < observed 7: drop + re-fetch.
+        self.assertEqual(r.sync_snapshot("i", self.g, self.a, 6, ["caps@6"]), "dropped")
+        self.assertEqual((s.committed_revision, s.view), (5, ["caps@5"]))
+        self.assertTrue(s.refresh_inflight)
+        self.assertEqual(s.refresh_ticket, ticket + 1)  # re-fetch scheduled
+        self.assertEqual(r.sync_snapshot("i", self.g, self.a, 7, ["caps@7"]), "committed")
+        # Dual: an active snapshot committed a higher revision; a late result
+        # below committed_revision must not overwrite it.
+        r.sync_query_commit("i", self.g, self.a, 9, ["caps@9"])
+        self.assertEqual(r.sync_snapshot("i", self.g, self.a, 8, ["late@8"]), "dropped")
+        self.assertEqual((s.committed_revision, s.view), (9, ["caps@9"]))
+        # Boundary: exactly equal to observed/committed must commit (>=, not >).
+        self.assertEqual(r.sync_event("i", self.g, self.a, 9), "applied")
+        self.assertEqual(r.sync_snapshot("i", self.g, self.a, 9, ["caps@9"]), "committed")
+
+    def test_scenario5_query_rechecks_generation_and_epoch(self):
+        r = self.registry
+        s = self.sync()
+        binding = {"epoch": 11, "held": 11}
+
+        def epoch_check():
+            return binding["epoch"] == binding["held"]
+
+        revision, view = r.sync_query_commit(
+            "i", self.g, self.a, 3, ["caps@3"], epoch_check=epoch_check
+        )
+        self.assertEqual((revision, view), (3, ["caps@3"]))
+        # The binding epoch flips before the query returns: reject, no commit.
+        binding["epoch"] = 12
+        with self.assertRaises(SyncError) as failure:
+            r.sync_query_commit("i", self.g, self.a, 4, ["caps@4"], epoch_check=epoch_check)
+        self.assertEqual(failure.exception.code, "binding_changed")
+        self.assertEqual((s.committed_revision, s.view), (3, ["caps@3"]))
+        # The read path rechecks the epoch before returning the verified view.
+        binding["epoch"] = 11
+        self.assertEqual(r.sync_read("i", epoch_check=epoch_check), (3, ["caps@3"]))
+        binding["epoch"] = 12
+        with self.assertRaises(SyncError) as failure:
+            r.sync_read("i", epoch_check=epoch_check)
+        self.assertEqual(failure.exception.code, "binding_changed")
+        binding["epoch"] = 11
+        # The connection is replaced mid-query: the old generation is rejected
+        # and the new generation's sync stays untouched.
+        g2 = r.attach("i", ("d", "a"), self.b)
+        with self.assertRaises(SyncError) as failure:
+            r.sync_query_commit("i", self.g, self.a, 5, ["caps@5"], epoch_check=epoch_check)
+        self.assertEqual(failure.exception.code, "stale_generation")
+        self.assertEqual(r.entries["i"].sync.committed_revision, 0)
+        # Offline targets fail through the established registry code.
+        r.detach("i", g2, self.b)
+        with self.assertRaises(RegistryError) as offline:
+            r.sync_read("i")
+        self.assertEqual(offline.exception.code, "target_offline")
+        self.assertIsNone(r.sync_state("i"))
+
+    def test_refresh_failure_explicit_unavailable_and_bounded_recovery(self):
+        r, s = self.registry, self.sync()
+        with self.assertRaises(SyncError) as failure:
+            r.sync_read("i")
+        self.assertEqual(failure.exception.code, "unavailable")
+        self.assertEqual(r.sync_event("i", self.g, self.a, 3), "applied")
+        ticket = s.refresh_ticket
+        self.assertTrue(r.sync_fail("i", self.g, self.a))
+        self.assertFalse(s.valid)
+        self.assertFalse(s.refresh_inflight)
+        self.assertFalse(s.refresh_requested)
+        # No auto-retry: a duplicate signal does not recover either.
+        self.assertEqual(r.sync_event("i", self.g, self.a, 3), "duplicate")
+        self.assertEqual(s.refresh_ticket, ticket)
+        with self.assertRaises(SyncError) as failure:
+            r.sync_read("i")
+        self.assertEqual(failure.exception.code, "unavailable")
+        # Recovery trigger 1: the next (new) signal re-arms a full refresh.
+        self.assertEqual(r.sync_event("i", self.g, self.a, 4), "applied")
+        self.assertEqual(s.refresh_ticket, ticket + 1)
+        self.assertEqual(r.sync_snapshot("i", self.g, self.a, 4, ["caps@4"]), "committed")
+        self.assertEqual(r.sync_read("i"), (4, ["caps@4"]))
+        # Recovery trigger 2 (reconnect) is covered by scenario 3.
+        # Recovery trigger 3: an active query re-verifies the view.
+        r.sync_fail("i", self.g, self.a)
+        self.assertFalse(s.valid)
+        r.sync_query_commit("i", self.g, self.a, 6, ["caps@6"])
+        self.assertEqual(r.sync_read("i"), (6, ["caps@6"]))
+        # A stale failure report must not poison a newer generation.
+        g2 = r.attach("i", ("d", "a"), self.b)
+        self.assertEqual(r.sync_snapshot("i", g2, self.b, 2, ["caps@2"]), "committed")
+        self.assertTrue(r.entries["i"].sync.valid)
+        self.assertFalse(r.sync_fail("i", self.g, self.a))
+        self.assertTrue(r.entries["i"].sync.valid)
+
+    def test_revision_boundaries_and_defensive_checks(self):
+        r, s = self.registry, self.sync()
+        # revision 0 is a legal first signal: the -1 watermark sentinel lets it fire.
+        self.assertEqual(r.sync_event("i", self.g, self.a, 0), "applied")
+        self.assertEqual((s.event_watermark, s.observed_revision), (0, 0))
+        self.assertTrue(s.notification_pending)
+        self.assertEqual(r.sync_snapshot("i", self.g, self.a, 0, []), "committed")
+        # Upper bound next to the safe integer limit.
+        self.assertEqual(r.sync_event("i", self.g, self.a, MAX_SAFE_INTEGER), "applied")
+        self.assertEqual(s.event_watermark, MAX_SAFE_INTEGER)
+        self.assertEqual(
+            r.sync_snapshot("i", self.g, self.a, MAX_SAFE_INTEGER, ["caps@max"]), "committed"
+        )
+        for bad in (True, 1.5, "3", -1, MAX_SAFE_INTEGER + 1):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    r.sync_event("i", self.g, self.a, bad)
+                with self.assertRaises(ValueError):
+                    r.sync_snapshot("i", self.g, self.a, bad, [])
+
+    async def test_interleaved_event_beats_returning_snapshot(self):
+        r, s = self.registry, self.sync()
+        r.sync_event("i", self.g, self.a, 2)
+        returned = asyncio.Event()
+
+        async def in_flight_snapshot():
+            await returned.wait()
+            return r.sync_snapshot("i", self.g, self.a, 2, ["caps@2"])
+
+        task = asyncio.create_task(in_flight_snapshot())
+        await asyncio.sleep(0)  # the snapshot is in flight, parked at the gate
+        ticket = s.refresh_ticket
+        self.assertTrue(s.refresh_inflight or s.refresh_requested)
+        # An event lands while the snapshot is in flight.
+        self.assertEqual(r.sync_event("i", self.g, self.a, 5), "applied")
+        returned.set()
+        self.assertEqual(await task, "dropped")  # revision 2 < observed 5
+        self.assertTrue(s.refresh_inflight)
+        self.assertEqual(s.refresh_ticket, ticket + 1)  # exactly one re-fetch
+        self.assertEqual(r.sync_snapshot("i", self.g, self.a, 5, ["caps@5"]), "committed")
+        self.assertEqual(
+            (s.committed_revision, s.observed_revision, s.event_watermark), (5, 5, 5)
+        )
+
+    async def test_interleaved_generation_switch_beats_returning_snapshot(self):
+        r = self.registry
+        r.sync_event("i", self.g, self.a, 4)
+        returned = asyncio.Event()
+
+        async def in_flight_snapshot():
+            await returned.wait()
+            return r.sync_snapshot("i", self.g, self.a, 4, ["caps@4"])
+
+        task = asyncio.create_task(in_flight_snapshot())
+        await asyncio.sleep(0)
+        g2 = r.attach("i", ("d", "a"), self.b)  # reconnect while the snapshot is out
+        new_sync = r.sync_state("i")
+        returned.set()
+        self.assertEqual(await task, "stale")  # old-generation result purely dropped
+        self.assertEqual((new_sync.observed_revision, new_sync.committed_revision), (0, 0))
+        self.assertTrue(new_sync.refresh_inflight)
+        self.assertEqual(r.sync_snapshot("i", g2, self.b, 1, ["caps@1"]), "committed")
 
 
 if __name__ == "__main__":
