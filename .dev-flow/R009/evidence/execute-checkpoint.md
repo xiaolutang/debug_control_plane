@@ -1,12 +1,12 @@
 ---
 type: execute-checkpoint
 requirement_cycle: R009
-updated_at: 2026-12-02T16:22:06+00:00
+updated_at: 2026-12-02T18:54:39+00:00
 updated_by: update-checkpoint.sh
 total_tasks: 14
-completed: 9
-active_task: R009-BF013
-next_pending: R009-BF013
+completed: 10
+active_task: none
+next_pending: R009-BF009
 blocked_task: none
 blocked_reason: none
 runner_id: none
@@ -17,9 +17,9 @@ runner_id: none
 ## 调度状态
 
 - total_tasks: 14
-- completed: 9
-- active_task: R009-BF013
-- next_pending: R009-BF013
+- completed: 10
+- active_task: none
+- next_pending: R009-BF009
 - blocked_task: none
 - blocked_reason: none
 - runner_id: none
@@ -37,13 +37,13 @@ runner_id: none
 | R009-BF007 | 85e6688 | 2026-12-02T15:39:58+08:00 |
 | R009-BF012 | 74a2bd8 | 2026-12-02T22:06:07+08:00 |
 | R009-BF008 | 1de5f96 | 2026-12-02T23:38:06+08:00 |
+| R009-BF013 | ca24ffa | 2026-12-03T02:54:34+08:00 |
 
 ## 待执行任务（按优先级）
 
-- R009-BF009（priority=3, deps=R009-BF003,R009-BF004,R009-BF005,R009-BF006,R009-BF012,R009-BF013, blocked）
-- R009-BF013（priority=3, deps=R009-BF005,R009-BF006,R009-BF008,R009-BF012, ready）
+- R009-BF009（priority=3, deps=R009-BF003,R009-BF004,R009-BF005,R009-BF006,R009-BF012,R009-BF013, ready）
 - R009-BF010（priority=3, deps=R009-BF005,R009-BF006,R009-BF008,R009-BF009,R009-BF012,R009-BF013, blocked）
-- R009-BF014（priority=3, deps=R009-BF013, blocked）
+- R009-BF014（priority=3, deps=R009-BF013, ready）
 - R009-BF011（priority=3, deps=R009-BF010,R009-BF014, blocked）
 
 ## 恢复指令
