@@ -1,0 +1,69 @@
+---
+type: test-log
+task_id: R009-BF004
+layer: unit
+domain: flutter
+run_at: 2026-12-02T07:25:55Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R009-BF004 (unit.flutter)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.unit.flutter
+
+## Test Command Source
+- path: .dev-flow/R009/test-overrides/R009-BF004/unit-flutter.sh
+- command: bash .dev-flow/R009/test-overrides/R009-BF004/unit-flutter.sh
+
+## Setup
+- command: （跳过）
+- exit: N/A
+
+## Test
+- command: bash .dev-flow/R009/test-overrides/R009-BF004/unit-flutter.sh
+- exit: 0
+- passed: all
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+Resolving dependencies...
+Downloading packages...
+  clock 1.1.2 (1.1.3 available)
+! debug_control_plane 0.5.3 from path ../dart (overridden in ./pubspec_overrides.yaml)
+  matcher 0.12.19 (0.12.20 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+  meta 1.18.0 (1.19.0 available)
+  stack_trace 1.12.1 (1.12.2 available)
+  test_api 0.7.11 (0.7.15 available)
+  vector_math 2.2.0 (2.4.4 available)
+  vm_service 15.3.0 (15.4.0 available)
+Got dependencies!
+8 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r008-flutter.UsXlIWEW/flutter_debug_control_plane/test/native_hub_bridge_test.dart
+00:00 +0: start uses native channel and rejects concurrent start
+00:00 +1: hub stop and restart preserve engine identity and registrations
+00:00 +2: legacy registration survives hub start and waits for close drain
+00:00 +3: stop invalidates a late hub start response
+00:00 +4: queued event retains original registration across re-registration
+00:00 +5: event pump exposes native rejection and overflow without uncaught errors
+00:00 +6: unknown registration retains handler until native abort is confirmed
+00:00 +7: committed registration is retained until closeAwait completes
+00:00 +8: prepared handler accepts matching callback before commit reply and rejects stale epoch
+00:00 +9: page scope prepared window serves matching identity and rejects stale epoch or missing invocationId
+00:00 +10: page scope lost register reply with aborted resolution leaves no committed change and allows re-register
+00:00 +11: page scope indeterminate outcome retains the handler until native resolution
+00:00 +12: page scope rejects stale epoch, superseded registration identity, and old binding
+00:00 +13: page scope closeBegin stops event forwarding and drains the in-flight invoke before closeAwait
+00:00 +14: PageCapabilityScope registerAll publishes page declarations through the commit point and dispose closes them
+00:00 +15: All tests passed!
+```

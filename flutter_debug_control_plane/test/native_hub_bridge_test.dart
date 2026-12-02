@@ -6,9 +6,11 @@ import 'package:flutter_debug_control_plane/flutter_debug_control_plane.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Cap implements Capability {
+  _Cap([this.capId = 'demo']);
+  final String capId;
   final eventsController = StreamController<DebugEvent>.broadcast(sync: true);
   @override
-  String get id => 'demo';
+  String get id => capId;
   @override
   List<Resource> get resources => [];
   @override
@@ -33,6 +35,33 @@ class _RouteCap extends _Cap {
       ];
 }
 
+/// Resource handler that parks on a gate until the test releases it — holds
+/// one reverse invoke in flight across a concurrent page close.
+class _GatedCap extends _Cap {
+  final gate = Completer<void>();
+  bool started = false;
+  @override
+  List<Resource> get resources => [
+        Resource(
+            method: 'GET',
+            path: const ['slow'],
+            handler: (_) async {
+              started = true;
+              await gate.future;
+              return {'drained': true};
+            })
+      ];
+}
+
+/// The `capability.invoke.result` frame the bridge filled for [reqId].
+Map<String, Object?> _invokeReply(List<MethodCall> sent, int reqId) =>
+    (sent
+            .lastWhere((c) =>
+                c.method == kMethodCapabilityInvokeResult &&
+                (c.arguments as Map)['reqId'] == reqId)
+            .arguments as Map)
+        .cast<String, Object?>();
+
 int _operation = 0;
 Map<String, Object?> _starting(int epoch) => {
       'engineEpoch': epoch,
@@ -51,6 +80,40 @@ void main() {
       deviceName: 'device',
       appId: 'a',
       appName: 'app');
+
+  /// Deliver one native -> Dart reverse call and decode its direct envelope
+  /// (error envelopes surface as PlatformException).
+  Future<Object?> deliver(String method, Map<String, Object?> args) async {
+    final response = Completer<ByteData?>();
+    await messenger.handlePlatformMessage(
+        kMethodChannel,
+        const StandardMethodCodec().encodeMethodCall(MethodCall(method, args)),
+        response.complete);
+    final data = await response.future;
+    return data == null
+        ? null
+        : const StandardMethodCodec().decodeEnvelope(data);
+  }
+
+  /// One page-scope reverse invoke (`capability.invoke`); the answer is the
+  /// filled `capability.invoke.result` frame, not the direct envelope.
+  Future<void> pageInvoke(int reqId,
+      {String? registrationId,
+      Object? engineEpoch,
+      String? invocationId}) async {
+    await deliver(kMethodCapabilityInvoke, {
+      'reqId': reqId,
+      'capId': 'demo',
+      'routeKind': 'resource',
+      'routeIndex': 0,
+      'scope': 'page',
+      'pageId': 'home',
+      if (registrationId != null) kRegistrationId: registrationId,
+      if (engineEpoch != null) kEngineEpoch: engineEpoch,
+      kInvocationId: invocationId,
+    });
+    await Future<void>.delayed(Duration.zero);
+  }
 
   test('start uses native channel and rejects concurrent start', () async {
     final pending = Completer<Object?>();
@@ -397,4 +460,525 @@ void main() {
     await bridge.stop();
     await bridge.dispose();
   });
+
+  test(
+    'page scope prepared window serves matching identity and rejects stale epoch or missing invocationId',
+    () async {
+      final pending = Completer<Object?>();
+      final sent = <MethodCall>[];
+      String? registrationId;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        sent.add(call);
+        switch (call.method) {
+          case kMethodPlaneStartHub:
+            return _starting(6);
+          case kMethodCapabilityRegister:
+            registrationId =
+                (call.arguments as Map)[kRegistrationId] as String;
+            return pending.future;
+          case kMethodCapabilityCloseBegin:
+            return {'closeId': 'page-close'};
+          default:
+            return null;
+        }
+      });
+      final bridge = NativeControlPlaneBridge()..attach();
+      await start(bridge);
+      final cap = _RouteCap();
+      final page = CapabilityScope.page(pageId: 'home', pageName: 'Home');
+      final registering = bridge.register(BridgeCapability(cap), scope: page);
+      await Future<void>.delayed(Duration.zero);
+
+      // The register frame bridges the page declaration plus the registration
+      // identity the native commit point must confirm.
+      final declaration =
+          (sent.lastWhere((c) => c.method == kMethodCapabilityRegister)
+                  .arguments as Map)
+              .cast<String, Object?>();
+      expect(declaration['capId'], 'demo');
+      expect(declaration['scope'], 'page');
+      expect(declaration['pageId'], 'home');
+      expect(declaration['pageName'], 'Home');
+      expect(declaration[kEngineEpoch], 6);
+      expect(declaration[kRegistrationId], registrationId);
+      expect(declaration[kEventToken], registrationId);
+
+      // PREPARED window: a matching identity routes to the page handler...
+      await pageInvoke(1,
+          registrationId: registrationId,
+          engineEpoch: 6,
+          invocationId: 'inv-1');
+      // ...and a concurrent second invoke is served as well.
+      await pageInvoke(2,
+          registrationId: registrationId,
+          engineEpoch: 6,
+          invocationId: 'inv-2');
+      expect(cap.calls, 2);
+      expect(_invokeReply(sent, 1)['result'], {'ok': true});
+      expect(_invokeReply(sent, 2)['result'], {'ok': true});
+      expect(_invokeReply(sent, 2)[kRegistrationId], registrationId);
+      expect(_invokeReply(sent, 2)[kEngineEpoch], 6);
+      expect(_invokeReply(sent, 2)[kInvocationId], 'inv-2');
+
+      // A stale engine epoch is rejected with the 410 family.
+      await pageInvoke(3,
+          registrationId: registrationId,
+          engineEpoch: 5,
+          invocationId: 'inv-3');
+      final stale = _invokeReply(sent, 3)['error'] as Map;
+      expect(stale['statusCode'], 410);
+      expect(stale['code'], 'page_capability_gone');
+      expect(cap.calls, 2);
+
+      // A page invoke without invocationId is rejected the same way.
+      await pageInvoke(4,
+          registrationId: registrationId, engineEpoch: 6, invocationId: null);
+      expect((_invokeReply(sent, 4)['error'] as Map)['code'],
+          'page_capability_gone');
+      expect(cap.calls, 2);
+
+      // Matching state.pull is served with the registration identity.
+      await deliver(kMethodCapabilityStatePull, {
+        'reqId': 20,
+        'capId': 'demo',
+        'scope': 'page',
+        'pageId': 'home',
+        kRegistrationId: registrationId,
+        kEngineEpoch: 6,
+      });
+      await Future<void>.delayed(Duration.zero);
+      final state =
+          (sent.lastWhere((c) => c.method == kMethodCapabilityStateResult)
+                  .arguments as Map)
+              .cast<String, Object?>();
+      expect(state['reqId'], 20);
+      expect(state[kRegistrationId], registrationId);
+      expect(state[kEngineEpoch], 6);
+
+      // A stale state.pull is rejected before any state.result is filled.
+      await expectLater(
+          deliver(kMethodCapabilityStatePull, {
+            'reqId': 21,
+            'capId': 'demo',
+            'scope': 'page',
+            'pageId': 'home',
+            kRegistrationId: registrationId,
+            kEngineEpoch: 5,
+          }),
+          throwsA(isA<PlatformException>()
+              .having((e) => e.code, 'code', 'page_capability_gone')));
+
+      // Before the commit confirmation the entry is not active: no binding,
+      // and no identity-carrying event forwarding (the pump does not exist).
+      expect(() => bridge.eventBinding('demo', scope: page), throwsStateError);
+      cap.eventsController
+          .add(DebugEvent(type: 'premature', sequence: 0, payload: {}));
+      await Future<void>.delayed(Duration.zero);
+      expect(sent.where((c) => c.method == kMethodEventsEmit), isEmpty);
+
+      // The confirmed commit is the single activation point.
+      pending.complete({'status': 'committed', 'eventToken': registrationId});
+      await registering;
+      final binding = bridge.eventBinding('demo', scope: page);
+      expect(binding.registrationId, registrationId);
+      expect(binding.engineEpoch, 6);
+      // KD-2: page ids never enter the app-only debug view.
+      expect(bridge.registeredIds, isNot(contains('demo')));
+
+      // After commit the pump forwards frames carrying the identity.
+      cap.eventsController.add(
+          DebugEvent(type: 'changed', sequence: 0, payload: {'n': 1}));
+      await Future<void>.delayed(Duration.zero);
+      final frame =
+          (sent.lastWhere((c) => c.method == kMethodEventsEmit).arguments
+                  as Map)
+              .cast<String, Object?>();
+      expect(frame['capId'], 'demo');
+      expect(frame['scope'], 'page');
+      expect(frame['pageId'], 'home');
+      expect(frame[kRegistrationId], registrationId);
+      expect(frame[kEventToken], registrationId);
+      expect(frame[kEngineEpoch], 6);
+
+      // Two-phase close carries the page scope identity both ways.
+      final close = await bridge.closeBegin('demo', scope: page);
+      final closeArgs =
+          (sent.lastWhere((c) => c.method == kMethodCapabilityCloseBegin)
+                  .arguments as Map)
+              .cast<String, Object?>();
+      expect(closeArgs['scope'], 'page');
+      expect(closeArgs['pageId'], 'home');
+      expect(closeArgs[kRegistrationId], registrationId);
+      expect(closeArgs[kEngineEpoch], 6);
+      await bridge.closeAwait(close);
+      await bridge.stop();
+      await bridge.dispose();
+      await cap.eventsController.close();
+    });
+
+  test(
+    'page scope lost register reply with aborted resolution leaves no committed change and allows re-register',
+    () async {
+      var resolution = 'aborted';
+      final sent = <MethodCall>[];
+      var registers = 0;
+      String? firstRegistrationId;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        sent.add(call);
+        switch (call.method) {
+          case kMethodPlaneStartHub:
+            return _starting(6);
+          case kMethodCapabilityRegister:
+            registers++;
+            final id = (call.arguments as Map)[kRegistrationId] as String;
+            if (registers == 1) {
+              firstRegistrationId = id;
+              throw PlatformException(code: 'lost_response');
+            }
+            return {'status': 'committed', 'eventToken': id};
+          case kMethodCapabilityResolveOrAbort:
+            return {'status': resolution};
+          case kMethodCapabilityCloseBegin:
+            return {'closeId': 'page-close'};
+          default:
+            return null;
+        }
+      });
+      final bridge = NativeControlPlaneBridge()..attach();
+      await start(bridge);
+      final page = CapabilityScope.page(pageId: 'home');
+      final cap = _RouteCap();
+      await expectLater(bridge.register(BridgeCapability(cap), scope: page),
+          throwsStateError);
+
+      // No committed-change residue: not active, identity unusable for
+      // binding/emit, nothing forwarded, and the page id never listed (KD-2).
+      expect(() => bridge.eventBinding('demo', scope: page), throwsStateError);
+      await expectLater(
+          bridge.emitEvent(
+              'demo', DebugEvent(type: 'late', sequence: 0, payload: {}),
+              scope: page,
+              registrationId: firstRegistrationId,
+              engineEpoch: 6),
+          throwsStateError);
+      cap.eventsController
+          .add(DebugEvent(type: 'dropped', sequence: 0, payload: {}));
+      await Future<void>.delayed(Duration.zero);
+      expect(sent.where((c) => c.method == kMethodEventsEmit), isEmpty);
+      expect(bridge.registeredIds, isEmpty);
+
+      // The aborted identity is dead for reverse invokes too.
+      await pageInvoke(1,
+          registrationId: firstRegistrationId,
+          engineEpoch: 6,
+          invocationId: 'inv-1');
+      expect((_invokeReply(sent, 1)['error'] as Map)['code'],
+          'page_capability_gone');
+      expect(cap.calls, 0);
+
+      // Re-registration under the same page key succeeds (no local residue).
+      final fresh = _RouteCap();
+      await bridge.register(BridgeCapability(fresh), scope: page);
+      final secondId =
+          (sent.lastWhere((c) => c.method == kMethodCapabilityRegister)
+                  .arguments as Map)[kRegistrationId] as String;
+      expect(secondId, isNot(firstRegistrationId));
+      await pageInvoke(2,
+          registrationId: secondId, engineEpoch: 6, invocationId: 'inv-2');
+      expect(_invokeReply(sent, 2)['result'], {'ok': true});
+      expect(fresh.calls, 1);
+
+      // The page unregister path keeps the two-phase close semantics.
+      await bridge.unregister('demo', scope: page);
+      expect(
+          sent.where((c) => c.method == kMethodCapabilityCloseBegin),
+          hasLength(1));
+      await bridge.stop();
+      await bridge.dispose();
+      await cap.eventsController.close();
+      await fresh.eventsController.close();
+    });
+
+  test(
+    'page scope indeterminate outcome retains the handler until native resolution',
+    () async {
+      var resolution = 'indeterminate';
+      final sent = <MethodCall>[];
+      var registers = 0;
+      String? registrationId;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        sent.add(call);
+        switch (call.method) {
+          case kMethodPlaneStartHub:
+            return _starting(6);
+          case kMethodCapabilityRegister:
+            registers++;
+            registrationId =
+                (call.arguments as Map)[kRegistrationId] as String;
+            if (registers == 1) throw PlatformException(code: 'lost_response');
+            return {'status': 'committed', 'eventToken': registrationId};
+          case kMethodCapabilityResolveOrAbort:
+            return {'status': resolution};
+          case kMethodCapabilityCloseBegin:
+            return {'closeId': 'page-close'};
+          default:
+            return null;
+        }
+      });
+      final bridge = NativeControlPlaneBridge()..attach();
+      await start(bridge);
+      final page = CapabilityScope.page(pageId: 'home');
+      final cap = _RouteCap();
+      await expectLater(bridge.register(BridgeCapability(cap), scope: page),
+          throwsA(isA<RegistrationIndeterminate>()));
+
+      // The prepared handler is retained: a matching reverse invoke is still
+      // served, but the entry is not committed (no binding, no event pump).
+      await pageInvoke(1,
+          registrationId: registrationId,
+          engineEpoch: 6,
+          invocationId: 'inv-1');
+      expect(_invokeReply(sent, 1)['result'], {'ok': true});
+      expect(cap.calls, 1);
+      expect(() => bridge.eventBinding('demo', scope: page), throwsStateError);
+      cap.eventsController
+          .add(DebugEvent(type: 'held', sequence: 0, payload: {}));
+      await Future<void>.delayed(Duration.zero);
+      expect(sent.where((c) => c.method == kMethodEventsEmit), isEmpty);
+
+      // dispose refuses while the outcome is unresolved.
+      await expectLater(bridge.dispose(), throwsStateError);
+
+      // A native abort resolution cleans the local handler; the page can
+      // re-open the same capability key.
+      resolution = 'aborted';
+      expect(await bridge.resolveRegistration(registrationId!), 'aborted');
+      expect(() => bridge.eventBinding('demo', scope: page), throwsStateError);
+      await bridge.register(BridgeCapability(_RouteCap()), scope: page);
+      await bridge.unregister('demo', scope: page);
+      await bridge.stop();
+      await bridge.dispose();
+      await cap.eventsController.close();
+    });
+
+  test(
+    'page scope rejects stale epoch, superseded registration identity, and old binding',
+    () async {
+      final sent = <MethodCall>[];
+      final ids = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        sent.add(call);
+        switch (call.method) {
+          case kMethodPlaneStartHub:
+            return _starting(6);
+          case kMethodCapabilityRegister:
+            final id = (call.arguments as Map)[kRegistrationId] as String;
+            ids.add(id);
+            return {'status': 'committed', 'eventToken': id};
+          case kMethodCapabilityCloseBegin:
+            return {'closeId': 'page-close'};
+          default:
+            return null;
+        }
+      });
+      final bridge = NativeControlPlaneBridge()..attach();
+      await start(bridge);
+      final page = CapabilityScope.page(pageId: 'home');
+      final cap = _RouteCap();
+      await bridge.register(BridgeCapability(cap), scope: page);
+      final oldBinding = bridge.eventBinding('demo', scope: page);
+      await bridge.unregister('demo', scope: page);
+
+      // The closed identity cannot emit events or bind anymore.
+      await expectLater(
+          bridge.emitEvent(
+              'demo', DebugEvent(type: 'late', sequence: 0, payload: {}),
+              scope: page,
+              registrationId: oldBinding.registrationId,
+              engineEpoch: oldBinding.engineEpoch),
+          throwsStateError);
+      expect(() => bridge.eventBinding('demo', scope: page), throwsStateError);
+
+      // Re-registration rotates the identity; the old one is rejected.
+      await bridge.register(BridgeCapability(_RouteCap()), scope: page);
+      final freshId = ids.last;
+      expect(freshId, isNot(oldBinding.registrationId));
+      await pageInvoke(1,
+          registrationId: oldBinding.registrationId,
+          engineEpoch: 6,
+          invocationId: 'inv-1');
+      expect((_invokeReply(sent, 1)['error'] as Map)['code'],
+          'page_capability_gone');
+      await pageInvoke(2,
+          registrationId: freshId, engineEpoch: 4, invocationId: 'inv-2');
+      expect((_invokeReply(sent, 2)['error'] as Map)['code'],
+          'page_capability_gone');
+      await pageInvoke(3,
+          registrationId: freshId, engineEpoch: 6, invocationId: null);
+      expect((_invokeReply(sent, 3)['error'] as Map)['code'],
+          'page_capability_gone');
+      await pageInvoke(4,
+          registrationId: freshId, engineEpoch: 6, invocationId: 'inv-4');
+      expect(_invokeReply(sent, 4)['result'], {'ok': true});
+
+      // closeAwait validates the close identity.
+      await expectLater(bridge.closeAwait('unknown-close'), throwsStateError);
+
+      await bridge.unregister('demo', scope: page);
+      await bridge.stop();
+      await bridge.dispose();
+      await cap.eventsController.close();
+    });
+
+  test(
+    'page scope closeBegin stops event forwarding and drains the in-flight invoke before closeAwait',
+    () async {
+      final sent = <MethodCall>[];
+      final closeAwaitReply = Completer<Object?>();
+      String? registrationId;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        sent.add(call);
+        switch (call.method) {
+          case kMethodPlaneStartHub:
+            return _starting(6);
+          case kMethodCapabilityRegister:
+            registrationId =
+                (call.arguments as Map)[kRegistrationId] as String;
+            return {'status': 'committed', 'eventToken': registrationId};
+          case kMethodCapabilityCloseBegin:
+            return {'closeId': 'page-close'};
+          case kMethodCapabilityCloseAwait:
+            return closeAwaitReply.future;
+          default:
+            return null;
+        }
+      });
+      final bridge = NativeControlPlaneBridge()..attach();
+      await start(bridge);
+      final page = CapabilityScope.page(pageId: 'home');
+      final cap = _GatedCap();
+      await bridge.register(BridgeCapability(cap), scope: page);
+
+      // An admitted event is forwarded while the page is open.
+      cap.eventsController
+          .add(DebugEvent(type: 'before', sequence: 0, payload: {}));
+      await Future<void>.delayed(Duration.zero);
+      final forwarded =
+          sent.where((c) => c.method == kMethodEventsEmit).length;
+      expect(forwarded, 1);
+
+      // Hold one reverse invoke in flight, then linearize the close.
+      final inFlight = pageInvoke(1,
+          registrationId: registrationId,
+          engineEpoch: 6,
+          invocationId: 'inv-1');
+      // One event-loop turn drains the microtask-only dispatch chain up to
+      // the parked handler (the lib has no real timers on this path).
+      await Future<void>.delayed(Duration.zero);
+      expect(cap.started, isTrue);
+      final close = await bridge.closeBegin('demo', scope: page);
+
+      // Closing: no binding, and the pump drops new frames.
+      expect(() => bridge.eventBinding('demo', scope: page), throwsStateError);
+      cap.eventsController
+          .add(DebugEvent(type: 'during', sequence: 0, payload: {}));
+      await Future<void>.delayed(Duration.zero);
+      expect(sent.where((c) => c.method == kMethodEventsEmit).length,
+          forwarded);
+
+      // The already-admitted handler finishes (drain); only after that the
+      // close confirmation releases the local handler.
+      cap.gate.complete();
+      await inFlight;
+      expect(_invokeReply(sent, 1)['result'], {'drained': true});
+      final drained = bridge.closeAwait(close);
+      closeAwaitReply.complete(null);
+      await drained;
+
+      // After closeAwait the registration identity is gone.
+      await pageInvoke(2,
+          registrationId: registrationId,
+          engineEpoch: 6,
+          invocationId: 'inv-2');
+      expect((_invokeReply(sent, 2)['error'] as Map)['code'],
+          'page_capability_gone');
+      await expectLater(
+          bridge.emitEvent(
+              'demo', DebugEvent(type: 'after', sequence: 0, payload: {}),
+              scope: page,
+              registrationId: registrationId,
+              engineEpoch: 6),
+          throwsStateError);
+      await bridge.stop();
+      await bridge.dispose();
+      await cap.eventsController.close();
+    });
+
+  test(
+    'PageCapabilityScope registerAll publishes page declarations through the commit point and dispose closes them',
+    () async {
+      final sent = <MethodCall>[];
+      final ids = <String>[];
+      var closes = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        sent.add(call);
+        switch (call.method) {
+          case kMethodPlaneStartHub:
+            return _starting(6);
+          case kMethodCapabilityRegister:
+            final id = (call.arguments as Map)[kRegistrationId] as String;
+            ids.add(id);
+            return {'status': 'committed', 'eventToken': id};
+          case kMethodCapabilityCloseBegin:
+            return {'closeId': 'close-${++closes}'};
+          default:
+            return null;
+        }
+      });
+      final bridge = NativeControlPlaneBridge()..attach();
+      await start(bridge);
+      final scope = PageCapabilityScope(
+          bridge: bridge, pageId: 'home', pageName: 'Home');
+      final cap = _RouteCap();
+      await scope.registerAll(
+          [BridgeCapability(cap), BridgeCapability(_Cap('aux'))]);
+      expect(scope.registeredCount, 2);
+      expect(ids, hasLength(2));
+
+      // Every declaration went through the native commit point with the page
+      // identity; page ids never enter the app-only view (KD-2).
+      for (final call in sent.where((c) => c.method == kMethodCapabilityRegister)) {
+        final args = call.arguments as Map;
+        expect(args['scope'], 'page');
+        expect(args['pageId'], 'home');
+        expect(args['pageName'], 'Home');
+        expect(args[kEngineEpoch], 6);
+        expect(args[kEventToken], args[kRegistrationId]);
+      }
+      expect(bridge.registeredIds, isEmpty);
+
+      await scope.dispose();
+      expect(scope.isDisposed, isTrue);
+      expect(scope.registeredCount, 0);
+
+      // dispose closed each page capability through the two-phase close with
+      // the page scope identity.
+      final closeCalls =
+          sent.where((c) => c.method == kMethodCapabilityCloseBegin).toList();
+      expect(closeCalls, hasLength(2));
+      for (final call in closeCalls) {
+        final args = call.arguments as Map;
+        expect(args['scope'], 'page');
+        expect(args['pageId'], 'home');
+      }
+
+      // The closed identities no longer admit reverse invokes.
+      await pageInvoke(1,
+          registrationId: ids.first, engineEpoch: 6, invocationId: 'inv-1');
+      expect((_invokeReply(sent, 1)['error'] as Map)['code'],
+          'page_capability_gone');
+      await bridge.stop();
+      await bridge.dispose();
+      await cap.eventsController.close();
+    });
 }

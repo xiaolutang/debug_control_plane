@@ -129,7 +129,7 @@ contextMdPaths: [".dev-flow/architecture.md", ".dev-flow/R009/analysis/manifest.
 - 执行与测试入口: 为上述测试文件增加可运行的失败、边界和并发场景；确认对应配置 runner 实际运行。
 - 改动理由/上下文：遵循已审查设计与测试矩阵，使用 R008 实际交付的协议和路径；禁止以 mock 代替端到端验证。
 
-## R009-BF004：flutter_debug_control_plane/lib/src/native_control_plane_bridge.dart — Flutter Dart 页面声明和生命周期桥 `⬜ 待处理`
+## R009-BF004：flutter_debug_control_plane/lib/src/native_control_plane_bridge.dart — Flutter Dart 页面声明和生命周期桥 `✅ 已完成`
 
 - 文件: `flutter_debug_control_plane/lib/src/native_control_plane_bridge.dart` + `.dev-flow/R009/test-overrides/R009-BF004/unit-flutter.sh` + `flutter_debug_control_plane/test/native_hub_bridge_test.dart`
 - 改动类型: 修改
@@ -140,7 +140,7 @@ contextMdPaths: [".dev-flow/architecture.md", ".dev-flow/R009/analysis/manifest.
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF205", "BF206", "BF207"]
 - sourceSlices: ["S01-dynamic-capabilities"]
 - sourceDesigns: [".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-backend.md", ".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-client.md"]
