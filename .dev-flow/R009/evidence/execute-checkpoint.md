@@ -5,8 +5,8 @@ updated_at: 2026-12-02T06:25:52+00:00
 updated_by: update-checkpoint.sh
 total_tasks: 14
 completed: 2
-active_task: R009-BF002
-next_pending: R009-BF002
+active_task: R009-BF004
+next_pending: R009-BF004
 blocked_task: none
 blocked_reason: none
 runner_id: none
@@ -18,8 +18,8 @@ runner_id: none
 
 - total_tasks: 14
 - completed: 2
-- active_task: R009-BF002
-- next_pending: R009-BF002
+- active_task: R009-BF004
+- next_pending: R009-BF004
 - blocked_task: none
 - blocked_reason: none
 - runner_id: none

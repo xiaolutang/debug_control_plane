@@ -61,7 +61,7 @@ contextMdPaths: [".dev-flow/architecture.md", ".dev-flow/R009/analysis/manifest.
 - 执行与测试入口: 任务专属 unit.backend override 执行 ci/r009-protocol-static-check.py，检查所有 fixtures 的 JSON、字段类型、整数边界、version=2 和正反例分类，并核对 PROTOCOL.md 显式列出双向混版拒绝；本任务只校验协议文档和 fixtures 的静态结构，不提前接入依赖未来实现的跨语言运行测试；中心与原生客户端消费 wire fixtures，Flutter Dart 验证平台通道契约，真实混版握手在 BF010。若 R008 实际文件名不同先修订任务并重审。
 - 改动理由/上下文：遵循已审查设计与测试矩阵，使用 R008 实际交付的协议和路径；禁止以 mock 代替端到端验证。
 
-## R009-BF002：python/debug_control_plane/hub/protocol.py — 中心 v2 变化帧编解码和严格验证 `⬜ 待处理`
+## R009-BF002：python/debug_control_plane/hub/protocol.py — 中心 v2 变化帧编解码和严格验证 `✅ 已完成`
 
 - 文件: `python/debug_control_plane/hub/protocol.py` + `python/tests/test_hub_protocol.py`
 - 改动类型: 修改
@@ -72,7 +72,7 @@ contextMdPaths: [".dev-flow/architecture.md", ".dev-flow/R009/analysis/manifest.
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF205", "BF207"]
 - sourceSlices: ["S01-dynamic-capabilities"]
 - sourceDesigns: [".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-backend.md", ".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-client.md"]

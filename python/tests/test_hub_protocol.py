@@ -1,5 +1,6 @@
 import json
 import os
+import threading
 import unittest
 from pathlib import Path
 
@@ -23,6 +24,13 @@ examples = {
     "subscriptionEnd": dict(subscription, reason="closed"),
 }
 
+# R009-BF002：过渡期三态版本入口（默认 v1-only / 双版本 {1,2} / v2-only {2}）。
+V2_ONLY = frozenset({2})
+DUAL = frozenset({1, 2})
+MAX_SAFE_INTEGER = 9007199254740991
+capabilities_changed = {"instanceId": INSTANCE_ID, "generation": 1, "registryRevision": 0}
+examples_v2 = {**examples, "capabilitiesChanged": capabilities_changed}
+
 
 def _fixtures_dir():
     return Path(
@@ -30,6 +38,21 @@ def _fixtures_dir():
             "HUB_FIXTURES_ROOT", Path(__file__).resolve().parents[2] / "fixtures" / "hub-v1"
         )
     )
+
+
+def _v2_fixtures_dir():
+    # 独立环境变量（合同已确认风险点 2）：与 v1 的 HUB_FIXTURES_ROOT 双语义解耦。
+    return Path(
+        os.environ.get(
+            "HUB_V2_FIXTURES_ROOT", Path(__file__).resolve().parents[2] / "fixtures" / "hub-v2"
+        )
+    )
+
+
+def _changed(**overrides):
+    frame = {"type": "capabilitiesChanged", "hubProtocol": 2, **capabilities_changed}
+    frame.update(overrides)
+    return frame
 
 
 class CodecTests(unittest.TestCase):
@@ -195,6 +218,273 @@ class CodecTests(unittest.TestCase):
             with self.subTest(frame=frame), self.assertRaises(p.FrameError) as err:
                 p.decode_frame(json.dumps(frame))
             self.assertEqual(err.exception.code, "invalid_frame")
+
+
+class V2CodecTests(unittest.TestCase):
+    """R009-BF002：过渡期三态入口 + v2 帧集合（v1 全部沿用 + capabilitiesChanged）。"""
+
+    def test_v2_frame_set_roundtrip(self):
+        for typ, body in examples_v2.items():
+            frame = dict(body, type=typ, hubProtocol=2)
+            with self.subTest(typ=typ):
+                raw = p.encode_frame(frame, protocol_versions=V2_ONLY)
+                self.assertEqual(p.decode_frame(raw, protocol_versions=V2_ONLY), frame)
+                self.assertEqual(p.decode_frame(raw, protocol_versions=DUAL), frame)
+
+    def test_v2_registry_revision_bounds_apply_to_all_v2_frames(self):
+        # 评估方 Q4 裁定：安全整数上界适用于一切含 registryRevision 的 v2 帧（含 snapshotResult）。
+        v2_snapshot = dict(
+            examples["snapshotResult"],
+            type="snapshotResult",
+            hubProtocol=2,
+            registryRevision=MAX_SAFE_INTEGER,
+        )
+        raw = p.encode_frame(v2_snapshot, protocol_versions=V2_ONLY)
+        self.assertEqual(p.decode_frame(raw, protocol_versions=V2_ONLY), v2_snapshot)
+        for name, frame in (
+            ("snapshotResult", dict(v2_snapshot, registryRevision=MAX_SAFE_INTEGER + 1)),
+            ("capabilitiesChanged", _changed(registryRevision=MAX_SAFE_INTEGER + 1)),
+        ):
+            with self.subTest(frame=name), self.assertRaises(p.FrameError) as err:
+                p.decode_frame(json.dumps(frame), protocol_versions=V2_ONLY)
+            self.assertEqual(err.exception.code, "invalid_frame")
+        # v1 模式保持 ≥ 0 无上界不变（零回归，评估方 Q4）。
+        v1_snapshot = dict(v2_snapshot, hubProtocol=1)
+        self.assertEqual(p.decode_frame(p.encode_frame(v1_snapshot)), v1_snapshot)
+
+    def test_hub_v2_fixtures(self):
+        """场景 1：正反例 fixtures 真跑（目录集合恰三文件防漂移，禁止 mock 代替）。"""
+        directory = _v2_fixtures_dir()
+        self.assertEqual(
+            {path.name for path in directory.glob("*.json")},
+            {"hello.json", "capabilities-changed.json", "invalid.json"},
+        )
+        revisions = set()
+        for name in ("hello.json", "capabilities-changed.json"):
+            for sample in json.loads((directory / name).read_text()):
+                with self.subTest(file=name, frame=sample.get("type")):
+                    raw = p.encode_frame(sample, protocol_versions=V2_ONLY)
+                    self.assertEqual(p.decode_frame(raw, protocol_versions=V2_ONLY), sample)
+                    if sample["type"] == "capabilitiesChanged":
+                        revisions.add(sample["registryRevision"])
+        self.assertLessEqual({0, MAX_SAFE_INTEGER}, revisions)  # 附录 I.4 上下界正例
+
+        cases = {
+            item["case"]: item["frame"]
+            for item in json.loads((directory / "invalid.json").read_text())
+        }
+        self.assertEqual(len(cases), 10)
+        for case, frame in cases.items():
+            code = "protocol_incompatible" if case == "unsupported_version" else "invalid_frame"
+            with self.subTest(case=case), self.assertRaises(p.FrameError) as err:
+                p.decode_frame(json.dumps(frame), protocol_versions=V2_ONLY)
+            self.assertEqual(err.exception.code, code)
+
+    def test_v2_negative_matrix(self):
+        """场景 2：错误代次、非法值、未知帧与字段集合负例（decode + encode 双侧）。"""
+        missing = [
+            (f"missing_{field}", {k: v for k, v in _changed().items() if k != field})
+            for field in ("type", "hubProtocol", "instanceId", "generation", "registryRevision")
+        ]
+        bad = [
+            ("zero_generation", _changed(generation=0)),
+            ("negative_generation", _changed(generation=-1)),
+            ("string_generation", _changed(generation="1")),
+            ("bool_generation", _changed(generation=True)),
+            ("uppercase_instance_id", _changed(instanceId="A" * 32)),
+            ("short_instance_id", _changed(instanceId="a" * 31)),
+            ("negative_registry_revision", _changed(registryRevision=-1)),
+            ("fractional_registry_revision", _changed(registryRevision=1.5)),
+            ("revision_above_safe_integer", _changed(registryRevision=MAX_SAFE_INTEGER + 1)),
+            ("string_registry_revision", _changed(registryRevision="3")),
+            ("bool_registry_revision", _changed(registryRevision=True)),
+            ("unknown_type", dict(_changed(), type="unknown")),
+            ("unknown_outer_field", dict(_changed(), extra=True)),
+        ]
+        for name, frame in missing + bad:
+            with self.subTest(case=name):
+                with self.assertRaises(p.FrameError) as err:
+                    p.decode_frame(json.dumps(frame), protocol_versions=V2_ONLY)
+                self.assertEqual(err.exception.code, "invalid_frame")
+                with self.assertRaises(p.FrameError) as err:
+                    p.encode_frame(frame, protocol_versions=V2_ONLY)
+                self.assertEqual(err.exception.code, "invalid_frame")
+
+    def test_v2_json_layer_strictness(self):
+        """场景 2：v2 入口 JSON 层严格性抽查（重复键、NaN、孤立代理项）沿用拒绝。"""
+        duplicate_key = (
+            '{"type":"capabilitiesChanged","hubProtocol":2,'
+            f'"instanceId":"{INSTANCE_ID}","generation":1,'
+            '"registryRevision":0,"registryRevision":0}'
+        )
+        v2_hello = dict(examples["hello"], type="hello", hubProtocol=2)
+        for raw in (duplicate_key, "NaN", json.dumps(dict(v2_hello, deviceId="\ud800"))):
+            with self.subTest(raw=raw[:60]):
+                with self.assertRaises(p.FrameError) as err:
+                    p.decode_frame(raw, protocol_versions=V2_ONLY)
+                self.assertEqual(err.exception.code, "invalid_frame")
+        with self.assertRaises(p.FrameError):
+            p.encode_frame(dict(v2_hello, deviceId="\ud800"), protocol_versions=V2_ONLY)
+
+    def test_version_matrix_and_two_codes_distinct(self):
+        """场景 3：版本错误矩阵与 protocol_incompatible/invalid_frame 可区分性。"""
+        v1_hello = dict(examples["hello"], type="hello", hubProtocol=1)
+        v2_hello = dict(examples["hello"], type="hello", hubProtocol=2)
+        v3_hello = dict(examples["hello"], type="hello", hubProtocol=3)
+        # 默认入口对字段齐全的合法 v2 帧 → protocol_incompatible（v1-only 语义零回归）。
+        with self.subTest(case="default_rejects_v2"), self.assertRaises(p.FrameError) as err:
+            p.decode_frame(json.dumps(v2_hello))
+        self.assertEqual(err.exception.code, "protocol_incompatible")
+        # 默认入口接受 v1（正例锚定）。
+        self.assertEqual(p.decode_frame(json.dumps(v1_hello)), v1_hello)
+        # v2-only 入口拒绝 v1 帧（附录 I.1 混版拒绝的 v2 侧解码层呈现）。
+        with self.subTest(case="v2_only_rejects_v1"), self.assertRaises(p.FrameError) as err:
+            p.decode_frame(json.dumps(v1_hello), protocol_versions=V2_ONLY)
+        self.assertEqual(err.exception.code, "protocol_incompatible")
+        # 双版本入口同时接受 v1 与 v2（过渡态）。
+        self.assertEqual(p.decode_frame(json.dumps(v1_hello), protocol_versions=DUAL), v1_hello)
+        self.assertEqual(p.decode_frame(json.dumps(v2_hello), protocol_versions=DUAL), v2_hello)
+        # 未支持整数版本（如 3）在全部三种入口均 → protocol_incompatible。
+        for versions in (None, V2_ONLY, DUAL):
+            kwargs = {} if versions is None else {"protocol_versions": versions}
+            with self.subTest(entry=versions), self.assertRaises(p.FrameError) as err:
+                p.decode_frame(json.dumps(v3_hello), **kwargs)
+            self.assertEqual(err.exception.code, "protocol_incompatible")
+        # hubProtocol 非 int（bool/字符串/浮点）→ invalid_frame（与 protocol_incompatible 可区分）。
+        for bad_version in (True, "2", 2.0):
+            with self.subTest(hubProtocol=bad_version), self.assertRaises(p.FrameError) as err:
+                p.decode_frame(json.dumps(dict(v1_hello, hubProtocol=bad_version)))
+            self.assertEqual(err.exception.code, "invalid_frame")
+
+    def test_encode_version_gates_mirror_decode(self):
+        v1_welcome = dict(examples["welcome"], type="welcome", hubProtocol=1)
+        for frame, versions in ((_changed(), None), (v1_welcome, V2_ONLY)):
+            kwargs = {} if versions is None else {"protocol_versions": versions}
+            with self.subTest(hubProtocol=frame["hubProtocol"], entry=versions):
+                with self.assertRaises(p.FrameError) as err:
+                    p.encode_frame(frame, **kwargs)
+                self.assertEqual(err.exception.code, "protocol_incompatible")
+        for frame in (_changed(), v1_welcome):
+            raw = p.encode_frame(frame, protocol_versions=DUAL)
+            self.assertEqual(p.decode_frame(raw, protocol_versions=DUAL), frame)
+
+    def test_protocol_versions_config_errors(self):
+        raw = json.dumps(dict(examples["hello"], type="hello", hubProtocol=1))
+        frame = json.loads(raw)
+        for bad in (frozenset(), {1, 3}, {0}, {2.0}, frozenset({True}), 1, "12", None):
+            with self.subTest(bad=bad):
+                # 配置错误是 ValueError，但不是帧错误（与 max_frame_bytes 同款纪律）。
+                with self.assertRaises(ValueError) as err:
+                    p.decode_frame(raw, protocol_versions=bad)
+                self.assertNotIsInstance(err.exception, p.FrameError)
+                with self.assertRaises(ValueError) as err:
+                    p.encode_frame(frame, protocol_versions=bad)
+                self.assertNotIsInstance(err.exception, p.FrameError)
+
+
+class DecodeCapabilitiesChangedTests(unittest.TestCase):
+    """R009-BF002：已解析帧的 v2 capabilitiesChanged 定型消费入口。"""
+
+    def test_valid_frame_returns_original(self):
+        frame = _changed()
+        self.assertIs(p.decode_capabilities_changed(frame), frame)
+
+    def test_protocol_incompatible_for_non_v2_int_version(self):
+        for version in (1, 3, 0, -2):
+            with self.subTest(hubProtocol=version), self.assertRaises(p.FrameError) as err:
+                p.decode_capabilities_changed(dict(_changed(), hubProtocol=version))
+            self.assertEqual(err.exception.code, "protocol_incompatible")
+
+    def test_invalid_frames(self):
+        bad = [
+            ("non_dict_list", []),
+            ("non_dict_none", None),
+            ("non_dict_int", 42),
+            ("string_frame", json.dumps(_changed())),
+            ("missing_hub_protocol", {k: v for k, v in _changed().items() if k != "hubProtocol"}),
+            ("string_hub_protocol", dict(_changed(), hubProtocol="2")),
+            ("bool_hub_protocol", dict(_changed(), hubProtocol=True)),
+            ("float_hub_protocol", dict(_changed(), hubProtocol=2.0)),
+            ("wrong_type_hello", dict(examples["hello"], type="hello", hubProtocol=2)),
+            ("wrong_type_welcome", dict(examples["welcome"], type="welcome", hubProtocol=2)),
+            ("extra_field", dict(_changed(), extra=True)),
+            ("zero_generation", _changed(generation=0)),
+            ("bad_instance_id", _changed(instanceId="a" * 31)),
+            ("revision_above_safe_integer", _changed(registryRevision=MAX_SAFE_INTEGER + 1)),
+            ("revision_negative", _changed(registryRevision=-1)),
+        ]
+        bad.extend(
+            (f"missing_{field}", {k: v for k, v in _changed().items() if k != field})
+            for field in ("type", "instanceId", "generation", "registryRevision")
+        )
+        for name, frame in bad:
+            with self.subTest(case=name), self.assertRaises(p.FrameError) as err:
+                p.decode_capabilities_changed(frame)
+            self.assertEqual(err.exception.code, "invalid_frame")
+
+
+class CodecConcurrencyTests(unittest.TestCase):
+    """tasks.md 执行与测试入口的并发场景（基线要求，不可移除）：codec 为无状态纯函数，
+    多线程并发反复调用同一合法/非法帧集合，断言结果确定、无异常类型漂移。"""
+
+    def test_concurrent_codec_calls_are_deterministic(self):
+        v1_raw = p.encode_frame(dict(examples["request"], type="request", hubProtocol=1))
+        changed = _changed(registryRevision=MAX_SAFE_INTEGER)
+        v2_raw = p.encode_frame(changed, protocol_versions=V2_ONLY)
+        corpus = (
+            (v1_raw, None),
+            (v1_raw, DUAL),
+            (v2_raw, V2_ONLY),
+            (v2_raw, DUAL),
+            (v2_raw, None),  # 默认 v1-only 入口拒 v2 帧
+            (v1_raw, V2_ONLY),  # v2-only 入口拒 v1 帧
+            (json.dumps(dict(examples["hello"], type="hello", hubProtocol=3)), None),
+            (json.dumps(dict(examples["hello"], type="hello", hubProtocol=3)), DUAL),
+            (json.dumps(dict(examples["hello"], type="hello", hubProtocol=2)), V2_ONLY),
+            (json.dumps(_changed(registryRevision=-1)), V2_ONLY),
+        )
+
+        def outcomes():
+            result = []
+            for raw, versions in corpus:
+                kwargs = {} if versions is None else {"protocol_versions": versions}
+                try:
+                    frame = p.decode_frame(raw, **kwargs)
+                    result.append(("ok", p.encode_frame(frame, **kwargs)))
+                except p.FrameError as exc:
+                    result.append(("FrameError", exc.code))
+                except Exception as exc:  # 异常类型漂移哨兵：非 FrameError 即记录
+                    result.append(("unexpected", type(exc).__name__))
+            for frame in (
+                changed,
+                dict(changed, hubProtocol=1),
+                dict(changed, registryRevision=MAX_SAFE_INTEGER + 1),
+            ):
+                try:
+                    decoded = p.decode_capabilities_changed(frame)
+                    result.append(("ok", p.encode_frame(decoded, protocol_versions=V2_ONLY)))
+                except p.FrameError as exc:
+                    result.append(("FrameError", exc.code))
+                except Exception as exc:  # 异常类型漂移哨兵：非 FrameError 即记录
+                    result.append(("unexpected", type(exc).__name__))
+            return result
+
+        expected = outcomes()
+        self.assertNotIn("unexpected", [outcome[0] for outcome in expected])
+        mismatches = []
+
+        def worker():
+            for _ in range(50):
+                if outcomes() != expected:
+                    mismatches.append("mismatch")
+                    return
+
+        threads = [threading.Thread(target=worker) for _ in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(mismatches, [])
 
 
 if __name__ == "__main__":

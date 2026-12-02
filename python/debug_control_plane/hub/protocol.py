@@ -1,7 +1,12 @@
-"""Experimental hub v1 codec. Limit is UTF-8 bytes; default 1 MiB.
+"""Experimental hub codec, transitional v1 + v2. Limit is UTF-8 bytes; 1 MiB.
 
 Transport must enforce the same configured limit while receiving, before full
 frames are buffered. Codec checks again on decode and after serialization.
+Default entry points stay v1-only (byte-for-byte v1 behavior); callers opt
+into the transitional dual version set {1, 2} or v2-only {2} via the
+``protocol_versions`` keyword (PROTOCOL.md appendix I). v2 keeps all v1 frame
+shapes, adds ``capabilitiesChanged``, and bounds ``registryRevision`` to the
+JSON safe integer range on every v2 frame that carries it.
 """
 
 import json
@@ -9,6 +14,7 @@ import math
 import re
 
 MAX_FRAME_BYTES = 1024 * 1024
+MAX_SAFE_INTEGER = 9007199254740991
 INSTANCE = re.compile(r"^[0-9a-f]{32}$")
 FIELDS = {
     "hello": ("deviceId", "deviceName", "appId", "appName", "instanceId"),
@@ -23,6 +29,12 @@ FIELDS = {
     "unsubscribe": ("subscriptionId", "instanceId", "generation"),
     "subscriptionEnd": ("subscriptionId", "instanceId", "generation", "reason"),
 }
+V2_FIELDS = {
+    **FIELDS,
+    "capabilitiesChanged": ("instanceId", "generation", "registryRevision"),
+}
+_FRAME_TABLES = {1: FIELDS, 2: V2_FIELDS}
+_V2_ONLY = frozenset({2})
 
 
 class FrameError(ValueError):
@@ -94,21 +106,36 @@ def _validate_capability(capability):
                 raise FrameError("invalid_frame")
 
 
-def _validate(frame):
+def _accepted_versions(value):
+    """Config-level check: the accepted set must be a non-empty subset of {1, 2}."""
+    try:
+        versions = frozenset(value)
+    except TypeError:
+        versions = None
+    if not versions or any(
+        type(version) is not int or version not in (1, 2) for version in versions
+    ):
+        raise ValueError("protocol_versions must be a non-empty subset of {1, 2}")
+    return versions
+
+
+def _validate(frame, versions):
     try:
         _json_value(frame)
     except RecursionError as exc:
         raise FrameError("invalid_frame") from exc
     if type(frame) is not dict:
         raise FrameError("invalid_frame")
-    if type(frame.get("hubProtocol")) is not int:
+    version = frame.get("hubProtocol")
+    if type(version) is not int:
         raise FrameError("invalid_frame")
-    if frame["hubProtocol"] != 1:
+    if version not in versions:
         raise FrameError("protocol_incompatible")
+    fields = _FRAME_TABLES[version]
     kind = frame.get("type")
-    if type(kind) is not str or kind not in FIELDS:
+    if type(kind) is not str or kind not in fields:
         raise FrameError("invalid_frame")
-    if set(frame) != {"type", "hubProtocol", *FIELDS[kind]}:
+    if set(frame) != {"type", "hubProtocol", *fields[kind]}:
         raise FrameError("invalid_frame")
     for key in (
         "deviceId",
@@ -126,10 +153,12 @@ def _validate(frame):
     ):
         raise FrameError("invalid_frame")
     for key in ("generation", "registryRevision"):
-        if key in frame and (
-            type(frame[key]) is not int or frame[key] < (1 if key == "generation" else 0)
-        ):
-            raise FrameError("invalid_frame")
+        if key in frame:
+            value = frame[key]
+            if type(value) is not int or value < (1 if key == "generation" else 0):
+                raise FrameError("invalid_frame")
+            if version == 2 and key == "registryRevision" and value > MAX_SAFE_INTEGER:
+                raise FrameError("invalid_frame")
     if "status" in frame and type(frame["status"]) is not int:
         raise FrameError("invalid_frame")
     if "method" in frame and frame["method"] not in ("GET", "POST"):
@@ -158,8 +187,9 @@ def _limit(value):
     return value
 
 
-def decode_frame(raw, *, max_frame_bytes=MAX_FRAME_BYTES):
+def decode_frame(raw, *, max_frame_bytes=MAX_FRAME_BYTES, protocol_versions=(1,)):
     _limit(max_frame_bytes)
+    versions = _accepted_versions(protocol_versions)
     if type(raw) is not str:
         raise FrameError("invalid_frame")
     try:
@@ -170,16 +200,16 @@ def decode_frame(raw, *, max_frame_bytes=MAX_FRAME_BYTES):
             object_pairs_hook=_pairs,
             parse_constant=_reject_constant,
         )
-        return _validate(frame)
+        return _validate(frame, versions)
     except (ValueError, UnicodeError, RecursionError) as exc:
         if isinstance(exc, FrameError):
             raise
         raise FrameError("invalid_frame") from exc
 
 
-def encode_frame(frame, *, max_frame_bytes=MAX_FRAME_BYTES):
+def encode_frame(frame, *, max_frame_bytes=MAX_FRAME_BYTES, protocol_versions=(1,)):
     _limit(max_frame_bytes)
-    _validate(frame)
+    _validate(frame, _accepted_versions(protocol_versions))
     try:
         raw = json.dumps(frame, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     except (TypeError, ValueError, UnicodeError, RecursionError) as exc:
@@ -189,3 +219,20 @@ def encode_frame(frame, *, max_frame_bytes=MAX_FRAME_BYTES):
     if len(raw.encode("utf-8")) > max_frame_bytes:
         raise FrameError("invalid_frame")
     return raw
+
+
+def decode_capabilities_changed(frame):
+    """Consume an already-parsed frame as a v2 capabilitiesChanged (appendix I.2).
+
+    Typed entry for the BF012 routing layer: the frame must be exactly the
+    five-field v2 capabilitiesChanged shape and is returned as-is. An int
+    hubProtocol other than 2 is protocol_incompatible; every other illegal
+    shape (including non-dict input) is invalid_frame.
+    """
+    if type(frame) is not dict or type(frame.get("hubProtocol")) is not int:
+        raise FrameError("invalid_frame")
+    if frame["hubProtocol"] != 2:
+        raise FrameError("protocol_incompatible")
+    if frame.get("type") != "capabilitiesChanged":
+        raise FrameError("invalid_frame")
+    return _validate(frame, _V2_ONLY)
