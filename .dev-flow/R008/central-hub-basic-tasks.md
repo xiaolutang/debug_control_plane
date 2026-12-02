@@ -887,7 +887,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
   ```
 - 改动理由/上下文：实现来源功能节点，接口及失败边界以已审查 design 和 test 设计为准，保持可独立验证。
 
-## R008-BF025：flutter_debug_control_plane/example/integration_test/hub_channel_test.dart — 在具有 integration_test 依赖的 Flutter example 可运行宿主实现真实 Android MethodChannel 驱动；task override 调用 BF027 隔离 helper，在临时 example 目录运行 fvm flutter test integration_test/hub_channel_test.dart -d <serial>；明确选择唯一在线设备或指定 DCP_TEST_DEVICE，缺设备按 BF026 协议写 deferred `⬜ 待处理`
+## R008-BF025：flutter_debug_control_plane/example/integration_test/hub_channel_test.dart — 在具有 integration_test 依赖的 Flutter example 可运行宿主实现真实 Android MethodChannel 驱动；task override 调用 BF027 隔离 helper，在临时 example 目录运行 fvm flutter test integration_test/hub_channel_test.dart -d <serial>；明确选择唯一在线设备或指定 DCP_TEST_DEVICE，缺设备按 BF026 协议写 deferred `✅ 已完成`
 
 - 文件: `flutter_debug_control_plane/example/integration_test/hub_channel_test.dart` + `.dev-flow/R008/test-overrides/R008-BF025/integration-flutter.sh` + `flutter_debug_control_plane/example/android/app/src/androidTest/kotlin/com/pantas/debug/controlplane/example/TwoEngineLifecycleTest.kt` + `flutter_debug_control_plane/example/android/app/src/debug/kotlin/com/pantas/debug/controlplane/example/TwoEngineTestHost.kt` + `flutter_debug_control_plane/example/android/app/build.gradle.kts`
 - 改动类型: 修改
@@ -898,7 +898,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF101", "BF102", "BF203", "BF204", "BF304"]
 - sourceSlices: ["S01-connection", "S02-mcp", "S03-migration"]
 - sourceDesigns: [".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md", ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"]

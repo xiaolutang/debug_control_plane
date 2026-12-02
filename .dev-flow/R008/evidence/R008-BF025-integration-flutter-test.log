@@ -1,0 +1,88 @@
+---
+type: test-log
+task_id: R008-BF025
+layer: integration
+domain: flutter
+run_at: 2026-12-02T02:13:08Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R008-BF025 (integration.flutter)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.integration.flutter
+
+## Test Command Source
+- path: .dev-flow/R008/test-overrides/R008-BF025/integration-flutter.sh
+- command: bash .dev-flow/R008/test-overrides/R008-BF025/integration-flutter.sh
+
+## Setup
+- command: （跳过）
+- exit: N/A
+
+## Test
+- command: bash .dev-flow/R008/test-overrides/R008-BF025/integration-flutter.sh
+- exit: 0
+- passed: all
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+> Task :app:copyJniLibsflutterBuildHubbetaDebug NO-SOURCE
+> Task :app:mergeHubbetaDebugJniLibFolders
+> Task :app:validateSigningHubbetaDebug
+> Task :app:writeHubbetaDebugAppMetadata
+> Task :app:writeHubbetaDebugSigningConfigVersions
+> Task :app:generateHubbetaDebugAndroidTestAssets UP-TO-DATE
+> Task :app:mergeHubbetaDebugAndroidTestAssets
+> Task :app:compressHubbetaDebugAndroidTestAssets FROM-CACHE
+> Task :app:checkHubbetaDebugAndroidTestDuplicateClasses
+> Task :app:desugarHubbetaDebugAndroidTestFileDependencies FROM-CACHE
+> Task :app:mergeExtDexHubbetaDebugAndroidTest FROM-CACHE
+> Task :app:checkHubbetaDebugAndroidTestAarMetadata
+> Task :app:compileHubbetaDebugAndroidTestNavigationResources FROM-CACHE
+> Task :app:mapHubbetaDebugAndroidTestSourceSetPaths
+> Task :app:mergeHubbetaDebugAndroidTestResources FROM-CACHE
+> Task :app:processHubbetaDebugAndroidTestManifest
+> Task :app:processHubbetaDebugAndroidTestResources FROM-CACHE
+> Task :app:compressHubbetaDebugAssets
+> Task :app:dexBuilderHubbetaDebugAndroidTest FROM-CACHE
+> Task :app:mergeHubbetaDebugAndroidTestGlobalSynthetics FROM-CACHE
+> Task :app:processHubbetaDebugAndroidTestJavaRes
+> Task :app:mergeLibDexHubbetaDebugAndroidTest FROM-CACHE
+> Task :app:mergeHubbetaDebugAndroidTestJavaResource
+> Task :app:mergeProjectDexHubbetaDebugAndroidTest FROM-CACHE
+> Task :app:mergeHubbetaDebugAndroidTestJniLibFolders
+> Task :app:validateSigningHubbetaDebugAndroidTest
+> Task :app:writeHubbetaDebugAndroidTestSigningConfigVersions
+> Task :app:mergeHubbetaDebugNativeLibs
+> Task :app:mergeHubbetaDebugAndroidTestNativeLibs NO-SOURCE
+> Task :app:stripHubbetaDebugAndroidTestDebugSymbols NO-SOURCE
+> Task :app:packageHubbetaDebugAndroidTest
+> Task :app:createHubbetaDebugAndroidTestApkListingFileRedirect
+> Task :app:stripHubbetaDebugDebugSymbols
+> Task :app:packageHubbetaDebug
+> Task :app:createHubbetaDebugApkListingFileRedirect
+Starting 5 tests on r017_test(AVD) - 16
+Finished 5 tests on r017_test(AVD) - 16
+> Task :app:connectedHubbetaDebugAndroidTest
+
+[Incubating] Problems report is available at: file:///private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r008-flutter.QRqugZVV/flutter_debug_control_plane/example/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.1.0/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 25s
+163 actionable tasks: 78 executed, 80 from cache, 5 up-to-date
+[R008-BF025] 路径 A + 路径 B（hubalpha/hubbeta）全部通过
+```
