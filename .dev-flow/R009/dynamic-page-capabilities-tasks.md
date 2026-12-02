@@ -299,7 +299,7 @@ contextMdPaths: [".dev-flow/architecture.md", ".dev-flow/R009/analysis/manifest.
   ```
 - 改动理由/上下文：协议解析和同步器无法代替 WebSocket 服务端接线。
 
-## R009-BF008：python/debug_control_plane/hub/mcp_session.py — 会话 epoch 串行通知和动态列表错误隔离 `⬜ 待处理`
+## R009-BF008：python/debug_control_plane/hub/mcp_session.py — 会话 epoch 串行通知和动态列表错误隔离 `✅ 已完成`
 
 - 文件: `python/debug_control_plane/hub/mcp_session.py` + `python/tests/test_hub_mcp_session.py`
 - 改动类型: 修改
@@ -310,7 +310,7 @@ contextMdPaths: [".dev-flow/architecture.md", ".dev-flow/R009/analysis/manifest.
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF205", "BF206", "BF207"]
 - sourceSlices: ["S01-dynamic-capabilities"]
 - sourceDesigns: [".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-backend.md", ".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-client.md"]

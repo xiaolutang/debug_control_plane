@@ -1,0 +1,53 @@
+---
+type: test-log
+task_id: R009-BF008
+layer: unit
+domain: backend
+run_at: 2026-12-02T15:20:00Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R009-BF008 (unit.backend)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.unit.backend
+
+## Test Command Source
+- path: project_capabilities.tests.unit.backend
+- command: cd python && ${PYTHON_BIN:-python3} -m pytest tests -q --no-header
+
+## Setup
+- command: python -m pip install -e './python[test]'
+- exit: 0
+
+## Test
+- command: cd python && ${PYTHON_BIN:-python3} -m pytest tests -q --no-header
+- exit: 0
+- passed: 453
+- failed: 0
+
+## Note
+- 2026-12-02 重跑：先以 5120373 修复 test_e2e_mock selector 头断言大小写敏感既有缺陷（httpx 0.28 TitleCase wire），后全量复跑全绿；首跑 452/1 fail 的根因与修复记录于 5120373 提交。
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+/Users/tangxiaolu/project/debug_control_plane/python/.venv/lib/python3.11/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+ss...................................................................... [ 15%]
+.............................................ss......................... [ 31%]
+........................................................................ [ 46%]
+........................................................ss.............. [ 62%]
+..................................................................................................... [ 84%]
+................................................ [ 95%]
+......s................                                                  [100%]
+453 passed, 7 skipped, 283 subtests passed in 20.07s
+```

@@ -642,3 +642,450 @@ class Tests(unittest.IsolatedAsyncioTestCase):
                     await ws.close()
             server.close()
             await server.wait_closed()
+
+
+class FakeClock:
+    """Virtual clock for controlled merge-window timing: a monotonic face plus
+    a cancellation-aware sleep whose waiters advance() fires in deadline order."""
+
+    def __init__(self):
+        self.now = 0.0
+        self._waiters = []
+
+    def monotonic(self):
+        return self.now
+
+    async def sleep(self, delay):
+        loop = asyncio.get_running_loop()
+        future = loop.create_future()
+        entry = (self.now + max(0.0, delay), future)
+        self._waiters.append(entry)
+        try:
+            await future
+        finally:
+            if entry in self._waiters:
+                self._waiters.remove(entry)
+
+    async def advance(self, amount):
+        target = self.now + amount
+        # Let scheduled-but-unstarted tasks (a freshly bound observer) run and
+        # register their waiters before scanning.
+        for _ in range(8):
+            await asyncio.sleep(0)
+        while True:
+            due = [w for w in self._waiters if w[0] <= target]
+            if not due:
+                break
+            entry = min(due, key=lambda w: w[0])
+            self._waiters.remove(entry)
+            self.now = max(self.now, entry[0])
+            entry[1].set_result(None)
+            for _ in range(4):
+                await asyncio.sleep(0)
+        self.now = target
+        for _ in range(4):
+            await asyncio.sleep(0)
+
+
+class _Recorder:
+    """Notify-channel recorder: captures (instance, epoch) at send time and can
+    block inside the send for controlled interleavings."""
+
+    def __init__(self):
+        self.sent = []
+        self.session = None
+        self.gate = None
+
+    async def __call__(self):
+        self.sent.append((self.session.instance, self.session.epoch))
+        if self.gate is not None:
+            await self.gate.wait()
+
+
+class SyncStubHub:
+    """Hub stub over a real InstanceRegistry: per-test request_fixed plus
+    close_session bookkeeping (the R008 fake Hub carries no sync surface)."""
+
+    def __init__(self, registry):
+        self.registry = registry
+        self.request_fixed = None
+        self.closed_sessions = []
+
+    def close_session(self, session):
+        self.closed_sessions.append(session)
+
+
+class DynamicToolsChangedTests(unittest.IsolatedAsyncioTestCase):
+    """R009-BF008: per-session epoch-serial tools/list_changed notifications
+    over the real InstanceRegistry sync surface, the sync_query_commit active
+    query path, and their inert degraded forms."""
+
+    def _attach(self, registry, instance):
+        registry.attach(instance, ("device", "app"), object())
+        entry = registry.entries[instance]
+        return entry.generation, entry.connection
+
+    def _snapshot_frame(self, instance, generation, revision, capabilities):
+        return {
+            "type": "snapshotResult",
+            "instanceId": instance,
+            "generation": generation,
+            "registryRevision": revision,
+            "capabilities": capabilities,
+            "status": 200,
+        }
+
+    async def asyncSetUp(self):
+        from debug_control_plane.hub.registry import InstanceRegistry
+
+        self.clock = FakeClock()
+        self.registry = InstanceRegistry()
+        self.hub = SyncStubHub(self.registry)
+        self.sessions = []
+
+    async def asyncTearDown(self):
+        for session in self.sessions:
+            await session.close()
+
+    def _bind(self):
+        recorder = _Recorder()
+        session = HubMcpSession(
+            self.hub, recorder, monotonic=self.clock.monotonic, sleep=self.clock.sleep
+        )
+        recorder.session = session
+        self.sessions.append(session)
+        return session, recorder
+
+    def _event(self, instance, revision):
+        entry = self.registry.entries[instance]
+        self.registry.sync_event(instance, entry.generation, entry.connection, revision)
+
+    async def test_scenario1_two_sessions_same_instance_and_third_other(self):
+        self._attach(self.registry, "a")
+        self._attach(self.registry, "b")
+        session_a, rec_a = self._bind()
+        session_b, rec_b = self._bind()
+        session_c, rec_c = self._bind()
+        await session_a.select_instance("a")
+        await session_b.select_instance("a")
+        await session_c.select_instance("b")
+        # The select-time R008 best-effort hint is not the dynamic path under
+        # test — baseline it away before injecting events.
+        for recorder in (rec_a, rec_b, rec_c):
+            recorder.sent.clear()
+        # Three signals inside one window merge into a single notification.
+        for revision in (3, 4, 5):
+            self._event("a", revision)
+        await self.clock.advance(0.3)
+        for recorder in (rec_a, rec_b):
+            with self.subTest(recorder=recorder):
+                self.assertEqual(recorder.sent, [("a", 1)])
+        # The shared notification_pending flag was cleared by whichever session
+        # sent first; the other still fires on its own watermark (no miss).
+        self.assertFalse(self.registry.sync_state("a").notification_pending)
+        # A third session bound to another instance receives nothing for "a".
+        self.assertEqual(rec_c.sent, [])
+        self._event("b", 1)
+        await self.clock.advance(0.3)
+        self.assertEqual(rec_c.sent, [("b", 1)])
+        self.assertEqual(rec_a.sent, [("a", 1)])
+        self.assertEqual(rec_b.sent, [("a", 1)])
+
+    async def test_scenario2_switch_race_drops_old_epoch_notification(self):
+        self._attach(self.registry, "a")
+        self._attach(self.registry, "b")
+        session, recorder = self._bind()
+        await session.select_instance("a")
+        recorder.sent.clear()
+        self._event("a", 2)
+        await self.clock.advance(0.1)
+        self.assertEqual(await session.select_instance("b"), 2)
+        await self.clock.advance(1.0)
+        # Only the select("b") best-effort hint is present — the armed (a, 1)
+        # dynamic item was dropped after the switch, never sent.
+        self.assertEqual([item for item in recorder.sent if item[0] == "a"], [])
+        self._event("b", 1)
+        await self.clock.advance(0.3)
+        self.assertEqual(recorder.sent, [("b", 2), ("b", 2)])
+
+    async def test_scenario2_serial_face_held_across_send_blocks_switch(self):
+        # No "check, release the queue, then send" window: while the armed send
+        # is in flight the session serial face is held, so a concurrent
+        # select_instance cannot complete until the send does. The already-sent
+        # notification may precede the switch response (allowed; re-list hint).
+        self._attach(self.registry, "a")
+        self._attach(self.registry, "b")
+        session, recorder = self._bind()
+        await session.select_instance("a")
+        recorder.sent.clear()
+        recorder.gate = asyncio.Event()
+        self._event("a", 1)
+        await self.clock.advance(0.3)
+        for _ in range(20):
+            await asyncio.sleep(0)
+        self.assertEqual(recorder.sent, [("a", 1)])
+        switching = asyncio.create_task(session.select_instance("b"))
+        for _ in range(20):
+            await asyncio.sleep(0)
+        self.assertFalse(switching.done())
+        recorder.gate.set()
+        self.assertEqual(await switching, 2)
+        await self.clock.advance(0.3)
+        self.assertEqual(recorder.sent, [("a", 1), ("b", 2)])
+
+    async def test_scenario2_rebuild_signals_and_generation_change(self):
+        self._attach(self.registry, "a")
+        session, recorder = self._bind()
+        await session.select_instance("a")
+        recorder.sent.clear()
+        # A→B→A and same-schema rebuilds: dirty arming is watermark-driven,
+        # never a content diff — equal-content signals still notify.
+        for revision, expected in ((1, 1), (2, 2), (3, 3)):
+            self._event("a", revision)
+            await self.clock.advance(0.3)
+            self.assertEqual(len(recorder.sent), expected)
+        # Instance reconnect (new generation) is itself a dirty trigger.
+        self._attach(self.registry, "a")
+        await self.clock.advance(0.3)
+        self.assertEqual(len(recorder.sent), 4)
+        # Watermarks never compare across generations: revision 0 on the new
+        # generation still notifies (appendix I.2).
+        self._event("a", 0)
+        await self.clock.advance(0.3)
+        self.assertEqual(len(recorder.sent), 5)
+
+    async def test_scenario3_send_failure_closes_session_and_keeps_dirty(self):
+        self._attach(self.registry, "a")
+        attempts = []
+
+        async def broken():
+            attempts.append("attempt")
+            raise RuntimeError("transport gone")
+
+        session = HubMcpSession(
+            self.hub, broken, monotonic=self.clock.monotonic, sleep=self.clock.sleep
+        )
+        self.sessions.append(session)
+        await session.select_instance("a")
+        attempts.clear()
+        self._event("a", 1)
+        await self.clock.advance(0.3)
+        self.assertEqual(attempts, ["attempt"])
+        self.assertTrue(session.closed)
+        self.assertIsNone(session.instance)
+        self.assertIsNone(session.view)
+        self.assertEqual(self.hub.closed_sessions, [session])
+        self.assertTrue(session._dirty)
+        with self.assertRaisesRegex(SessionError, "session_closed"):
+            await session.check_epoch(1)
+
+    async def test_scenario3_no_channel_degrades_to_active_query(self):
+        self._attach(self.registry, "a")
+        session = HubMcpSession(
+            self.hub, None, monotonic=self.clock.monotonic, sleep=self.clock.sleep
+        )
+        self.sessions.append(session)
+        await session.select_instance("a")
+        self._event("a", 7)
+        await self.clock.advance(0.5)
+        self.assertFalse(session.closed)
+        self.assertEqual((session.instance, session.epoch), ("a", 1))
+        self.assertIsNone(session._observer_task)
+        self.assertIs(session.notification_failed, False)
+
+        async def fixed(instance, generation, fields):
+            return self._snapshot_frame(instance, generation, 7, [])
+
+        self.hub.request_fixed = fixed
+        self.assertEqual(len(await session.list_tools()), 7)
+
+    async def test_scenario4_unbound_static_tools_and_error_isolation(self):
+        from debug_control_plane.hub.registry import RegistryError
+
+        unbound, _ = self._bind()
+        names = sorted(tool.name for tool in await unbound.list_tools())
+        self.assertEqual(names, ["list_capabilities", "list_instances", "select_instance"])
+        with self.assertRaisesRegex(SessionError, "target_not_selected"):
+            await unbound.snapshot(1)
+        self._attach(self.registry, "a")
+        bound, _ = self._bind()
+        await bound.select_instance("a")
+
+        async def offline(instance, generation, fields):
+            raise RegistryError("target_offline")
+
+        self.hub.request_fixed = offline
+        with self.assertRaisesRegex(Exception, "target_offline"):
+            await bound.list_tools()
+        self.assertFalse(bound.closed)
+        self.assertEqual((bound.instance, bound.epoch), ("a", 1))
+
+        async def empty(instance, generation, fields):
+            return self._snapshot_frame(instance, generation, 1, [])
+
+        self.hub.request_fixed = empty
+        self.assertEqual(len(await bound.list_tools()), 7)
+        self.assertEqual(sorted(tool.name for tool in await unbound.list_tools()), names)
+
+    async def test_merge_window_timing_and_three_second_bound(self):
+        self._attach(self.registry, "a")
+        session, recorder = self._bind()
+        await session.select_instance("a")
+        recorder.sent.clear()
+        # Fixed 200ms first window: nothing is sent before it can expire.
+        self._event("a", 1)
+        await self.clock.advance(0.19)
+        self.assertEqual(recorder.sent, [])
+        # In-window events merge; the window is never pushed out by later ones.
+        self._event("a", 2)
+        self._event("a", 3)
+        await self.clock.advance(0.06)
+        self.assertEqual(recorder.sent, [("a", 1)])
+        # A later event opens a new bounded window; sustained changes keep
+        # notifying and the final state converges.
+        self._event("a", 4)
+        await self.clock.advance(0.3)
+        self.assertEqual(recorder.sent, [("a", 1), ("a", 1)])
+        # Boundary pair: events 0.1 apart merge; events past the window do not.
+        self._event("a", 10)
+        await self.clock.advance(0.1)
+        self._event("a", 11)
+        await self.clock.advance(0.2)
+        self.assertEqual(len(recorder.sent), 3)
+        self._event("a", 12)
+        await self.clock.advance(0.3)
+        self._event("a", 13)
+        await self.clock.advance(0.3)
+        self.assertEqual(len(recorder.sent), 5)
+        # Three-second bound counted from the event injection point (the
+        # observation delay is part of the budget).
+        self._event("a", 20)
+        await self.clock.advance(3.0)
+        self.assertEqual(len(recorder.sent), 6)
+        self.assertEqual(recorder.sent[-1], ("a", 1))
+
+    async def test_active_query_commits_through_sync_query_commit(self):
+        self._attach(self.registry, "a")
+        session, _ = self._bind()
+        await session.select_instance("a")
+        caps = [{"id": "demo", "scope": "app", "resources": [], "commands": []}]
+
+        async def fixed(instance, generation, fields):
+            return self._snapshot_frame(instance, generation, 5, caps)
+
+        self.hub.request_fixed = fixed
+        self.assertEqual(len(await session.list_tools()), 7)
+        sync = self.registry.sync_state("a")
+        self.assertEqual((sync.committed_revision, sync.valid, sync.view), (5, True, caps))
+        self.assertEqual(session.view, caps)
+
+        # Real epoch predicate: a reselect during an in-flight list rejects the
+        # commit before the barrier — no stale write, no stale serve.
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        async def blocked(instance, generation, fields):
+            started.set()
+            await release.wait()
+            return self._snapshot_frame(instance, generation, 6, caps)
+
+        self.hub.request_fixed = blocked
+        pending = asyncio.create_task(session.list_tools())
+        await started.wait()
+        self.assertEqual(await session.select_instance("a"), 2)
+        release.set()
+        with self.assertRaisesRegex(SessionError, "binding_changed"):
+            await pending
+        self.assertEqual(self.registry.sync_state("a").committed_revision, 5)
+
+        # Barrier: a fetched snapshot behind the observed revision is dropped
+        # and never served as if it were live.
+        self._event("a", 7)
+
+        async def behind(instance, generation, fields):
+            return self._snapshot_frame(instance, generation, 4, [])
+
+        self.hub.request_fixed = behind
+        with self.assertRaisesRegex(SessionError, "inconsistent_snapshot"):
+            await session.list_tools()
+        self.assertEqual(self.registry.sync_state("a").committed_revision, 5)
+        self.assertIsNone(session.view)
+
+    async def test_degraded_hub_without_sync_surface_keeps_r008_semantics(self):
+        hub = Hub()
+        hub.close_session = lambda session: None
+        session = HubMcpSession(hub, None)
+        self.sessions.append(session)
+        await session.select_instance("a")
+        self.assertIsNone(session._observer_task)
+        self.assertEqual(len(await session.list_tools()), 7)
+        self.assertEqual(session.view, [])
+        self.assertEqual(hub.calls, ["a"])
+
+    async def test_real_sdk_dynamic_notification_closed_loop(self):
+        import anyio
+        from mcp.client.session import ClientSession
+        from mcp.server.lowlevel.server import NotificationOptions
+        from mcp.types import ToolListChangedNotification
+
+        class RecordingClient(ClientSession):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                self.notifications = []
+                self.tool_list_changed = asyncio.Event()
+
+            async def _received_notification(self, notification):
+                self.notifications.append(notification.root)
+                if isinstance(notification.root, ToolListChangedNotification):
+                    self.tool_list_changed.set()
+
+        self._attach(self.registry, "a")
+
+        async def fixed(instance, generation, fields):
+            return self._snapshot_frame(instance, generation, 1, [])
+
+        self.hub.request_fixed = fixed
+        session = HubMcpSession(self.hub, None)
+        self.sessions.append(session)
+        send_to_server, read_server = anyio.create_memory_object_stream(0)
+        send_to_client, read_client = anyio.create_memory_object_stream(0)
+
+        async def notify():
+            await session.sdk.request_context.session.send_tool_list_changed()
+
+        session.notify = notify
+        async with anyio.create_task_group() as group:
+            group.start_soon(
+                session.sdk.run,
+                read_server,
+                send_to_client,
+                session.sdk.create_initialization_options(
+                    notification_options=NotificationOptions(tools_changed=True)
+                ),
+            )
+            async with RecordingClient(read_client, send_to_server) as client:
+                await client.initialize()
+                await client.call_tool("select_instance", {"instance_id": "a"})
+                client.tool_list_changed.clear()
+                self._event("a", 1)
+                await asyncio.wait_for(client.tool_list_changed.wait(), 2)
+                self.assertTrue(
+                    any(isinstance(n, ToolListChangedNotification) for n in client.notifications)
+                )
+            group.cancel_scope.cancel()
+
+    async def test_close_cancels_observer_deterministically(self):
+        self._attach(self.registry, "a")
+        session, recorder = self._bind()
+        await session.select_instance("a")
+        recorder.sent.clear()
+        task = session._observer_task
+        self.assertIsNotNone(task)
+        await session.close()
+        self.assertTrue(task.done())
+        self.assertIsNone(session._observer_task)
+        self.assertEqual(self.hub.closed_sessions, [session])
+        self._event("a", 3)
+        await self.clock.advance(0.3)
+        self.assertEqual(recorder.sent, [])
+        await session.close()

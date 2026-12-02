@@ -1,0 +1,17 @@
+$ PYTHONPATH=python python3 /tmp/bf008_smoke.py
+bound instance=a epoch=1 select_hint=1
+merged events 1+2 -> list_changed delivered=1 (expect 1)
+active tools/list committed via sync_query_commit: tools=7 committed_revision=2 valid=True
+switch a->b: old-epoch item dropped=True (extra sends=1)
+fail-closed: closed=True dirty=True binding_cleared=True released=True
+exit_code=0
+
+## simplify 复跑（收敛后全量基线）
+
+- 收敛执行：simplify-r009bf008 subagent（xlfoundry-simplify，独立上下文）
+- 收敛 5 处（均行为等价）：snapshot() 提举重复 capabilities 校验到分支前单点；_ensure_observer() 双守卫合并单条件；_reset_notification_tracking() 删除不可达 instance-None 析取项；_observe_once() 删除两处不可达/冗余条件（closed/instance-None 入口守卫 + _dirty 尾部冗余，配不变量注释）；测试名笔误 r088→r008（新增测试内，非既有 21 个）
+- 未收敛记录项：_ensure_observer 保留 closed 守卫（create_task 位点泄漏防护）；双探针/二元组写入/min 节拍/docstring 判定见收敛报告
+- diff 规模变化：mcp_session.py +243 → +251（净 +8，注释与提举）；test_hub_mcp_session.py +447 不变
+- 复跑命令：cd python && .venv/bin/python -m pytest tests -q --no-header
+- 复跑结果：453 passed, 7 skipped, 283 subtests passed（与收敛前基线一致，行为等价实证）
+- ruff：两文件 All checks passed
