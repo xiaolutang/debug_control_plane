@@ -32,6 +32,17 @@ import java.util.concurrent.atomic.AtomicLong
  * All aggregation APIs are `suspend` — no `runBlocking` anywhere (Android
  * ANR guard, S3 §5). The [CoroutineScope] is injected; lifecycle belongs to
  * the caller (FF002-2 Service carrier).
+ *
+ * Registry revision (PROTOCOL.md appendix I.2, R009-BF003): [scopeRevision]
+ * is a monotonic non-negative counter in the JSON safe-integer domain
+ * `0..[MAX_REGISTRY_REVISION]`, bumped inside the same registry [lock] as
+ * every schema commit (register / closeBegin / stop cleanup — DEC-R009-04).
+ * The commit facts are observable in-lock via [observeCommittedRevision] and
+ * copyable via [snapshot]. A commit that would exceed the bound enters the
+ * terminal, in-instance-irreversible exhausted state (fail-closed): new
+ * registrations and old selector calls are rejected, local destruction
+ * stays allowed, the revision freezes at the bound (no wraparound, no
+ * reset); a fresh instance restarts from zero.
  */
 class ControlPlane(
     private val transport: Transport,
@@ -96,6 +107,23 @@ class ControlPlane(
 
     /** Monotonic registry mirror revision for scope-aware capability metadata. */
     private var scopeRevision: Long = 0L
+
+    /**
+     * Terminal fail-closed state (appendix I.2): the revision reached the
+     * safe-integer bound and can never bump again in THIS instance. Set
+     * once, under [lock]; no reset path exists.
+     */
+    private var registryExhausted = false
+
+    /**
+     * Committed-revision observers (R009-BF003). Installed and notified
+     * inside the registry [lock] only — see [observeCommittedRevision].
+     */
+    private val committedRevisionListeners = mutableListOf<(Long) -> Unit>()
+
+    /** Exhaustion observers — notified once, inside [lock]. See [observeRevisionExhausted]. */
+    private val exhaustedListeners = mutableListOf<() -> Unit>()
+
     private var nextCloseId = 0L
     private val closing = mutableMapOf<String, Pair<CapabilityEntry, CompletableDeferred<Unit>>>()
     private val closingJobs = mutableMapOf<String, Job?>()
@@ -169,10 +197,14 @@ class ControlPlane(
             require(!_capabilities.containsKey(key)) {
                 "Capability already registered: ${key.describe()}"
             }
+            // Fail-closed (appendix I.2): a commit that cannot bump the
+            // revision is rejected BEFORE any mutation — no partial insert.
+            val revision = commitNextRevision()
+                ?: throw IllegalStateException("registry_revision_exhausted")
             val inserted = CapabilityEntry(
                 capability = cap,
                 scope = cap.scope,
-                scopeRevision = ++scopeRevision,
+                scopeRevision = revision,
             )
             inserted.declaration = buildMap {
                 put("id", cap.id)
@@ -215,9 +247,113 @@ class ControlPlane(
         this.scope.launch { try { closeAwait(id) } catch (_: IllegalStateException) { } }
     }
 
-    /** Consistent declaration snapshot; never invokes capability state handlers. */
-    fun capabilitySnapshot(): Map<String, Any?> = synchronized(lock) {
-        mapOf("registryRevision" to scopeRevision, "capabilities" to _capabilities.values.map { deepCopyDeclaration(it.declaration) })
+    /**
+     * Atomic registry snapshot for the connection layer (client design §4
+     * `snapshotResult`): the revision and the declarations are copied inside
+     * the same [lock] boundary as the commits, so a snapshot can never mix a
+     * revision with older/newer declarations. Readable in the exhausted
+     * state — fail-closed forbids commits, not reads.
+     */
+    fun snapshot(): RegistrySnapshot = synchronized(lock) {
+        RegistrySnapshot(
+            registryRevision = scopeRevision,
+            capabilities = _capabilities.values.map { copyDeclaration(it) },
+        )
+    }
+
+    /** Consistent declaration snapshot; never invokes capability state handlers. Same lock and source as [snapshot]. */
+    fun capabilitySnapshot(): Map<String, Any?> {
+        val snap = snapshot()
+        return mapOf("registryRevision" to snap.registryRevision, "capabilities" to snap.capabilities)
+    }
+
+    /**
+     * Observe committed registry revisions (DEC-R009-04, registry side):
+     * every registration, unregistration ([closeBegin]) and `stop` cleanup
+     * that bumps the revision notifies installed listeners with the new
+     * value. Dispatch is synchronous INSIDE the registry [lock] — the
+     * notification leaves in the same critical section as the commit, so an
+     * installed observer can never miss a commit. Values arrive strictly
+     * increasing (merging by max is the consumer's concern, BF005 outbox).
+     *
+     * The listener is invoked once at install time with the CURRENT
+     * committed revision (baseline, client design §5: install the observer
+     * and record the baseline in the same lock — no loss gap).
+     *
+     * Callback constraints (hard rule: never suspend inside `lock`): the
+     * listener must not block, must not throw (a throw would surface inside
+     * the caller's critical section, after the bump but before the registry
+     * mutation), must not call the plane's `suspend` APIs and must not wait
+     * on the registry lock from another thread — record and return; dispatch
+     * network writes from outside the lock (BF005).
+     */
+    fun observeCommittedRevision(listener: (Long) -> Unit) {
+        synchronized(lock) {
+            committedRevisionListeners.add(listener)
+            listener(scopeRevision)
+        }
+    }
+
+    /**
+     * Observe the terminal revision exhaustion (appendix I.2 fail-closed):
+     * fired exactly once when the registry enters the state where the
+     * revision can no longer bump, dispatched inside the registry [lock]
+     * (same callback constraints as [observeCommittedRevision]). Installing
+     * after the transition still delivers the notification immediately —
+     * installation has no loss gap. Closing the real hub connection on this
+     * signal is BF005's duty; this is the testable registry-side signal.
+     */
+    fun observeRevisionExhausted(listener: () -> Unit) {
+        synchronized(lock) {
+            exhaustedListeners.add(listener)
+            if (registryExhausted) listener()
+        }
+    }
+
+    /**
+     * TEST-ONLY (test design §2 "revision 耗尽"): pin the registry revision
+     * to probe the safe-integer boundary. Internal visibility keeps it out
+     * of the public API surface — production code mutates the revision only
+     * through real commits ([commitNextRevision]).
+     */
+    internal fun injectScopeRevisionForTesting(revision: Long) {
+        synchronized(lock) {
+            require(revision in 0L..MAX_REGISTRY_REVISION) {
+                "injected revision must stay within 0..$MAX_REGISTRY_REVISION"
+            }
+            check(!registryExhausted) { "registry_revision_exhausted" }
+            scopeRevision = revision
+        }
+    }
+
+    /**
+     * Commit one revision bump. CALLER MUST HOLD [lock] — the bump, the
+     * observer notification and the exhausted transition all happen inside
+     * the same critical section as the registry mutation (DEC-R009-04
+     * registry side: the commit fact is recorded in-lock; the network send
+     * it implies stays out-of-lock — BF005).
+     *
+     * Returns the new revision, or `null` when the revision is already at
+     * the safe-integer bound: the registry then enters the terminal
+     * exhausted state and the revision freezes there. Registration call
+     * sites must treat `null` as a rejection (fail-closed); local
+     * destruction call sites proceed with the frozen value.
+     */
+    private fun commitNextRevision(): Long? {
+        if (scopeRevision >= MAX_REGISTRY_REVISION) {
+            enterExhaustedLocked()
+            return null
+        }
+        scopeRevision += 1
+        committedRevisionListeners.forEach { it(scopeRevision) }
+        return scopeRevision
+    }
+
+    /** Terminal fail-closed transition (caller holds [lock]); one-shot, never resets. */
+    private fun enterExhaustedLocked() {
+        if (registryExhausted) return
+        registryExhausted = true
+        exhaustedListeners.forEach { it() }
     }
 
     @JvmOverloads
@@ -233,7 +369,10 @@ class ControlPlane(
             val id = "close-${++nextCloseId}"
             closing[id] = entry to completion
             closingJobs[id] = collector
-            Triple(id, entry, ++scopeRevision)
+            // Local destruction stays allowed in the exhausted state — the
+            // revision then freezes at the bound instead of overflowing
+            // (appendix I.2: "仍允许本地页面关闭和销毁，不回绕").
+            Triple(id, entry, commitNextRevision() ?: scopeRevision)
         }
         emitScopeChanged("unregistered", entry, revision)
         return id
@@ -389,7 +528,10 @@ class ControlPlane(
                     val copy = _eventSubscriptions.values.toList()
                     copy.forEach { it.cancel() }
                     _eventSubscriptions.clear()
-                    if (_capabilities.isNotEmpty()) scopeRevision++
+                    // Cleanup commit: bumps while the domain allows, freezes
+                    // at the bound in the exhausted state (never overflows
+                    // or wraps — appendix I.2).
+                    if (_capabilities.isNotEmpty()) commitNextRevision()
                     _capabilities.values.forEach { it.drained.complete(Unit) }
                     _capabilities.clear()
                     copy
@@ -563,7 +705,7 @@ class ControlPlane(
         val key = selector.key
             ?: return RouteResult.error(404, "not_found", "Endpoint was not found.")
 
-        val entry = synchronized(lock) { _capabilities[key] }
+        val (entry, exhausted) = synchronized(lock) { _capabilities[key] to registryExhausted }
         if (entry == null && key.scope == CapabilityScopeType.PAGE) {
             return RouteResult.error(
                 410,
@@ -573,6 +715,17 @@ class ControlPlane(
         }
         if (entry == null) {
             return RouteResult.error(404, "not_found", "Endpoint was not found.")
+        }
+        // Terminal revision exhaustion (appendix I.2 "拒绝旧调用获准"): an old
+        // selector call must not be granted even against a fresh, matching
+        // mirror. Reuses the existing §5.2 scope-expired family — no second
+        // error contract (recovery is instance restart, not a refresh).
+        if (exhausted) {
+            return RouteResult.error(
+                409,
+                "capability_scope_expired",
+                "Capability scope mirror expired. Refresh /hello before invoking tools.",
+            )
         }
 
         val requestedRevision = selector.scopeRevision
@@ -675,8 +828,28 @@ class ControlPlane(
          * Kotlin 0.2.0). Only bumped on incompatible protocol breaks.
          */
         const val PROTOCOL_VERSION: Int = 1
+
+        /**
+         * Cross-language hard constant (PROTOCOL.md appendix I.2): the JSON
+         * safe-integer upper bound of `registryRevision`, 2^53 − 1. The
+         * revision is monotonic non-negative `0..MAX_REGISTRY_REVISION`; a
+         * commit that would exceed it fail-closes the registry.
+         */
+        const val MAX_REGISTRY_REVISION: Long = 9007199254740991L
     }
 }
+
+/**
+ * Atomic registry snapshot for the connection layer (client design §4
+ * `snapshotResult`): [registryRevision] and the declaration list are copied
+ * from the same [ControlPlane] lock boundary — one commit order, never a
+ * mixed read. The revision field name matches the wire contract (appendix
+ * I.2 `registryRevision`).
+ */
+data class RegistrySnapshot(
+    val registryRevision: Long,
+    val capabilities: List<Map<String, Any?>>,
+)
 
 private class PageInvocation(val entry: CapabilityEntry, val id: String) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<PageInvocation>
@@ -687,6 +860,10 @@ private fun deepCopyDeclaration(value: Any?): Any? = when (value) {
     is List<*> -> value.map { deepCopyDeclaration(it) }
     else -> value
 }
+
+/** Deep-copied wire-shaped declaration of one registry entry (snapshot source). */
+private fun copyDeclaration(entry: CapabilityEntry): Map<String, Any?> =
+    deepCopyDeclaration(entry.declaration) as Map<String, Any?>
 
 /** Two-phase close for exactly one occurrence. Concurrent service cleanup shares the original drain. */
 interface CapabilityRegistration {

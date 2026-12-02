@@ -12,6 +12,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Unit tests for [ControlPlane] — register/unregister/dispatch/state & hello
@@ -630,5 +634,254 @@ class ControlPlaneTest {
         val body = get("/hello") as RouteResult.Ok
         @Suppress("UNCHECKED_CAST")
         return body.body["registeredCapabilities"] as List<Map<*, *>>
+    }
+
+    // ---- R009-BF003: same-lock revision, snapshot, exhaustion fail-closed ----
+    // Each test uses the fresh per-test [plane] from [setUp] — the
+    // safe-integer injection never leaks across tests (isolation contract).
+
+    /**
+     * Scenario 1 "提交 snapshot 并发 barrier": commits and snapshots race
+     * behind a real [java.util.concurrent.CyclicBarrier] — one [ControlPlane]
+     * lock serializes them, so observer notifications form a gapless total
+     * order and every snapshot revision is a committed value. Also pins the
+     * install-time baseline (Q5): the observer learns the revision committed
+     * BEFORE installation, and snapshot execution never suppresses later
+     * commit notifications.
+     */
+    @Test
+    fun commitAndSnapshotConcurrentBarrier_sameLockOrder_noObserverGap() {
+        plane.register(FakeCapability("seed")) // revision 1, committed before install
+        val notified = ConcurrentLinkedQueue<Long>()
+        plane.observeCommittedRevision { notified.add(it) }
+        // Install-time baseline: the pre-install commit is immediately visible.
+        assertEquals(listOf(1L), notified.toList())
+
+        val committers = 3
+        val threads = 4
+        val barrier = CyclicBarrier(threads)
+        val snapshotRevisions = ConcurrentLinkedQueue<Long>()
+        val pool = Executors.newFixedThreadPool(threads)
+        try {
+            repeat(threads) { i ->
+                pool.submit {
+                    barrier.await()
+                    if (i < committers) {
+                        plane.register(FakeCapability("cap-$i"))
+                    } else {
+                        snapshotRevisions.add(plane.snapshot().registryRevision)
+                    }
+                }
+            }
+        } finally {
+            pool.shutdown()
+            assertTrue("pool did not terminate", pool.awaitTermination(10, TimeUnit.SECONDS))
+        }
+
+        // Gapless total order under the registry lock: baseline 1 + every
+        // commit 2..4, strictly increasing, none lost or reordered.
+        assertEquals(listOf(1L, 2L, 3L, 4L), notified.toList())
+        // The racing snapshot observed some committed revision (never a
+        // mixed/never-existing one).
+        assertTrue(snapshotRevisions.single() in 1L..4L)
+
+        val final = plane.snapshot()
+        assertEquals(4L, final.registryRevision)
+        assertEquals(
+            setOf("seed", "cap-0", "cap-1", "cap-2"),
+            final.capabilities.mapNotNull { it["id"] as? String }.toSet(),
+        )
+        // Same lock, same source: the legacy aggregate agrees with snapshot().
+        assertEquals(4L, plane.capabilitySnapshot()["registryRevision"])
+
+        // A snapshot execution must not clear or suppress later commits.
+        plane.register(FakeCapability("post-snapshot"))
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L), notified.toList())
+        assertEquals(5L, plane.snapshot().registryRevision)
+    }
+
+    /**
+     * Scenario 2 "关闭再注册 schema": closing and re-registering the same
+     * scoped id bumps the revision on the same lock (no in-place mutation
+     * API) and the observer sees every step. Also pins the empty-registry
+     * baseline 0 and first commit 1.
+     */
+    @Test
+    fun closeAndReRegisterSchema_bumpsRevision_observerSeesEveryStep() {
+        val notified = mutableListOf<Long>()
+        plane.observeCommittedRevision { notified.add(it) }
+        assertEquals(listOf(0L), notified) // empty registry: committed floor is 0
+
+        val pageReg = plane.registerOwned(
+            FakeCapability("shared", scope = CapabilityScope.page("page-a", "Page A")),
+        )
+        plane.register(FakeCapability("app-cap"))
+        pageReg.closeBegin()
+        runBlocking { pageReg.closeAwait() }
+
+        val afterClose = plane.snapshot()
+        assertEquals(3L, afterClose.registryRevision) // page register=1, app register=2, close=3
+        assertEquals(listOf("app-cap"), afterClose.capabilities.map { it["id"] })
+
+        // Schema change = close + register again (same serialization boundary).
+        plane.register(FakeCapability("shared", scope = CapabilityScope.page("page-a", "Page A v2")))
+        val afterReRegister = plane.snapshot()
+        assertEquals(4L, afterReRegister.registryRevision)
+        assertEquals(setOf("app-cap", "shared"), afterReRegister.capabilities.map { it["id"] }.toSet())
+        assertEquals(4L, plane.capabilitySnapshot()["registryRevision"])
+
+        assertEquals(listOf(0L, 1L, 2L, 3L, 4L), notified)
+    }
+
+    /**
+     * Scenario 3 "revision 上界进入耗尽状态并发出通知": with the revision
+     * injected at the JSON safe-integer bound, the next committing attempt
+     * trips the terminal exhausted state exactly once, rejects the commit and
+     * freezes the revision (no overflow / wraparound / reset).
+     */
+    @Test
+    fun revisionUpperBound_entersExhaustedState_onceAndNotifies() {
+        plane.register(FakeCapability("seed")) // revision 1
+        val committed = mutableListOf<Long>()
+        plane.observeCommittedRevision { committed.add(it) }
+        assertEquals(listOf(1L), committed)
+        var exhaustedCount = 0
+        plane.observeRevisionExhausted { exhaustedCount++ }
+
+        val max = ControlPlane.MAX_REGISTRY_REVISION
+        plane.injectScopeRevisionForTesting(max)
+        assertEquals(max, plane.snapshot().registryRevision)
+        assertEquals(0, exhaustedCount) // at-bound alone is not yet the terminal state
+
+        try {
+            plane.register(FakeCapability("overflow"))
+            throw AssertionError("expected IllegalStateException")
+        } catch (e: IllegalStateException) {
+            assertEquals("registry_revision_exhausted", e.message)
+        }
+        assertEquals(1, exhaustedCount) // transition notified exactly once
+
+        // Further attempts stay rejected without re-notifying.
+        try {
+            plane.register(FakeCapability("overflow-2"))
+            throw AssertionError("expected IllegalStateException")
+        } catch (e: IllegalStateException) {
+            assertEquals("registry_revision_exhausted", e.message)
+        }
+        assertEquals(1, exhaustedCount)
+
+        // Frozen at the bound; nothing beyond it was ever committed/notified.
+        assertEquals(max, plane.snapshot().registryRevision)
+        assertEquals(listOf(1L), committed)
+
+        // The injection port honors its own guards: the terminal state
+        // cannot be rewritten through it (no reset path) and an
+        // out-of-domain value is rejected (no forging an illegal revision).
+        try {
+            plane.injectScopeRevisionForTesting(0L)
+            throw AssertionError("expected IllegalStateException")
+        } catch (_: IllegalStateException) {
+        }
+        try {
+            plane.injectScopeRevisionForTesting(max + 1L)
+            throw AssertionError("expected IllegalArgumentException")
+        } catch (_: IllegalArgumentException) {
+        }
+
+        // Late-installed exhaustion observers still learn the terminal state.
+        var lateCount = 0
+        plane.observeRevisionExhausted { lateCount++ }
+        assertEquals(1, lateCount)
+    }
+
+    /**
+     * Scenario 4 "旧调用与新增注册被拒、销毁仍可完成且不回绕": in the exhausted
+     * state new registrations (plain and owned) and old selector calls are
+     * rejected via the existing 409 family, while closeBegin/closeAwait/
+     * unregister/stop all complete and the revision stays pinned at the
+     * bound. Real socket closing on this notification is BF005's scenario.
+     */
+    @Test
+    fun exhaustedState_rejectsNewAndSelectorCalls_destructionCompletes_noWraparound() {
+        val pageCap = FakeCapability(
+            "shared",
+            resources = listOf(Resource("GET", listOf("page"))),
+            scope = CapabilityScope.page("page-a"),
+        )
+        pageCap.onResource = { _, _ -> mapOf("winner" to "page") }
+        val appCap = FakeCapability("app-cap", resources = listOf(Resource("GET", listOf("flat"))))
+        appCap.onResource = { _, _ -> mapOf("winner" to "flat") }
+        val pageReg = plane.registerOwned(pageCap) // revision 1
+        plane.registerOwned(FakeCapability("page2", scope = CapabilityScope.page("page-b"))) // revision 2
+        plane.register(appCap) // revision 3
+        val pageRevision = (registeredCapabilities().single { it["id"] == "shared" }["scopeRevision"] as Long).toString()
+
+        val max = ControlPlane.MAX_REGISTRY_REVISION
+        plane.injectScopeRevisionForTesting(max)
+        // Trip the terminal state through the real commit path.
+        try {
+            plane.register(FakeCapability("overflow"))
+            throw AssertionError("expected IllegalStateException")
+        } catch (_: IllegalStateException) {
+        }
+        var exhausted = 0
+        plane.observeRevisionExhausted { exhausted++ }
+        assertEquals(1, exhausted)
+
+        // New registrations rejected — plain and owned, stable message.
+        try {
+            plane.register(FakeCapability("new-cap"))
+            throw AssertionError("expected IllegalStateException")
+        } catch (e: IllegalStateException) {
+            assertEquals("registry_revision_exhausted", e.message)
+        }
+        try {
+            plane.registerOwned(FakeCapability("owned-cap"))
+            throw AssertionError("expected IllegalStateException")
+        } catch (e: IllegalStateException) {
+            assertEquals("registry_revision_exhausted", e.message)
+        }
+
+        // Old selector calls not granted — even with a fresh, matching mirror
+        // (page selector AND app selector: the 409 scope-expired family).
+        val page = get(
+            "/page",
+            "X-DCP-Capability-Id" to "shared",
+            "X-DCP-Capability-Scope" to "page",
+            "X-DCP-Page-Id" to "page-a",
+            "X-DCP-Scope-Revision" to pageRevision,
+        ) as RouteResult.Error
+        assertEquals(409, page.statusCode)
+        assertEquals("capability_scope_expired", page.code)
+        assertEquals("Capability scope mirror expired. Refresh /hello before invoking tools.", page.message)
+        val appSelected = get(
+            "/flat",
+            "X-DCP-Capability-Id" to "app-cap",
+            "X-DCP-Capability-Scope" to "app",
+        ) as RouteResult.Error
+        assertEquals(409, appSelected.statusCode)
+        assertEquals("capability_scope_expired", appSelected.code)
+
+        // Adjudication (see evidence): flat no-selector dispatch presents no
+        // scope mirror — the local debug surface stays usable.
+        val flat = get("/flat") as RouteResult.Ok
+        assertEquals("flat", flat.body["winner"])
+
+        // Local destruction still completes: closeBegin/closeAwait, unregister, stop.
+        pageReg.closeBegin()
+        runBlocking { pageReg.closeAwait() }
+        plane.unregisterScoped(CapabilityScope.page("page-b"), "page2")
+        runBlocking { plane.stop() }
+        assertTrue(plane.registeredIds.isEmpty())
+
+        // Revision pinned at the bound — the stop cleanup bump neither
+        // overflowed, wrapped around nor reset; snapshot stays readable.
+        assertEquals(max, plane.snapshot().registryRevision)
+
+        // Restart counterpart (unit level): a fresh instance starts from zero.
+        val fresh = ControlPlane(transport = FakeTransport(), scope = scope)
+        assertEquals(0L, fresh.snapshot().registryRevision)
+        fresh.register(FakeCapability("fresh-cap"))
+        assertEquals(1L, fresh.snapshot().registryRevision)
     }
 }
