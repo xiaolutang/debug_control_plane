@@ -14,8 +14,8 @@ import unittest
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
-from debug_control_plane.hub.protocol import MAX_FRAME_BYTES
-from debug_control_plane.hub.registry import InstanceRegistry, RegistryError
+from debug_control_plane.hub.protocol import MAX_FRAME_BYTES, MAX_SAFE_INTEGER
+from debug_control_plane.hub.registry import InstanceRegistry, RegistryError, SyncError
 from debug_control_plane.hub.server import HubServer, serve_hub
 
 HELLO = {
@@ -27,6 +27,46 @@ HELLO = {
     "appName": "App",
     "instanceId": "a" * 32,
 }
+
+HELLO_V2 = dict(HELLO, hubProtocol=2)
+
+
+def _changed(generation, revision, *, version=2):
+    return json.dumps(
+        dict(
+            type="capabilitiesChanged",
+            hubProtocol=version,
+            instanceId=HELLO["instanceId"],
+            generation=generation,
+            registryRevision=revision,
+        )
+    )
+
+
+async def _answer_snapshot(ws, request, revision, capabilities):
+    await ws.send(
+        json.dumps(
+            dict(
+                type="snapshotResult",
+                hubProtocol=2,
+                instanceId=request["instanceId"],
+                generation=request["generation"],
+                requestId=request["requestId"],
+                registryRevision=revision,
+                capabilities=capabilities,
+            )
+        )
+    )
+
+
+async def _poll(predicate, timeout=2.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        await asyncio.sleep(0.005)
+    return predicate()
+
 
 PYTHON_SOURCE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -514,11 +554,27 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
                 self.assertGreater(new, old)
 
     async def test_wrong_version_path_and_oversize(self):
+        # Spec evolution (R009-BF012 transitional dual-version set {1, 2}):
+        # the unsupported-version rejection keeps its exact strength via an
+        # out-of-set integer (v3), and both supported versions now handshake
+        # with welcome echoing the pinned version. The v2-only flip and the
+        # terminal mixed-version matrix belong to BF013.
         async with connect(self.url + "/app") as ws:
-            await ws.send(json.dumps(dict(HELLO, hubProtocol=2)))
+            await ws.send(json.dumps(dict(HELLO, hubProtocol=3)))
             with self.assertRaises(ConnectionClosed):
                 await ws.recv()
             self.assertEqual(ws.close_reason, "protocol_incompatible")
+        for version in (1, 2):
+            with self.subTest(version=version):
+                async with connect(self.url + "/app") as ws:
+                    await ws.send(json.dumps(dict(HELLO, hubProtocol=version)))
+                    welcome = json.loads(await ws.recv())
+                    self.assertEqual(welcome["type"], "welcome")
+                    self.assertEqual(welcome["hubProtocol"], version)
+                    if version == 2:
+                        request = json.loads(await asyncio.wait_for(ws.recv(), 0.5))
+                        self.assertEqual(request["type"], "snapshot")
+                        self.assertEqual(request["hubProtocol"], 2)
         async with connect(self.url + "/unknown") as ws:
             with self.assertRaises(ConnectionClosed):
                 await ws.recv()
@@ -621,6 +677,358 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
                 await asyncio.wait_for(task, 2)
             self.assertEqual(raised.exception.code, "connection_lost")
             self.assertFalse(self.hub.subscriptions)
+
+    async def test_unsupported_version_rejected_stably_and_dual_handshake(self):
+        instance = HELLO["instanceId"]
+        # Rejection is stable: repeated attempts meet the same close and no
+        # state accumulates anywhere (registry, pending, connection map).
+        for attempt in (1, 2):
+            with self.subTest(attempt=attempt):
+                async with connect(self.url + "/app") as ws:
+                    await ws.send(json.dumps(dict(HELLO, hubProtocol=3)))
+                    with self.assertRaises(ConnectionClosed):
+                        await ws.recv()
+                    self.assertEqual(ws.close_code, 1008)
+                    self.assertEqual(ws.close_reason, "protocol_incompatible")
+        self.assertNotIn(instance, self.hub.registry.entries)
+        self.assertFalse(self.hub.expected)
+        self.assertTrue(await _poll(lambda: not self.hub._connections))
+        # Non-integer versions are illegal frames at the BF002 decode layer;
+        # appendix H.2 maps both codes to the same "close the connection" row.
+        for bad in ("2", 1.5, True, None):
+            with self.subTest(bad=bad):
+                async with connect(self.url + "/app") as ws:
+                    await ws.send(json.dumps(dict(HELLO, hubProtocol=bad)))
+                    with self.assertRaises(ConnectionClosed):
+                        await ws.recv()
+                    self.assertEqual(ws.close_code, 1008)
+                    self.assertEqual(ws.close_reason, "invalid_frame")
+        self.assertNotIn(instance, self.hub.registry.entries)
+        # Both transitional versions handshake; welcome echoes the pin, and
+        # only the v2 pin produces the self-started snapshot request.
+        for version in (1, 2):
+            with self.subTest(version=version):
+                async with connect(self.url + "/app") as ws:
+                    await ws.send(json.dumps(dict(HELLO, hubProtocol=version)))
+                    welcome = json.loads(await ws.recv())
+                    self.assertEqual(welcome["type"], "welcome")
+                    self.assertEqual(welcome["hubProtocol"], version)
+                    if version == 2:
+                        request = json.loads(await asyncio.wait_for(ws.recv(), 0.5))
+                        self.assertEqual(request["type"], "snapshot")
+                    else:
+                        with self.assertRaises(asyncio.TimeoutError):
+                            await asyncio.wait_for(ws.recv(), 0.03)
+        # A controlled accepted set keeps the v1-only contract injectable.
+        v1hub = HubServer(protocol_versions=(1,), hello_timeout=0.5)
+        v1server = await v1hub.start("127.0.0.1", 0)
+        try:
+            port = v1server.sockets[0].getsockname()[1]
+            async with connect(f"ws://127.0.0.1:{port}/app") as ws:
+                await ws.send(json.dumps(HELLO_V2))
+                with self.assertRaises(ConnectionClosed):
+                    await ws.recv()
+                self.assertEqual(ws.close_reason, "protocol_incompatible")
+        finally:
+            v1server.close()
+            await v1server.wait_closed()
+        for bad_set in ((), (3,), (1, 3), (True,)):
+            with self.subTest(bad_set=bad_set):
+                with self.assertRaises(ValueError):
+                    HubServer(protocol_versions=bad_set)
+
+    async def test_v2_change_frame_routes_to_current_synchronizer(self):
+        instance = HELLO["instanceId"]
+        caps = [{"id": "cap", "scope": "app", "resources": [], "commands": []}]
+        async with connect(self.url + "/app") as ws:
+            await ws.send(json.dumps(HELLO_V2))
+            # First inbound frame is welcome: nothing is emitted before it.
+            welcome = json.loads(await ws.recv())
+            self.assertEqual(welcome["hubProtocol"], 2)
+            generation = welcome["generation"]
+            # New-generation self-start: exactly one snapshot request arrives
+            # with no event at all, never before welcome (recv order above).
+            first = json.loads(await asyncio.wait_for(ws.recv(), 0.5))
+            self.assertEqual(first["type"], "snapshot")
+            self.assertEqual(first["hubProtocol"], 2)
+            self.assertEqual(first["instanceId"], instance)
+            self.assertEqual(first["generation"], generation)
+            sync = self.hub.registry.sync_state(instance)
+            self.assertEqual((sync.observed_revision, sync.event_watermark), (0, -1))
+            self.assertTrue(sync.refresh_inflight)
+            base_ticket = sync.refresh_ticket
+            # Revision 0 is a legal first signal (the watermark starts at -1).
+            await ws.send(_changed(generation, 0))
+            await _answer_snapshot(ws, first, 0, caps)
+            second = json.loads(await asyncio.wait_for(ws.recv(), 0.5))
+            self.assertEqual(second["type"], "snapshot")
+            sync = self.hub.registry.sync_state(instance)
+            self.assertEqual(sync.committed_revision, 0)
+            self.assertEqual(sync.event_watermark, 0)
+            self.assertTrue(sync.valid)
+            self.assertTrue(sync.notification_pending)
+            # A newer event invalidates the view; a lagging snapshot is
+            # dropped and re-fetched (one wire request per armed flight).
+            await ws.send(_changed(generation, 5))
+            await _answer_snapshot(ws, second, 3, caps)
+            third = json.loads(await asyncio.wait_for(ws.recv(), 0.5))
+            self.assertEqual(third["type"], "snapshot")
+            sync = self.hub.registry.sync_state(instance)
+            self.assertEqual(sync.observed_revision, 5)
+            self.assertEqual(sync.event_watermark, 5)
+            self.assertEqual(sync.committed_revision, 0)
+            self.assertEqual(sync.refresh_ticket, base_ticket + 2)
+            # Converging commit; the event watermark and pending signal stay.
+            await _answer_snapshot(ws, third, 5, caps)
+            self.assertTrue(
+                await _poll(
+                    lambda: self.hub.registry.sync_state(instance).committed_revision == 5
+                )
+            )
+            sync = self.hub.registry.sync_state(instance)
+            self.assertEqual((sync.observed_revision, sync.event_watermark), (5, 5))
+            self.assertTrue(sync.valid)
+            self.assertTrue(sync.notification_pending)
+            self.assertEqual(self.hub.registry.sync_read(instance), (5, caps))
+            # Safe-integer upper bound is a legal wiring-face signal.
+            await ws.send(_changed(generation, MAX_SAFE_INTEGER))
+            top = json.loads(await asyncio.wait_for(ws.recv(), 0.5))
+            await _answer_snapshot(ws, top, MAX_SAFE_INTEGER, caps)
+            self.assertTrue(
+                await _poll(
+                    lambda: self.hub.registry.sync_state(instance).committed_revision
+                    == MAX_SAFE_INTEGER
+                )
+            )
+            # Duplicate/lagging signals are idempotent: no new wire request.
+            ticket = self.hub.registry.sync_state(instance).refresh_ticket
+            await ws.send(_changed(generation, 3))
+            with self.assertRaises(asyncio.TimeoutError):
+                await asyncio.wait_for(ws.recv(), 0.05)
+            sync = self.hub.registry.sync_state(instance)
+            self.assertEqual(sync.refresh_ticket, ticket)
+            self.assertEqual(sync.event_watermark, MAX_SAFE_INTEGER)
+
+    async def test_version_pinning_mismatch_and_v1_form_closing(self):
+        async with connect(self.url + "/app") as ws:
+            await ws.send(json.dumps(HELLO))
+            welcome = json.loads(await ws.recv())
+            base = dict(instanceId=HELLO["instanceId"], generation=welcome["generation"])
+            # A v1-pinned connection cannot send v2-versioned frames.
+            await ws.send(
+                json.dumps(
+                    dict(base, type="response", hubProtocol=2, requestId="x", status=200, body={})
+                )
+            )
+            with self.assertRaises(ConnectionClosed):
+                await ws.recv()
+            self.assertEqual(ws.close_code, 1008)
+            self.assertEqual(ws.close_reason, "protocol_incompatible")
+        async with connect(self.url + "/app") as ws:
+            await ws.send(json.dumps(HELLO_V2))
+            welcome = json.loads(await ws.recv())
+            await asyncio.wait_for(ws.recv(), 0.5)  # drain the self-start request
+            base = dict(instanceId=HELLO["instanceId"], generation=welcome["generation"])
+            # ...and a v2-pinned connection cannot send v1-versioned frames.
+            await ws.send(
+                json.dumps(
+                    dict(base, type="response", hubProtocol=1, requestId="x", status=200, body={})
+                )
+            )
+            with self.assertRaises(ConnectionClosed):
+                await ws.recv()
+            self.assertEqual(ws.close_reason, "protocol_incompatible")
+        async with connect(self.url + "/app") as ws:
+            await ws.send(json.dumps(HELLO))
+            welcome = json.loads(await ws.recv())
+            # capabilitiesChanged in v1 form does not exist in the v1 table.
+            await ws.send(_changed(welcome["generation"], 1, version=1))
+            with self.assertRaises(ConnectionClosed):
+                await ws.recv()
+            self.assertEqual(ws.close_reason, "invalid_frame")
+        async with connect(self.url + "/app") as ws:
+            await ws.send(json.dumps(HELLO_V2))
+            welcome = json.loads(await ws.recv())
+            await asyncio.wait_for(ws.recv(), 0.5)
+            # Exact five-field shape at the wiring face: an extra field closes.
+            await ws.send(
+                json.dumps(
+                    dict(
+                        type="capabilitiesChanged",
+                        hubProtocol=2,
+                        instanceId=HELLO["instanceId"],
+                        generation=welcome["generation"],
+                        registryRevision=1,
+                        unexpected=1,
+                    )
+                )
+            )
+            with self.assertRaises(ConnectionClosed):
+                await ws.recv()
+            self.assertEqual(ws.close_reason, "invalid_frame")
+
+    async def test_stale_socket_and_wrong_generation_do_not_write(self):
+        instance = HELLO["instanceId"]
+        async with connect(self.url + "/app") as old:
+            await old.send(json.dumps(HELLO_V2))
+            old_generation = json.loads(await old.recv())["generation"]
+            await asyncio.wait_for(old.recv(), 0.5)  # old self-start request
+            old_server_socket = self.hub.registry.entries[instance].connection
+            async with connect(self.url + "/app") as new:
+                await new.send(json.dumps(HELLO_V2))
+                new_welcome = json.loads(await new.recv())
+                new_generation = new_welcome["generation"]
+                self.assertGreater(new_generation, old_generation)
+                with self.assertRaises(ConnectionClosed):
+                    await asyncio.wait_for(old.recv(), 0.5)
+                self.assertEqual(old.close_reason, "replaced")
+                # The replaced socket leaves the connection map with its
+                # handle, and its late signals cannot write into the new
+                # generation (registry current-entry recheck over the real
+                # socket object returns stale).
+                self.assertTrue(
+                    await _poll(lambda: old_server_socket not in self.hub._connections)
+                )
+                self.assertEqual(
+                    self.hub.registry.sync_event(instance, old_generation, old_server_socket, 9),
+                    "stale",
+                )
+                sync = self.hub.registry.sync_state(instance)
+                self.assertEqual(
+                    (sync.observed_revision, sync.event_watermark, sync.committed_revision),
+                    (0, -1, 0),
+                )
+                self.assertFalse(sync.valid)
+                # The new generation self-started from zero on the new socket.
+                self.assertTrue(sync.refresh_inflight)
+                request = json.loads(await asyncio.wait_for(new.recv(), 0.5))
+                self.assertEqual(request["type"], "snapshot")
+                self.assertEqual(request["generation"], new_generation)
+                # An active connection carrying the wrong generation hits the
+                # frame-loop identity guard: invalid_frame, closed, detached.
+                await new.send(_changed(old_generation, 4))
+                with self.assertRaises(ConnectionClosed):
+                    await new.recv()
+                self.assertEqual(new.close_reason, "invalid_frame")
+                self.assertTrue(await _poll(lambda: not self.hub._connections))
+
+    async def test_refresh_busy_fails_explicitly_and_next_signal_recovers(self):
+        registry = InstanceRegistry(max_inflight=1, timeout=5, offline_after=0.5)
+        hub = HubServer(
+            registry=registry, hello_timeout=0.5, ping_interval=0.05, pong_timeout=0.5
+        )
+        server = await hub.start("127.0.0.1", 0)
+        try:
+            url = "ws://127.0.0.1:" + str(server.sockets[0].getsockname()[1])
+            async with connect(url + "/app") as ws:
+                await ws.send(json.dumps(HELLO_V2))
+                generation = json.loads(await ws.recv())["generation"]
+                instance = HELLO["instanceId"]
+                first = json.loads(await asyncio.wait_for(ws.recv(), 0.5))
+                await _answer_snapshot(ws, first, 1, [])
+                self.assertTrue(
+                    await _poll(lambda: not hub.registry.sync_state(instance).refresh_inflight)
+                )
+                self.assertEqual(hub.registry.sync_read(instance), (1, []))
+                # An unrelated live query parks the only in-flight slot.
+                parked = asyncio.create_task(hub.request(instance, {"type": "snapshot"}))
+                parked_req = json.loads(await asyncio.wait_for(ws.recv(), 0.5))
+                # The next signal arms a refresh whose send hits the bounded
+                # in-flight limit: busy closes through the failure branch.
+                await ws.send(_changed(generation, 5))
+                self.assertTrue(
+                    await _poll(
+                        lambda: not hub.registry.sync_state(instance).refresh_inflight
+                        and not hub.registry.sync_state(instance).valid
+                    )
+                )
+                with self.assertRaises(SyncError) as raised:
+                    hub.registry.sync_read(instance)
+                self.assertEqual(raised.exception.code, "unavailable")
+                # busy is a load condition, not a protocol fault: the
+                # connection itself stays open and healthy.
+                with self.assertRaises(asyncio.TimeoutError):
+                    await asyncio.wait_for(ws.recv(), 0.05)
+                # Freeing the slot plus the next signal recovers the view.
+                await _answer_snapshot(ws, parked_req, 1, [])
+                self.assertEqual(
+                    (await asyncio.wait_for(parked, 0.5))["type"], "snapshotResult"
+                )
+                await ws.send(_changed(generation, 7))
+                request = json.loads(await asyncio.wait_for(ws.recv(), 0.5))
+                self.assertEqual(request["type"], "snapshot")
+                caps7 = [{"id": "cap7", "scope": "app", "resources": [], "commands": []}]
+                await _answer_snapshot(ws, request, 7, caps7)
+                self.assertTrue(await _poll(lambda: hub.registry.sync_state(instance).valid))
+                self.assertEqual(hub.registry.sync_read(instance), (7, caps7))
+        finally:
+            server.close()
+            await server.wait_closed()
+
+    async def test_write_failure_closes_connection_and_reconnect_recovers(self):
+        registry = InstanceRegistry(timeout=0.25, offline_after=0.5)
+        hub = HubServer(
+            registry=registry, hello_timeout=0.5, ping_interval=0.05, pong_timeout=0.5
+        )
+        server = await hub.start("127.0.0.1", 0)
+        try:
+            url = "ws://127.0.0.1:" + str(server.sockets[0].getsockname()[1])
+            # An unrelated instance stays healthy across both failure forms.
+            other = "b" * 32
+            caps_b = [{"id": "capB", "scope": "app", "resources": [], "commands": []}]
+            async with connect(url + "/app") as b:
+                await b.send(json.dumps(dict(HELLO_V2, instanceId=other)))
+                json.loads(await b.recv())  # welcome
+                b_first = json.loads(await asyncio.wait_for(b.recv(), 0.5))
+                await _answer_snapshot(b, b_first, 2, caps_b)
+                instance = HELLO["instanceId"]
+                # Form 1: a silent peer lets the in-flight refresh time out —
+                # the failure branch sync-fails and closes that connection.
+                async with connect(url + "/app") as ws:
+                    await ws.send(json.dumps(HELLO_V2))
+                    welcome = json.loads(await ws.recv())
+                    old_generation = welcome["generation"]
+                    request = json.loads(await asyncio.wait_for(ws.recv(), 0.5))
+                    self.assertEqual(request["type"], "snapshot")
+                    with self.assertRaises(ConnectionClosed):
+                        await asyncio.wait_for(ws.recv(), 2)
+                    self.assertEqual(ws.close_code, 1001)
+                    self.assertEqual(ws.close_reason, "refresh failed")
+                    self.assertTrue(
+                        await _poll(lambda: hub.registry.sync_state(instance) is None)
+                    )
+                    self.assertFalse(hub.expected)
+                # Form 2: abrupt peer death fails the outbound write; the
+                # connection detaches without touching the other instance.
+                third = "c" * 32
+                async with connect(url + "/app") as ws:
+                    await ws.send(json.dumps(dict(HELLO_V2, instanceId=third)))
+                    json.loads(await ws.recv())  # welcome
+                    ws.transport.abort()
+                    self.assertTrue(
+                        await _poll(
+                            lambda: hub.registry.entries.get(third) is None
+                            or not hub.registry.entries.get(third).connected
+                        )
+                    )
+                    self.assertFalse(hub.expected)
+                # Reconnect: a fresh generation self-starts and converges.
+                async with connect(url + "/app") as ws:
+                    await ws.send(json.dumps(HELLO_V2))
+                    welcome = json.loads(await ws.recv())
+                    self.assertGreater(welcome["generation"], old_generation)
+                    request = json.loads(await asyncio.wait_for(ws.recv(), 0.5))
+                    caps9 = [{"id": "cap9", "scope": "app", "resources": [], "commands": []}]
+                    await _answer_snapshot(ws, request, 9, caps9)
+                    self.assertTrue(
+                        await _poll(lambda: hub.registry.sync_state(instance).valid)
+                    )
+                    self.assertEqual(hub.registry.sync_read(instance), (9, caps9))
+                # Instance B was never affected by either failure form.
+                self.assertEqual(hub.registry.sync_read(other), (2, caps_b))
+        finally:
+            server.close()
+            await server.wait_closed()
 
 
 class ServeHubInjectionTest(unittest.IsolatedAsyncioTestCase):

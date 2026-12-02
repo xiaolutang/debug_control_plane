@@ -9,7 +9,14 @@ import sys
 from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
-from .protocol import MAX_FRAME_BYTES, FrameError, decode_frame, encode_frame
+from .protocol import (
+    MAX_FRAME_BYTES,
+    FrameError,
+    _accepted_versions,
+    decode_capabilities_changed,
+    decode_frame,
+    encode_frame,
+)
 from .registry import InstanceRegistry, RegistryError
 
 
@@ -22,6 +29,7 @@ class HubServer:
         hello_timeout=5,
         ping_interval=10,
         pong_timeout=30,
+        protocol_versions=(1, 2),
     ):
         if (
             min(hello_timeout, ping_interval, pong_timeout) <= 0
@@ -29,6 +37,10 @@ class HubServer:
             or max_frame_bytes < 1
         ):
             raise ValueError("invalid limits")
+        # Transitional dual version set {1, 2} (appendix I): every connection
+        # pins its hello version for its whole lifetime. The atomical v2-only
+        # flip of this default belongs to BF013.
+        self.protocol_versions = _accepted_versions(protocol_versions)
         self.registry = registry or InstanceRegistry(offline_after=pong_timeout)
         self.subscriptions = {}
         self.expected = {}
@@ -38,6 +50,10 @@ class HubServer:
         self.hello_timeout = hello_timeout
         self.ping_interval = ping_interval
         self.pong_timeout = pong_timeout
+        # connection -> (identity, generation, pinned protocol version)
+        self._connections = {}
+        # (identity, generation) -> refresh ticket already sent on the wire
+        self._refresh_wired = {}
 
     async def start(self, host="0.0.0.0", port=18080):
         return await serve(
@@ -63,11 +79,17 @@ class HubServer:
             return
         identity = None
         generation = None
+        version = None
         try:
             raw = await asyncio.wait_for(socket.recv(), self.hello_timeout)
-            frame = decode_frame(raw, max_frame_bytes=self.max_frame_bytes)
+            frame = decode_frame(
+                raw,
+                max_frame_bytes=self.max_frame_bytes,
+                protocol_versions=self.protocol_versions,
+            )
             if frame["type"] != "hello":
                 raise FrameError("invalid_frame")
+            version = frame["hubProtocol"]
             identity = frame["instanceId"]
             device = (frame["deviceId"], frame["appId"])
             previous = self.registry.entries.get(identity)
@@ -84,27 +106,55 @@ class HubServer:
             if not self.registry._current(identity, generation, socket):
                 await socket.close(code=1001, reason="replaced")
                 return
+            # Per-connection version pin (appendix I.1, no silent downgrade):
+            # every outbound frame on this socket carries `version`, and any
+            # inbound frame carrying another version is a protocol error.
+            self._connections[socket] = (identity, generation, version)
+            if version == 2:
+                sync = self.registry.sync_state(identity)
+                if sync is not None:
+                    def start_refresh():
+                        self._start_refresh(identity, generation)
+
+                    sync.on_refresh = start_refresh
             await socket.send(
                 encode_frame(
                     {
                         "type": "welcome",
-                        "hubProtocol": 1,
+                        "hubProtocol": version,
                         "instanceId": identity,
                         "generation": generation,
                     },
                     max_frame_bytes=self.max_frame_bytes,
+                    protocol_versions=self.protocol_versions,
                 )
             )
             if not self.registry.activate(identity, generation, socket):
                 await socket.close(code=1001, reason="replaced")
                 return
+            if version == 2:
+                sync = self.registry.sync_state(identity)
+                if sync is not None and sync.refresh_inflight:
+                    # CapabilitySync.__post_init__ self-started a full refresh
+                    # before the callback slot existed (BF007); wire it now —
+                    # after welcome, so the first snapshot request never
+                    # reaches the peer before welcome does.
+                    self._start_refresh(identity, generation)
             heartbeat = asyncio.create_task(self._heartbeat(socket, identity, generation))
             try:
                 async for raw in socket:
-                    frame = decode_frame(raw, max_frame_bytes=self.max_frame_bytes)
+                    frame = decode_frame(
+                        raw,
+                        max_frame_bytes=self.max_frame_bytes,
+                        protocol_versions=self.protocol_versions,
+                    )
+                    if frame.get("hubProtocol") != version:
+                        raise FrameError("protocol_incompatible")
                     if frame.get("instanceId") != identity or frame.get("generation") != generation:
                         raise FrameError("invalid_frame")
-                    if frame["type"] in ("response", "snapshotResult"):
+                    if frame["type"] == "capabilitiesChanged":
+                        await self.on_capabilities_changed(socket, frame)
+                    elif frame["type"] in ("response", "snapshotResult"):
                         pending_key = (identity, generation, frame["requestId"])
                         if self.expected.get(pending_key) == frame["type"]:
                             self.registry.resolve(
@@ -143,7 +193,9 @@ class HubServer:
         except ConnectionClosed:
             pass
         finally:
+            self._connections.pop(socket, None)
             if identity is not None and generation is not None:
+                self._refresh_wired.pop((identity, generation), None)
                 self.registry.detach(identity, generation, socket)
                 for state in list(self.subscriptions.values()):
                     if (
@@ -152,6 +204,73 @@ class HubServer:
                         and state["socket"] is socket
                     ):
                         state["closed"].set()
+
+    def _pinned_version(self, socket):
+        # Sockets registered outside handle() (tests attach fakes straight to
+        # the registry) keep the v1 wire form; real connections carry their pin.
+        pinned = self._connections.get(socket)
+        return pinned[2] if pinned is not None else 1
+
+    def _start_refresh(self, identity, generation):
+        """Wire one armed refresh flight: ticket-accounted, never duplicated."""
+        sync = self.registry.sync_state(identity)
+        if sync is None or sync.generation != generation:
+            return
+        key = (identity, generation)
+        if self._refresh_wired.get(key) == sync.refresh_ticket:
+            return
+        self._refresh_wired[key] = sync.refresh_ticket
+        asyncio.create_task(self._send_refresh(identity, generation))
+
+    async def _send_refresh(self, identity, generation):
+        """Fetch one full snapshot for the current generation and commit it
+        through the synchronizer barrier; a failed send closes the failure
+        branch (sync_fail, explicitly unavailable) and — for transport loss —
+        the connection itself."""
+        try:
+            entry = self.registry.entries.get(identity)
+            if entry is None or not entry.connected or entry.generation != generation:
+                return
+            result = await self.request(identity, {"type": "snapshot"})
+            entry = self.registry.entries.get(identity)
+            if entry is not None and entry.connected and entry.generation == generation:
+                # No await between the recheck and the barrier commit.
+                self.registry.sync_snapshot(
+                    identity,
+                    generation,
+                    entry.connection,
+                    result["registryRevision"],
+                    result["capabilities"],
+                )
+        except RegistryError as exc:
+            entry = self.registry.entries.get(identity)
+            if entry is not None and entry.connected and entry.generation == generation:
+                # Fail the current generation before any detach so reads are
+                # explicitly unavailable instead of serving the last cache.
+                self.registry.sync_fail(identity, generation, entry.connection)
+                if exc.code in ("connection_lost", "request_timeout"):
+                    try:
+                        await entry.connection.close(code=1001, reason="refresh failed")
+                    except ConnectionClosed:
+                        pass
+
+    async def on_capabilities_changed(self, connection, message):
+        """Route one capabilitiesChanged invalidation signal (appendix I.2).
+
+        Only a legal five-field v2 frame from the v2-pinned current connection
+        reaches the per-instance synchronizer; decode_capabilities_changed
+        enforces the exact shape and the safe-integer revision range, and the
+        closed sync_event outcomes {applied, duplicate, stale} all stay on the
+        connection (stale/duplicate never write, by BF007 semantics).
+        """
+        pinned = self._connections.get(connection)
+        if pinned is None:
+            return
+        identity, generation, version = pinned
+        if version != 2:
+            raise FrameError("invalid_frame")
+        frame = decode_capabilities_changed(message)
+        self.registry.sync_event(identity, generation, connection, frame["registryRevision"])
 
     async def request(self, instance, fields):
         return await self._request_registered(instance, fields, self.registry.begin(instance))
@@ -178,12 +297,16 @@ class HubServer:
                 requestId=request_id,
                 instanceId=instance,
                 generation=generation,
-                hubProtocol=1,
+                hubProtocol=self._pinned_version(socket),
             )
             expected = {"request": "response", "snapshot": "snapshotResult"}.get(frame.get("type"))
             if expected is None:
                 raise ValueError("unsupported request type")
-            raw = encode_frame(frame, max_frame_bytes=self.max_frame_bytes)
+            raw = encode_frame(
+                frame,
+                max_frame_bytes=self.max_frame_bytes,
+                protocol_versions=self.protocol_versions,
+            )
             self.expected[key] = expected
             send = asyncio.create_task(socket.send(raw))
             try:
@@ -241,13 +364,14 @@ class HubServer:
             return encode_frame(
                 dict(
                     type=kind,
-                    hubProtocol=1,
+                    hubProtocol=self._pinned_version(socket),
                     instanceId=instance,
                     generation=generation,
                     subscriptionId=key,
                     **kw,
                 ),
                 max_frame_bytes=self.max_frame_bytes,
+                protocol_versions=self.protocol_versions,
             )
 
         try:

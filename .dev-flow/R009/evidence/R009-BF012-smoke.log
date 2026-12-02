@@ -1,0 +1,12 @@
+# R009-BF012 smoke（真实 socket 闭环）
+# 入口: PYTHONPATH=python python3 /tmp/r009_bf012_smoke.py （仓库根执行; 脚本为最小真实闭环驱动，输出逐行见下）
+# 2026-12-02 simplify 轮重跑（server.py 空行收敛后，行为零变更，结果与实现轮一致）
+v3 hello rejected: close_code=1008 reason=protocol_incompatible
+registry entries after v3 rejection: []
+v1 welcome: hubProtocol=1 generation=1
+v2 welcome: hubProtocol=2 generation=2
+self-start snapshot: type=snapshot hubProtocol=2 (after welcome, no event needed)
+self-start committed: committed=1 valid=True
+event-triggered snapshot: type=snapshot hubProtocol=2
+sync committed: committed=4 observed=4 watermark=4 valid=True pending=True
+exit_code=0
