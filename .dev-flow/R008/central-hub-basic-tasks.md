@@ -954,7 +954,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
   ```
 - 改动理由/上下文：实现来源功能节点，接口及失败边界以已审查 design 和 test 设计为准，保持可独立验证。
 
-## R008-BF017：ci/ci-check-all.sh — 纳入 R008 真实跨栈验证并将原先会覆盖/删除工作区 pubspec_overrides.yaml 的 plugin 测试步骤改为 BF027 隔离 helper；保留真实 Android plugin 本地 Kotlin composite 构建和设备验收证据 `⬜ 待处理`
+## R008-BF017：ci/ci-check-all.sh — 纳入 R008 真实跨栈验证并将原先会覆盖/删除工作区 pubspec_overrides.yaml 的 plugin 测试步骤改为 BF027 隔离 helper；保留真实 Android plugin 本地 Kotlin composite 构建和设备验收证据 `✅ 已完成`
 
 - 文件: `ci/ci-check-all.sh`
 - 改动类型: 修改
@@ -965,7 +965,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF101", "BF102", "BF104", "BF203", "BF204", "BF305"]
 - sourceSlices: ["S01-connection", "S02-mcp", "S03-migration"]
 - sourceDesigns: [".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md", ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"]
