@@ -920,7 +920,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
   ```
 - 改动理由/上下文：实现来源功能节点，接口及失败边界以已审查 design 和 test 设计为准，保持可独立验证。
 
-## R008-BF016：ci/r008-hub-e2e.sh — 创建跨栈真实 hub 协调与 task 专属 integration.cross_stack override；中心 --port 0，Kotlin/JVM 与 Flutter Android 原生 driver 接同一中心，双 MCP 会话、真实 provider/handler 与故障控制；正式日志直接运行 ci/r008-hub-e2e.sh 而非等待 BF017 `⬜ 待处理`
+## R008-BF016：ci/r008-hub-e2e.sh — 创建跨栈真实 hub 协调与 task 专属 integration.cross_stack override；中心 --port 0，Kotlin/JVM 与 Flutter Android 原生 driver 接同一中心，双 MCP 会话、真实 provider/handler 与故障控制；正式日志直接运行 ci/r008-hub-e2e.sh 而非等待 BF017 `✅ 已完成`
 
 - 文件: `ci/r008-hub-e2e.sh` + `python/tests/test_r008_hub_e2e.py` + `.dev-flow/R008/test-overrides/R008-BF016/integration-cross_stack.sh`
 - 改动类型: 新建
@@ -931,7 +931,7 @@ BF018 当前仍为 in_progress，旧 attempt 的计时与独立评估证据只�
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF101", "BF102", "BF103", "BF104", "BF105", "BF106", "BF201", "BF202", "BF203", "BF204", "BF301", "BF302", "BF303", "BF304", "BF305"]
 - sourceSlices: ["S01-connection", "S02-mcp", "S03-migration"]
 - sourceDesigns: [".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md", ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"]
