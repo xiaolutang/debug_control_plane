@@ -1,0 +1,88 @@
+---
+type: test-log
+task_id: R009-BF005
+layer: unit
+domain: android
+run_at: 2026-12-02T15:08:00Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R009-BF005 (unit.android)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.unit.android
+
+## Test Command Source
+- path: project_capabilities.tests.unit.android
+- command: ./gradlew build
+
+## Setup
+- command: （跳过）
+- exit: N/A
+
+## Test
+- command: ./gradlew build
+- exit: 0
+- passed: 178
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+
+SseAndRoutingIntegrationTest > sse_scopedUnregisterCleansOnlyTargetSubscriptionAndEmitsScopeChanged PASSED
+
+SseAndRoutingIntegrationTest > state_returnsFlatAggregationNoOk STANDARD_ERROR
+    12月 02, 2026 11:08:11 下午 fi.iki.elonen.NanoHTTPD$Response send
+    严重: Could not send response to the client
+    java.net.SocketException: Broken pipe
+    	at java.base/sun.nio.ch.NioSocketImpl.implWrite(NioSocketImpl.java:425)
+    	at java.base/sun.nio.ch.NioSocketImpl.write(NioSocketImpl.java:445)
+    	at java.base/sun.nio.ch.NioSocketImpl$2.write(NioSocketImpl.java:831)
+    	at java.base/java.net.Socket$SocketOutputStream.write(Socket.java:1035)
+    	at java.base/java.io.OutputStream.write(OutputStream.java:127)
+    	at fi.iki.elonen.NanoHTTPD$Response$ChunkedOutputStream.finish(NanoHTTPD.java:1448)
+    	at fi.iki.elonen.NanoHTTPD$Response.sendBodyWithCorrectTransferAndEncoding(NanoHTTPD.java:1655)
+    	at fi.iki.elonen.NanoHTTPD$Response.send(NanoHTTPD.java:1624)
+    	at fi.iki.elonen.NanoHTTPD$HTTPSession.execute(NanoHTTPD.java:957)
+    	at fi.iki.elonen.NanoHTTPD$ClientHandler.run(NanoHTTPD.java:192)
+    	at java.base/java.lang.Thread.run(Thread.java:840)
+
+
+SseAndRoutingIntegrationTest > state_returnsFlatAggregationNoOk PASSED
+
+SseAndRoutingIntegrationTest > sse_connectionPersistsAcrossBroadcasts PASSED
+
+SseAndRoutingIntegrationTest > events_overHttpIsSseNotIntrospectionFallback PASSED
+
+SseAndRoutingIntegrationTest > sse_bareEventsConnectWithoutAuthorization PASSED
+
+SseAndRoutingIntegrationTest > routing_literalProfileList PASSED
+
+SseAndRoutingIntegrationTest > routing_multiSegmentWithTwoPlaceholders PASSED
+
+SseAndRoutingIntegrationTest > hello_returnsProtocolVersionAndRegisteredCapabilities PASSED
+
+SseAndRoutingIntegrationTest > routing_singleSegmentPlaceholderExtractsId PASSED
+
+UriProbeTest > queryParameters_doNotPollutePathRouting PASSED
+
+UriProbeTest > trailingSlash_systemRouteEquivalent PASSED
+
+UriProbeTest > percentEncodedSegment_decodedBeforeMatch PASSED
+
+UriProbeTest > trailingSlash_capabilityRouteEquivalent PASSED
+178 passed, 0 failed, 0 skipped
+
+> Task :kotlin:check
+> Task :kotlin:build
+
+BUILD SUCCESSFUL in 11s
+7 actionable tasks: 3 executed, 4 up-to-date
+```

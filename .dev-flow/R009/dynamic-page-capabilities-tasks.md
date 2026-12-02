@@ -163,7 +163,7 @@ contextMdPaths: [".dev-flow/architecture.md", ".dev-flow/R009/analysis/manifest.
 - 执行与测试入口: override 使用 R008 隔离 helper 和对应实际测试套件，不将 Python 或 mock 冒充原生设备验收。；unit-flutter.sh 调用 R008 ci/r008-local-flutter-test.sh plugin 模式运行 native_hub_bridge_test.dart，验证页面桥而非 Dart socket
 - 改动理由/上下文：原生 registry 是中心能力版本的唯一生效点，Flutter Dart 不建立中心连接。
 
-## R009-BF005：kotlin/src/main/kotlin/com/pantas/debug/controlplane/HubClient.kt — Kotlin v2 观察者、同代次有界信号 outbox 和重连 `⬜ 待处理`
+## R009-BF005：kotlin/src/main/kotlin/com/pantas/debug/controlplane/HubClient.kt — Kotlin v2 观察者、同代次有界信号 outbox 和重连 `✅ 已完成`
 
 - 文件: `kotlin/src/main/kotlin/com/pantas/debug/controlplane/HubClient.kt` + `kotlin/src/test/kotlin/com/pantas/debug/controlplane/HubClientTest.kt`
 - 改动类型: 修改
@@ -174,7 +174,7 @@ contextMdPaths: [".dev-flow/architecture.md", ".dev-flow/R009/analysis/manifest.
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF205", "BF207"]
 - sourceSlices: ["S01-dynamic-capabilities"]
 - sourceDesigns: [".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-backend.md", ".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-client.md"]

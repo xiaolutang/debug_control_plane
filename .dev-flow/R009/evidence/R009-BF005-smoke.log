@@ -1,0 +1,40 @@
+# R009-BF005 smoke（合同范围内第 8 条：正式 runner unit 日志即 smoke 证据 + 一次直接执行 ./gradlew build 首用验证）
+# 日期: 2026-12-02  isolation=independent_context provider=direct_subagent subagent_role=xlfoundry-implementer
+# execution_id=xlf-subagent:R009:execute:BF005:impl:01
+
+## 1) 正式 runner（smoke 主证据）
+- 命令: bash scripts/run-tests.sh R009-BF005 unit android
+- 结果: status=pass exit=0，日志 .dev-flow/R009/evidence/R009-BF005-unit-android-test.log
+- 强制全量重跑复核: ./gradlew :kotlin:test --rerun-tasks → BUILD SUCCESSFUL，
+  178 tests / 0 failures / 0 errors（含 HubClientTest 17/17，其中 9 个 v2 新场景全过）
+
+## 2) 直接执行 ./gradlew build（首用验证，仓库根）
+$ ./gradlew build
+Configuration on demand is an incubating feature.
+> Task :kotlin:compileKotlin FROM-CACHE
+> Task :kotlin:test FROM-CACHE   （同输入缓存回放；强制重跑见上节，结果一致 178/0/0）
+> Task :kotlin:build
+BUILD SUCCESSFUL in 568ms
+exit_code=0
+
+## 3) 真实 WebSocket 场景在跑（MockWebServer withWebSocketUpgrade = 真实 ws 传输，R008 惯例）
+- v2SnapshotResponseDoesNotClearPendingSignal      场景1: 对端真实观察 snapshotResult 与 capabilitiesChanged 两帧先后序
+- v2DisconnectRecoverySnapshotFirstAndStaleRefusal 场景2: 真实断线→重连新代次 snapshot 先行；旧代次调用被拒
+- singleClientStopDoesNotAffectOtherClientOutbox   并发: A.stop() 后 B 的 capabilitiesChanged 由 B 的真实对端收到
+- v2VersionRejectionStopsRetry                     失败: 真实 close(1008, protocol_incompatible) → INCOMPATIBLE 终态无重连
+- v2Other1008CloseStillReconnects                  失败边界: 其它 1008 家族仍重连（区别于版本拒绝）
+- v2RevisionExhaustionClosesRealSocketRefusesOldOpsAndNewInstanceRecovers
+                                                   场景4: 真实提交触发耗尽，对端真实观察 socket 关闭，无重连，新实例恢复
+跨栈真实混版 smoke 归 BF010（合同划界），本任务不以 mock 传输冒充。
+
+## 4) simplify 收敛后复跑（代码收敛 3 项修复后的 smoke 同步）
+# 日期: 2026-12-02  isolation=independent_context provider=direct_subagent subagent_role=xlfoundry-simplify
+# execution_id=xlf-subagent:R009:simplify:BF005:01
+- 收敛修复（仅 2 交付文件）: HubClient.kt 移除全仓库零调用的 closeCode() 死面（识别机制保持
+  reason 通道）；HubClient.kt sendRevision 增加 v1 模式结构化拒绝（v1 无 capabilitiesChanged
+  发送面，附录 H）；HubClientTest.kt ClosingPeer 收敛为继承 Peer（去重复制粘贴）。
+- bash scripts/run-tests.sh R009-BF005 unit android → status=pass exit=0，
+  passed=178 / failed=0，0 个 FROM-CACHE 任务（真实重跑，输入已因收敛改动失效），
+  日志已刷新: .dev-flow/R009/evidence/R009-BF005-unit-android-test.log
+- 文件级复核: ./gradlew :kotlin:test --tests com.pantas.debug.controlplane.HubClientTest
+  → BUILD SUCCESSFUL，17/17 PASSED（8 既有 + 9 v2 新场景；v1 两重连锚定测试零改动通过）

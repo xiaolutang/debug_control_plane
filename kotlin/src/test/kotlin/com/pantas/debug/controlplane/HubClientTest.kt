@@ -48,14 +48,19 @@ class HubClientTest {
         assertEquals(0, attempts)
     }
 
-    private class Peer : WebSocketListener() {
+    private interface WsPeer {
+        suspend fun send(frame: JSONObject)
+        suspend fun next(type: String): JSONObject
+    }
+
+    private open class Peer : WebSocketListener(), WsPeer {
         val frames = Channel<JSONObject>(Channel.UNLIMITED)
         private val opened = CompletableDeferred<WebSocket>()
         override fun onOpen(webSocket: WebSocket, response: Response) { opened.complete(webSocket) }
         override fun onMessage(webSocket: WebSocket, text: String) { frames.trySend(JSONObject(text)) }
-        suspend fun send(frame: JSONObject) { assertTrue(opened.await().send(frame.toString())) }
+        override suspend fun send(frame: JSONObject) { assertTrue(opened.await().send(frame.toString())) }
         suspend fun disconnect() { assertTrue(opened.await().close(1000, "fixture disconnect")) }
-        suspend fun next(type: String): JSONObject = withTimeout(5000) {
+        override suspend fun next(type: String): JSONObject = withTimeout(5000) {
             frames.receive().also { assertEquals(type, it.getString("type")) }
         }
     }
@@ -431,5 +436,433 @@ class HubClientTest {
         assertSame(failure, assertThrows(IllegalStateException::class.java) {
             HubProcessIdentity.generate { throw failure }
         })
+    }
+
+    // -------------------------------------------------------------------------
+    // R009-BF005: v2 observer, bounded same-generation outbox, reconnect
+    // -------------------------------------------------------------------------
+
+    private fun v2frame(type: String, instance: String, generation: Long) =
+        JSONObject().put("type", type).put("hubProtocol", 2).put("instanceId", instance).put("generation", generation)
+
+    private suspend fun awaitGeneration(client: HubClient, generation: Long) = withTimeout(5000) {
+        client.state.first { it.phase == HubConnectionPhase.CONNECTED && it.generation == generation }
+    }
+
+    /** Real-ws v2 handshake incl. the hub's post-welcome snapshot request (server.py BF012 shape). */
+    private suspend fun v2Handshake(peer: WsPeer, client: HubClient, generation: Long, requestId: String = "s") {
+        val hello = peer.next("hello")
+        assertEquals(2, hello.getInt("hubProtocol"))
+        assertEquals(client.instanceId, hello.getString("instanceId"))
+        peer.send(v2frame("welcome", client.instanceId, generation))
+        awaitGeneration(client, generation)
+        peer.send(v2frame("snapshot", client.instanceId, generation).put("requestId", requestId))
+        peer.next("snapshotResult")
+    }
+
+    private fun v2Client(url: String, plane: ControlPlane?, id: String, retryMillis: Long = 1000) =
+        HubClient(config(url), OkHttpHubDialer(), id, retryMillis = retryMillis, plane = plane, protocolVersion = 2)
+
+    /** Real-ws peer that also observes the server-side socket termination (cancel/close). */
+    private class ClosingPeer : Peer() {
+        private val ended = CompletableDeferred<Unit>()
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { ended.complete(Unit) }
+        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { ended.complete(Unit) }
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { ended.complete(Unit) }
+        suspend fun awaitTermination() { withTimeout(5000) { ended.await() } }
+    }
+
+    /** Peer that rejects the handshake with a server-initiated close(code, reason). */
+    private class RejectingPeer(private val reason: String) : WebSocketListener() {
+        private val opened = CompletableDeferred<WebSocket>()
+        private val hello = CompletableDeferred<Unit>()
+        override fun onOpen(webSocket: WebSocket, response: Response) { opened.complete(webSocket) }
+        override fun onMessage(webSocket: WebSocket, text: String) { hello.complete(Unit) }
+        suspend fun reject(code: Int) { hello.await(); assertTrue(opened.await().close(code, reason)) }
+    }
+
+    /** Controlled session whose send() can be switched to failing (write-failure window orchestration). */
+    private class FailureSession(
+        private val onMessage: (HubConnection, String) -> Unit,
+        private val onEnd: (HubConnection, Throwable?) -> Unit,
+    ) : HubConnection {
+        val sent = mutableListOf<JSONObject>()
+        var failSends = false
+        var closed = false
+        override fun send(text: String): Boolean {
+            if (failSends) return false
+            sent.add(JSONObject(text))
+            return true
+        }
+        fun receive(data: JSONObject) = onMessage(this, data.toString())
+        fun disconnect() = onEnd(this, null)
+        override fun close() { closed = true }
+    }
+
+    private class FailureDialer : HubDialer {
+        val sessions = mutableListOf<FailureSession>()
+        override fun connect(url: String, onOpen: (HubConnection) -> Unit,
+            onEnd: (HubConnection, Throwable?) -> Unit, onMessage: (HubConnection, String) -> Unit): HubConnection =
+            FailureSession(onMessage, onEnd).also { sessions.add(it); onOpen(it) }
+    }
+
+    // Boundary: default construction stays v1 wire-exact and has no outbox send face.
+    @Test fun v1DefaultKeepsHelloOneAndHasNoOutboxFace() = runTest {
+        val id = "31".repeat(16)
+        val dialer = LocalDialer()
+        val plane = ControlPlane(FakeTransport(), backgroundScope)
+        val client = HubClient(config("ws://localhost/app"), dialer, id, plane = plane,
+            dispatcher = StandardTestDispatcher(testScheduler))
+        try {
+            client.start()
+            runCurrent()
+            val session = dialer.sessions.single()
+            assertEquals(1, session.sent.single().getInt("hubProtocol"))
+            session.receive(frame("welcome", id, 1))
+            session.receive(frame("snapshot", id, 1).put("requestId", "s"))
+            runCurrent()
+            val snapshot = session.sent.last()
+            assertEquals("snapshotResult", snapshot.getString("type"))
+            assertEquals(1L, snapshot.getLong("hubProtocol"))
+            assertEquals(0L, snapshot.getLong("registryRevision"))
+            plane.register(FakeCapability("cap"))
+            runCurrent()
+            advanceTimeBy(5000)
+            runCurrent()
+            assertTrue(session.sent.none { it.getString("type") == "capabilitiesChanged" })
+        } finally { client.stop() }
+    }
+
+    // Scenario 1 (real ws): the hub snapshot request wins the race — the response already
+    // carries the new revision, yet the pending signal is NOT cleared and still goes out
+    // after the snapshotResult (observable frame order on the same socket).
+    @Test fun v2SnapshotResponseDoesNotClearPendingSignal() = runBlocking {
+        MockWebServer().use { hub ->
+            hub.start(loopback, 0)
+            val peer = Peer().also { hub.enqueue(MockResponse().withWebSocketUpgrade(it)) }
+            val planeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val plane = ControlPlane(FakeTransport(), planeScope)
+            val client = v2Client("ws://127.0.0.1:${hub.port}/app", plane, "5c".repeat(16))
+            try {
+                client.start()
+                val hello = peer.next("hello")
+                assertEquals(2, hello.getInt("hubProtocol"))
+                peer.send(v2frame("welcome", client.instanceId, 1))
+                awaitGeneration(client, 1)
+                // Commit BEFORE any snapshot request: a pending signal exists, gate closed.
+                plane.register(FakeCapability("late"))
+                // The hub snapshot request arrives after the commit; the response already
+                // contains the new revision.
+                peer.send(v2frame("snapshot", client.instanceId, 1).put("requestId", "s"))
+                val snapshot = peer.next("snapshotResult")
+                assertEquals(1L, snapshot.getLong("registryRevision"))
+                // The snapshot response did not clear the pending signal.
+                val signal = peer.next("capabilitiesChanged")
+                assertEquals(setOf("type", "hubProtocol", "instanceId", "generation", "registryRevision"), signal.keySet())
+                assertEquals(2, signal.getInt("hubProtocol"))
+                assertEquals(client.instanceId, signal.getString("instanceId"))
+                assertEquals(1L, signal.getLong("generation"))
+                assertEquals(1L, signal.getLong("registryRevision"))
+            } finally {
+                client.stop()
+                planeScope.cancel()
+            }
+        }
+    }
+
+    // Scenario 2 (real ws): peer disconnect, offline commit carried by the reconnect
+    // snapshot (snapshot first, then new-generation signal), stale-generation send refused.
+    @Test fun v2DisconnectRecoverySnapshotFirstAndStaleRefusal() = runBlocking {
+        MockWebServer().use { hub ->
+            hub.start(loopback, 0)
+            val peers = List(2) { Peer().also { hub.enqueue(MockResponse().withWebSocketUpgrade(it)) } }
+            val planeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val plane = ControlPlane(FakeTransport(), planeScope)
+            val client = v2Client("ws://127.0.0.1:${hub.port}/app", plane, "9a".repeat(16), retryMillis = 100)
+            try {
+                client.start()
+                val first = peers[0]
+                val hello = first.next("hello")
+                assertEquals(2, hello.getInt("hubProtocol"))
+                first.send(v2frame("welcome", client.instanceId, 1))
+                awaitGeneration(client, 1)
+                first.send(v2frame("snapshot", client.instanceId, 1).put("requestId", "s1"))
+                assertEquals(0L, first.next("snapshotResult").getLong("registryRevision"))
+                plane.register(FakeCapability("capA"))
+                assertEquals(1L, first.next("capabilitiesChanged").getLong("registryRevision"))
+                // The peer drops the connection.
+                first.disconnect()
+                client.awaitPhase(HubConnectionPhase.RETRYING)
+                // Commit while disconnected: recovery rides the reconnect snapshot.
+                plane.register(FakeCapability("capB"))
+                // Reconnect on a fresh generation; snapshot arrives before any signal.
+                val second = peers[1]
+                assertEquals(2, second.next("hello").getInt("hubProtocol"))
+                second.send(v2frame("welcome", client.instanceId, 2))
+                awaitGeneration(client, 2)
+                second.send(v2frame("snapshot", client.instanceId, 2).put("requestId", "s2"))
+                val snapshot = second.next("snapshotResult")
+                assertEquals(2L, snapshot.getLong("registryRevision"))
+                // New-generation signal after the snapshot.
+                plane.register(FakeCapability("capC"))
+                val signal = second.next("capabilitiesChanged")
+                assertEquals(2L, signal.getLong("generation"))
+                assertEquals(3L, signal.getLong("registryRevision"))
+                // Old-generation send is refused: nothing lands on the new socket.
+                assertFalse(client.sendRevision(1, 3L))
+                assertTrue(second.frames.tryReceive().isFailure)
+                // The live connection is unaffected by the refused stale call.
+                second.send(v2frame("snapshot", client.instanceId, 2).put("requestId", "s3"))
+                val resnapshot = second.next("snapshotResult")
+                assertEquals("s3", resnapshot.getString("requestId"))
+                assertEquals(3L, resnapshot.getLong("registryRevision"))
+            } finally {
+                client.stop()
+                planeScope.cancel()
+            }
+        }
+    }
+
+    // Write-failure branch (controlled window): capabilitiesChanged send failure closes the
+    // connection and reconnect recovery keeps the snapshot-first order.
+    @Test fun v2WriteFailureClosesConnectionAndRecoversSnapshotFirst() = runTest {
+        val id = "86".repeat(16)
+        val dialer = FailureDialer()
+        val plane = ControlPlane(FakeTransport(), backgroundScope)
+        val client = HubClient(config("ws://localhost/app"), dialer, id, plane = plane,
+            dispatcher = StandardTestDispatcher(testScheduler), protocolVersion = 2)
+        try {
+            client.start()
+            runCurrent()
+            val first = dialer.sessions.single()
+            first.receive(v2frame("welcome", id, 1))
+            first.receive(v2frame("snapshot", id, 1).put("requestId", "s"))
+            runCurrent()
+            assertEquals("snapshotResult", first.sent.last().getString("type"))
+            // The next capabilitiesChanged write fails on the live socket.
+            first.failSends = true
+            plane.register(FakeCapability("cap"))
+            runCurrent()
+            assertTrue(first.closed)
+            val retrying = client.state.value
+            assertEquals(HubConnectionPhase.RETRYING, retrying.phase)
+            assertTrue(retrying.error.orEmpty(), retrying.error.orEmpty().contains("capabilities_changed_send_failed"))
+            // Recovery: reconnect, full snapshot first, then the new-generation signal.
+            advanceTimeBy(1000)
+            runCurrent()
+            val second = dialer.sessions[1]
+            second.receive(v2frame("welcome", id, 2))
+            second.receive(v2frame("snapshot", id, 2).put("requestId", "s2"))
+            runCurrent()
+            val snapshot = second.sent.last()
+            assertEquals("snapshotResult", snapshot.getString("type"))
+            assertEquals(1L, snapshot.getLong("registryRevision"))
+            plane.register(FakeCapability("cap2"))
+            runCurrent()
+            val signal = second.sent.last()
+            assertEquals("capabilitiesChanged", signal.getString("type"))
+            assertEquals(2L, signal.getLong("generation"))
+            assertEquals(2L, signal.getLong("registryRevision"))
+        } finally { client.stop() }
+    }
+
+    // Scenario 3 (controlled scheduling): install/snapshot-copy/send/confirm windows.
+    // Complementary to the real-ws scenarios 1/2/4 (network plane there, window
+    // interleaving here on a single-threaded scheduler).
+    @Test fun v2OutboxWindowsInstallSnapshotSendConfirm() = runTest {
+        val id = "57".repeat(16)
+        val dialer = LocalDialer()
+        val plane = ControlPlane(FakeTransport(), backgroundScope)
+        plane.register(FakeCapability("pre")) // install baseline: never signalled
+        val client = HubClient(config("ws://localhost/app"), dialer, id, plane = plane,
+            dispatcher = StandardTestDispatcher(testScheduler), protocolVersion = 2)
+        try {
+            client.start()
+            runCurrent()
+            val first = dialer.sessions.single()
+            assertEquals(2, first.sent.single().getInt("hubProtocol"))
+            first.receive(v2frame("welcome", id, 1))
+            runCurrent()
+            // Window: install — the baseline commit produced no signal even after welcome+snapshot.
+            first.receive(v2frame("snapshot", id, 1).put("requestId", "s1"))
+            runCurrent()
+            assertEquals("snapshotResult", first.sent.last().getString("type"))
+            assertEquals(1L, first.sent.last().getLong("registryRevision"))
+            assertTrue(first.sent.none { it.getString("type") == "capabilitiesChanged" })
+            // Window: snapshot copy — a post-copy commit stays observable.
+            plane.register(FakeCapability("post-copy"))
+            runCurrent()
+            val postCopy = first.sent.last()
+            assertEquals("capabilitiesChanged", postCopy.getString("type"))
+            assertEquals(2L, postCopy.getLong("registryRevision"))
+            // Window: record→send — commits merging before the drain send the max only.
+            plane.register(FakeCapability("merge-a"))
+            plane.register(FakeCapability("merge-b"))
+            runCurrent()
+            val merged = first.sent.last()
+            assertEquals(4L, merged.getLong("registryRevision"))
+            assertEquals(0, first.sent.count { it.getString("type") == "capabilitiesChanged" && it.getLong("registryRevision") == 3L })
+            // Window: confirm — confirmed watermark does not regress; stale/dup refused.
+            assertFalse(client.sendRevision(1, 2L))
+            assertFalse(client.sendRevision(99, 9L))
+            assertEquals(merged, first.sent.last())
+            // Window: before welcome — no outbound signal on a fresh connection.
+            first.disconnect()
+            runCurrent()
+            advanceTimeBy(1000)
+            runCurrent()
+            val second = dialer.sessions[1]
+            plane.register(FakeCapability("while-down"))
+            runCurrent()
+            assertEquals(listOf("hello"), second.sent.map { it.getString("type") })
+            second.receive(v2frame("welcome", id, 2))
+            second.receive(v2frame("snapshot", id, 2).put("requestId", "s2"))
+            runCurrent()
+            assertEquals(5L, second.sent.last().getLong("registryRevision"))
+            plane.register(FakeCapability("after"))
+            runCurrent()
+            val signal = second.sent.last()
+            assertEquals("capabilitiesChanged", signal.getString("type"))
+            assertEquals(6L, signal.getLong("registryRevision"))
+            assertEquals(2L, signal.getLong("generation"))
+        } finally { client.stop() }
+    }
+
+    // Concurrency: A.stop() does not touch B — B's commit still reaches ITS real socket.
+    @Test fun singleClientStopDoesNotAffectOtherClientOutbox() = runBlocking {
+        val planeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        MockWebServer().use { hubA -> MockWebServer().use { hubB ->
+            hubA.start(loopback, 0)
+            hubB.start(loopback, 0)
+            val peerA = Peer().also { hubA.enqueue(MockResponse().withWebSocketUpgrade(it)) }
+            val peerB = Peer().also { hubB.enqueue(MockResponse().withWebSocketUpgrade(it)) }
+            val planeA = ControlPlane(FakeTransport(), planeScope)
+            val planeB = ControlPlane(FakeTransport(), planeScope)
+            val a = v2Client("ws://127.0.0.1:${hubA.port}/app", planeA, "01".repeat(16))
+            val b = v2Client("ws://127.0.0.1:${hubB.port}/app", planeB, "02".repeat(16))
+            try {
+                a.start()
+                b.start()
+                v2Handshake(peerA, a, 1, "sa")
+                v2Handshake(peerB, b, 1, "sb")
+                a.stop()
+                assertEquals(HubConnectionPhase.STOPPED, a.state.value.phase)
+                // B keeps working: its commit reaches B's real socket (peer really receives it).
+                planeB.register(FakeCapability("b-cap"))
+                val signal = peerB.next("capabilitiesChanged")
+                assertEquals(b.instanceId, signal.getString("instanceId"))
+                assertEquals(1L, signal.getLong("generation"))
+                assertEquals(1L, signal.getLong("registryRevision"))
+                // A's late commits only record — nothing is sent, no reconnect happens.
+                planeA.register(FakeCapability("a-late"))
+                delay(300)
+                assertTrue(peerA.frames.tryReceive().isFailure)
+                assertEquals(1, hubA.requestCount)
+                assertEquals(HubConnectionPhase.STOPPED, a.state.value.phase)
+            } finally {
+                a.stop()
+                b.stop()
+                planeScope.cancel()
+            }
+        } }
+    }
+
+    // Failure: v2 + v1-only hub — the peer rejects the handshake with close(1008,
+    // "protocol_incompatible"); the client stops retrying with an identifiable state.
+    @Test fun v2VersionRejectionStopsRetry() = runBlocking {
+        MockWebServer().use { hub ->
+            hub.start(loopback, 0)
+            val rejecting = RejectingPeer("protocol_incompatible")
+            hub.enqueue(MockResponse().withWebSocketUpgrade(rejecting))
+            val planeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val plane = ControlPlane(FakeTransport(), planeScope)
+            val client = v2Client("ws://127.0.0.1:${hub.port}/app", plane, "77".repeat(16), retryMillis = 100)
+            try {
+                client.start()
+                launch { rejecting.reject(1008) }
+                val terminal = withTimeout(5000) { client.state.first { it.phase == HubConnectionPhase.INCOMPATIBLE } }
+                assertEquals("protocol_incompatible", terminal.error)
+                delay(400)
+                assertEquals(1, hub.requestCount)
+            } finally {
+                client.stop()
+                planeScope.cancel()
+            }
+        }
+    }
+
+    // Failure-boundary: another 1008-family close reason is NOT a version rejection —
+    // the client keeps reconnecting (protocol_incompatible is the only stop-retry marker).
+    @Test fun v2Other1008CloseStillReconnects() = runBlocking {
+        MockWebServer().use { hub ->
+            hub.start(loopback, 0)
+            val rejecting = RejectingPeer("invalid_frame")
+            val recovered = Peer()
+            hub.enqueue(MockResponse().withWebSocketUpgrade(rejecting))
+            hub.enqueue(MockResponse().withWebSocketUpgrade(recovered))
+            val planeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val plane = ControlPlane(FakeTransport(), planeScope)
+            val client = v2Client("ws://127.0.0.1:${hub.port}/app", plane, "78".repeat(16), retryMillis = 100)
+            try {
+                client.start()
+                launch { rejecting.reject(1008) }
+                client.awaitPhase(HubConnectionPhase.RETRYING)
+                v2Handshake(recovered, client, 2, "s")
+                assertEquals(2, hub.requestCount)
+            } finally {
+                client.stop()
+                planeScope.cancel()
+            }
+        }
+    }
+
+    // Scenario 4 (real ws): inject the boundary, one real commit trips the fail-closed
+    // exhaustion; the hub observes the real socket close, old ops are refused, no
+    // reconnect, and a fresh instance (new plane + new client) recovers from zero.
+    @Test fun v2RevisionExhaustionClosesRealSocketRefusesOldOpsAndNewInstanceRecovers() = runBlocking {
+        MockWebServer().use { hub ->
+            hub.start(loopback, 0)
+            val watcher = ClosingPeer().also { hub.enqueue(MockResponse().withWebSocketUpgrade(it)) }
+            val planeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val plane = ControlPlane(FakeTransport(), planeScope)
+            plane.register(FakeCapability("seed"))
+            val client = v2Client("ws://127.0.0.1:${hub.port}/app", plane, "3f".repeat(16), retryMillis = 150)
+            try {
+                client.start()
+                v2Handshake(watcher, client, 1, "s1")
+                // Pin the registry at the safe-integer bound, then one real commit trips it.
+                plane.injectScopeRevisionForTesting(ControlPlane.MAX_REGISTRY_REVISION)
+                assertThrows(IllegalStateException::class.java) { plane.register(FakeCapability("over")) }
+                // The hub-side socket really closed.
+                watcher.awaitTermination()
+                // Terminal state is identifiable and distinct from RETRYING.
+                val terminal = withTimeout(5000) { client.state.first { it.phase == HubConnectionPhase.EXHAUSTED } }
+                assertEquals("registry_revision_exhausted", terminal.error)
+                // Old-connection operations are refused.
+                assertFalse(client.sendRevision(1, ControlPlane.MAX_REGISTRY_REVISION))
+                // No reconnect from the exhausted instance.
+                delay(500)
+                assertEquals(1, hub.requestCount)
+                // Recovery: a new instance restarts from zero (new plane + new client).
+                val recovered = ClosingPeer().also { hub.enqueue(MockResponse().withWebSocketUpgrade(it)) }
+                val plane2 = ControlPlane(FakeTransport(), planeScope)
+                plane2.register(FakeCapability("fresh"))
+                val client2 = v2Client("ws://127.0.0.1:${hub.port}/app", plane2, "e2".repeat(16))
+                try {
+                    client2.start()
+                    v2Handshake(recovered, client2, 9, "r")
+                    // The new instance's registry starts from zero.
+                    recovered.send(v2frame("snapshot", client2.instanceId, 9).put("requestId", "r2"))
+                    assertEquals(1L, recovered.next("snapshotResult").getLong("registryRevision"))
+                    plane2.register(FakeCapability("post"))
+                    val signal = recovered.next("capabilitiesChanged")
+                    assertEquals(2L, signal.getLong("registryRevision"))
+                    assertEquals(9L, signal.getLong("generation"))
+                } finally { client2.stop() }
+            } finally {
+                client.stop()
+                planeScope.cancel()
+            }
+        }
     }
 }
