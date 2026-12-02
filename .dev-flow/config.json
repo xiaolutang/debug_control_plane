@@ -1,7 +1,7 @@
 {
   "version": "3.0",
   "project": "debug_control_plane",
-  "active_rc": "R008",
+  "active_rc": null,
   "default_workflow": {
     "name": "xlfoundry",
     "mode": "user-invoked",
@@ -118,6 +118,13 @@
       "archive_dir": "R006",
       "total_tasks": 3,
       "completed_at": "2026-09-04T13:10:00+08:00"
+    },
+    {
+      "id": "R008",
+      "name": "central-hub-basic",
+      "archive_dir": "R008",
+      "total_tasks": 28,
+      "completed_at": "2026-12-02T12:40:00+08:00"
     }
   ],
   "rc_queue": [
@@ -190,50 +197,13 @@
       }
     },
     {
-      "id": "R008",
-      "requirement_cycle": "R008",
-      "status": "active",
-      "name": "central-hub-basic",
-      "topic": "central-hub-basic",
-      "analysis_topic": "central-hub-basic",
-      "workflow": {
-        "evaluate_provider": "direct_subagent",
-        "mode": "user-invoked"
-      },
-      "source": {
-        "tasks": ".dev-flow/R008/central-hub-basic-tasks.md",
-        "analysis_manifest": ".dev-flow/R008/analysis/manifest.json",
-        "design": [
-          ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-backend.md",
-          ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-client.md"
-        ],
-        "test": [
-          ".dev-flow/R008/analysis/2026-11-26--central-hub-basic-test.md"
-        ]
-      },
-      "review_evidence": {
-        "type": "plan_review",
-        "verdict": "PASS",
-        "report_path": ".dev-flow/R008/analysis/reviews/2026-11-27-plan-review-12-PASS.md",
-        "manifest_revision": 17,
-        "manifest_digest": "e2da154ffee435bf59461825371c11dced9606cdd1fa05ddfe858aed41ef8f97",
-        "execution_evidence": {
-          "isolation": "independent_context",
-          "provider": "direct",
-          "subagent_role": "xlfoundry-plan-review",
-          "execution_id": "xlf-subagent:R008:plan-review:12",
-          "degraded_review": false,
-          "degraded_reason": null
-        },
-        "tasks_digest": "bc8cc7aeb47785985cfb235f8b5bebabdb9afaf3182094d8552587222d3933f9"
-      }
-    },
-    {
       "id": "R009",
       "requirement_cycle": "R009",
       "status": "planned",
       "name": "dynamic-page-capabilities",
-      "depends_on": ["R008"],
+      "depends_on": [
+        "R008"
+      ],
       "topic": "dynamic-page-capabilities",
       "analysis_topic": "dynamic-page-capabilities",
       "workflow": {
@@ -275,7 +245,10 @@
       "name": "native-hub-connection",
       "topic": "native-hub-connection",
       "analysis_topic": "native-hub-connection",
-      "depends_on": ["R008", "R009"],
+      "depends_on": [
+        "R008",
+        "R009"
+      ],
       "workflow": {
         "evaluate_provider": "direct_subagent",
         "mode": "user-invoked"
@@ -375,8 +348,12 @@
       },
       "0.5.4": {
         "status": "in-progress",
-        "rc_ids": [],
-        "completed_rcs": [],
+        "rc_ids": [
+          "R008"
+        ],
+        "completed_rcs": [
+          "R008"
+        ],
         "released_at": null
       }
     }

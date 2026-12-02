@@ -1,5 +1,12 @@
 # 项目变更摘要
 
+## 2026-12-02
+
+- 归档 R008 `central-hub-basic`：中心 hub 基础设施全量落地——Python 真实 WebSocket 中心（websockets，`--port 0` 动态地址 + HUB_READY 协议）+ MCP 会话层（stdio bridge、双会话绑定实例、binding_epoch 竞态防护、动态工具视图实时刷新）+ 三端原生注册（Kotlin JVM driver、Android Flutter plugin 双 applicationId 宿主、registryRevision 状态同步）。
+- 28 项任务全 verified commit：协议 fixtures 跨语言真相源（BF001-BF003）→ 中心 server/registry/session（BF004-BF008）→ Kotlin HubClient/HttpTransport（BF009-BF011）→ 授权体系原子删除迁移（BF015/BF019/BF021，websockets/okhttp3/gson 依赖声明同步）→ 真实跨栈验证链（BF024 Flutter 驱动协调器、BF025 MethodChannel 双引擎生命周期、BF016 ci/r008-hub-e2e.sh 跨栈 e2e、BF017 全量 CI 纳入 + plugin 隔离步骤 + 三包快照守卫）。
+- 全量 CI 守卫 ci/ci-check-all.sh 升级为 10 步形态：步骤 [3] 改 BF027 隔离 helper（真实工作区 pubspec override/lock 结构性零写入 + 快照守卫分级断言）、新增步骤 [10] 跨栈真机 e2e（deferred 精确协议 77+字节匹配、三形态 stdout 回放）；`bash ci/ci-check-all.sh` 一条命令复现全部套件与端到端验收。
+- 测试与债务：python 413+ 全量绿、Kotlin/Dart/Android 各栈零回归；执行期发现并修复零依赖门三处白名单失同步（f833b32）与 fvm engine cache 缺失（环境）。visual-verify 接入状态：R008 全部 58 任务无 domain=ui（协议/中心/驱动/CI 编排），visual-verify 全部不适用；独立 collector（collectors/flutter/）仍未接入，与 R002-R006 同作后续技术债。
+
 ## 2026-09-04
 
 - 归档 R006 `android-plugin-auth-policy`：插件装配 API 补上授权策略维度——「授权是装配时决策（assembly-time decision），不是插件实现细节」；消解 Android 插件宿主与纯 Dart 宿主授权行为不一致（插件曾无条件内置 authManager，业务不接授权 UI 时请求挂起 pending）。

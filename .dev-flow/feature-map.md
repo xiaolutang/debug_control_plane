@@ -9,9 +9,11 @@ flowchart TD
   FlutterPlugin --> KotlinCore
   Business --> DartCore[dart package]
   PythonMcp[python mcp_plane] --> DeviceDiscovery[python device_discovery]
-  PythonMcp --> AppPlane[App debug plane HTTP/SSE]
-  AppPlane --> KotlinCore
-  KotlinCore --> Protocol[PROTOCOL.md + fixtures]
+  PythonMcp --> Hub[python hub 中心]
+  Hub <--> KotlinCore
+  Hub <--> FlutterPlugin
+  Hub --> Protocol
+  Protocol[PROTOCOL.md + fixtures]
   DartCore --> Protocol
   PythonMcp --> Protocol
 ```
@@ -26,13 +28,12 @@ flowchart TD
 - `BridgeClient`：Python 端 device_id 到 App debug plane HTTP 请求转发。
 - `CapabilityMirror`：把 `/hello.registeredCapabilities` 映射成 MCP tool manifest，镜像 scope 元数据并刷新 stale page tool。
 - `McpServer`：把 Python adapter 暴露为 MCP stdio server。
-- `FileBackedPluginDebugAuthStore`：app 侧 token 持久化装饰器（hash 记录落 filesDir，原子写/损坏回退/过期清理；明文永不落盘），attach 惰性升级 InMemory。
-- `FileTokenProvider`：python 侧 token 持久化（~/.debug-control-plane/tokens.json 0600，claim 落盘 / Bearer 复用 / 401 三码联动清行）。
-- `TokenTtl`：默认 7 天（DEFAULT_TOKEN_TTL_SECONDS=604800，显式 ttlSeconds 覆盖通道不变）。
-- `DebugAuthStore`：dart core token 存储抽象（恰 5 方法）+ InMemory（map 键=tokenHash）+ FileBacked 装饰器（惰性 load/损坏回退/过期丢弃/tmp+rename 原子写），sha256 纯 Dart FIPS 180-4 手写，与 Kotlin PluginDebugAuthStore 同构。
-- `ExamplePersistMount`：example AcceptanceDebugAuthManager store 注入（缺省 InMemory，main() 装配层挂 FileBacked documents 目录）+ 校验 hash 索引化 + TTL 7d 对齐；widget 测试零影响（挂载点在装配层非 startDartPlane）。
-- `AuthPolicyAssembly`：插件装配授权策略三值通道（BF001+FF001）——`plane.start` 可选 `authPolicy`（default=现状/auto=落库即 approve+审计通知/none=mount null 走 core 放行，与纯 Dart 宿主同构）；非法值双端 fail-fast（Dart ArgumentError / Kotlin invalid_arguments，plane 不启动）；策略 start 后不可变（JOIN 不重建）。
-- `AuthPolicyE2eScaffold`：R006 真机 e2e 脚手架（BF002）——fork R004 驱动 + `R006_AUTH_POLICY` 编译常量独立 driver + 纯 urllib E1-E6 断言；真机不在场 deferred 双写 device_required，设备在场重跑同一命令回收。
+- `HubServer`：真实 WebSocket 中心（websockets，`--port 0` 动态地址 + stderr HUB_READY 标记 + 心跳 ping/pong 超时清理）；实例注册表（32 位小写十六进制 instanceId、online/offline 生命周期、registryRevision 修订号经 snapshotResult 透出）。
+- `HubMcpSession`：MCP 会话绑定 hub 实例——binding_epoch 原子递增防串扰（旧 epoch 调用 binding_changed、在途结果标注原 epoch 不覆盖新绑定）、动态工具视图按绑定实时构建（binding_epoch const schema，select 后 tools/list 实时刷新）、订阅 ack/收集/安静窗口/burst 上限、同 id 错误路径。
+- `HubClient`：Kotlin 原生 WebSocket 客户端（okhttp3）——stdin JSON 协议 driver 模式（ready 单行握手）+ 真实重连重登记；`HubTestDriver`/`HubJson`（gson 严格解析）支撑 JVM 侧驱动。
+- `NativeRegistration`：Flutter Android 经原生建连注册（Dart 无中心 socket，MethodChannel 驱动 test-only 控制通道）；双 applicationId 宿主（alpha/beta flavor）同设备并存，controlPort 经 ready JSON 取得后 adb forward。
+- `CrossStackE2E`：ci/r008-hub-e2e.sh 跨栈真机 e2e 编排（设备选择唯一在线/DCP_TEST_DEVICE 指定/无设备精确 XLF_DEFERRED:device_required + 77 退出；DCP_HUB_E2E 开门变量防全量套件冒充 pass）。
+- `FullCiGuard`：ci/ci-check-all.sh 10 步全量守卫——步骤 [3] plugin 测试经 BF027 隔离 helper（真实工作区 pubspec override/lock 结构性零写入）+ 三包快照守卫分级断言（override 三态最严/lock 按 before 存在性分级）+ 步骤 [10] e2e 包装纳入（deferred 字节精确判定 + 三形态 stdout 回放）。
 
 ## 已归档能力
 
@@ -43,3 +44,4 @@ flowchart TD
 - R004：token 跨进程持久化（app FileBacked store + python FileTokenProvider 0600）、TTL 默认 7 天、install -r 验收脚本（uninstall 仅逃生门）；授权弹窗只弹首次。
 - R005：Dart plane 持久化补齐（dart core DebugAuthStore 三件套 + sha256 手写 + example 接线 + main() 装配层挂载）、iOS 模拟器 I1-I5 集成验证（冷重启旧 token 200 零弹窗）；Kotlin/Dart 两端 store 同构但文件相互独立。
 - R006：插件装配授权策略维度（授权=装配时决策非实现细节）——authPolicy 三值装配 API（default/auto/none）+ 宪法授权门分层修订（core 门不变量 / 宿主策略决策权缺省 secured）；两宿主行为完全同构（none 下 /hello 均无 authRequired）。
+- R008：中心 hub 基础设施（28 项 verified）——真实 WebSocket 中心 + MCP 会话绑定（binding_epoch 竞态防护/动态工具视图）+ 三端原生注册（Kotlin driver/Flutter plugin 双 flavor 宿主）+ 授权体系原子删除（BF015/BF019/BF021：R004-R006 的 token 持久化与 authPolicy 装配能力整体移除，过渡期保留通道常量并显式拒绝非空 authPolicy 为 unsupported_auth_policy）+ 跨栈真机 e2e 与全量 CI 纳入（ci-check-all 10 步形态 + 快照守卫）。
