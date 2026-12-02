@@ -1,0 +1,268 @@
+{
+  "task_id": "R009-BF014",
+  "generated_at": "2026-12-02T22:27:32+00:00",
+  "baseline": "a55d907ffc33f812e7015e49323468f398a4d0e8",
+  "baseline_subject_confirmed": true,
+  "head": "55ab073777aa603f01cd2ca97f8b76fc4f3dba91",
+  "diff_target": "working tree",
+  "working_tree_status_porcelain": [
+    " M .dev-flow/R009/evidence/execute-checkpoint.md",
+    " M .dev-flow/R009/evidence/stage-timing-ledger.json",
+    " M .dev-flow/config.json",
+    " M kotlin/build.gradle.kts",
+    "?? .dev-flow/R008/claude-handoff-bf024-recovery.md",
+    "?? .dev-flow/R008/claude-handoff-bf025-prep.md",
+    "?? .dev-flow/R008/claude-handoff.md",
+    "?? .dev-flow/R009/contracts/R009-BF010.md",
+    "?? .dev-flow/R009/contracts/R009-BF014.md",
+    "?? .dev-flow/R009/evidence/R008-BF024-integration-flutter-test.log",
+    "?? .dev-flow/R009/evidence/R009-BF013-integration-cross_stack-test.attempt1-race-exposure.log",
+    "?? .dev-flow/R009/evidence/R009-BF013-integration-cross_stack-test.attempt2-metaspace.log",
+    "?? .dev-flow/R009/evidence/R009-BF013-override-full.log",
+    "?? .dev-flow/R009/evidence/R009-BF014-coverage/",
+    "?? .dev-flow/R009/evidence/R009-BF014-integration-cross_stack-test.attempt1-flaky-uriprobe.log",
+    "?? .dev-flow/R009/evidence/R009-BF014-integration-cross_stack-test.log",
+    "?? .dev-flow/R009/evidence/R009-BF014-smoke-attempts.txt",
+    "?? .dev-flow/R009/evidence/R009-BF014-smoke.attempt1-wiring-gap.log",
+    "?? .dev-flow/R009/evidence/R009-BF014-smoke.attempt2-wip-collection.log",
+    "?? .dev-flow/R009/evidence/R009-BF014-smoke.log",
+    "?? .dev-flow/R009/evidence/R009-BF014.md",
+    "?? .dev-flow/R009/test-overrides/R009-BF014/",
+    "?? ci/r009-coverage.sh"
+  ],
+  "threshold": 0.8,
+  "threshold_note": "hard constant in ci/r009-coverage.sh; no override surface",
+  "tool_versions": {
+    "flutter": "Flutter 3.44.4 • channel stable • https://github.com/flutter/flutter.git",
+    "gradle wrapper": "8.14"
+  },
+  "pub_offline": "1",
+  "ends": {
+    "python": {
+      "added_files": {
+        "python/debug_control_plane/hub/mcp_session.py": 245,
+        "python/debug_control_plane/hub/protocol.py": 67,
+        "python/debug_control_plane/hub/registry.py": 173,
+        "python/debug_control_plane/hub/server.py": 212
+      },
+      "added_lines_total": 697,
+      "diff_proof": {
+        "diff_command": "git diff a55d907ffc33f812e7015e49323468f398a4d0e8 -M --unified=0 -- python/debug_control_plane",
+        "changed_files": 4,
+        "added_lines_total": 697,
+        "untracked_files": []
+      },
+      "verdict": "PASS",
+      "executable_changed": 365,
+      "covered_changed": 348,
+      "ratio": 0.953425,
+      "per_file": {
+        "python/debug_control_plane/hub/mcp_session.py": {
+          "added_raw": 245,
+          "executable_changed": 126,
+          "covered_changed": 117
+        },
+        "python/debug_control_plane/hub/protocol.py": {
+          "added_raw": 67,
+          "executable_changed": 39,
+          "covered_changed": 39
+        },
+        "python/debug_control_plane/hub/registry.py": {
+          "added_raw": 173,
+          "executable_changed": 103,
+          "covered_changed": 103
+        },
+        "python/debug_control_plane/hub/server.py": {
+          "added_raw": 212,
+          "executable_changed": 97,
+          "covered_changed": 89
+        }
+      }
+    },
+    "kotlin": {
+      "added_files": {
+        "kotlin/src/main/kotlin/com/pantas/debug/controlplane/ControlPlane.kt": 184,
+        "kotlin/src/main/kotlin/com/pantas/debug/controlplane/HubClient.kt": 213
+      },
+      "added_lines_total": 397,
+      "diff_proof": {
+        "diff_command": "git diff a55d907ffc33f812e7015e49323468f398a4d0e8 -M --unified=0 -- kotlin/src/main",
+        "changed_files": 2,
+        "added_lines_total": 397,
+        "untracked_files": []
+      },
+      "verdict": "PASS",
+      "executable_changed": 169,
+      "covered_changed": 165,
+      "ratio": 0.976331,
+      "per_file": {
+        "kotlin/src/main/kotlin/com/pantas/debug/controlplane/ControlPlane.kt": {
+          "added_raw": 184,
+          "executable_changed": 51,
+          "covered_changed": 51
+        },
+        "kotlin/src/main/kotlin/com/pantas/debug/controlplane/HubClient.kt": {
+          "added_raw": 213,
+          "executable_changed": 118,
+          "covered_changed": 114
+        }
+      }
+    },
+    "dart": {
+      "added_files": {},
+      "added_lines_total": 0,
+      "diff_proof": {
+        "diff_command": "git diff a55d907ffc33f812e7015e49323468f398a4d0e8 -M --unified=0 -- dart/lib",
+        "changed_files": 0,
+        "added_lines_total": 0,
+        "untracked_files": []
+      },
+      "verdict": "EMPTY",
+      "declaration": "git diff a55d907ffc33f812e7015e49323468f398a4d0e8 -M --unified=0 -- dart/lib produced zero added lines and git ls-files --others --exclude-standard over the scope found no untracked production files — the dart production scope carries no R009 delta at collection time. EMPTY is declared, not scored: this end is neither 0% nor 100% and does not enter any ratio. The end's suite still ran green as part of the collection chain (its raw report is retained). Adjudicator confirmation required (tasks.md scenario 4)."
+    },
+    "flutter": {
+      "added_files": {},
+      "added_lines_total": 0,
+      "diff_proof": {
+        "diff_command": "git diff a55d907ffc33f812e7015e49323468f398a4d0e8 -M --unified=0 -- flutter_debug_control_plane/lib",
+        "changed_files": 0,
+        "added_lines_total": 0,
+        "untracked_files": []
+      },
+      "verdict": "EMPTY",
+      "declaration": "git diff a55d907ffc33f812e7015e49323468f398a4d0e8 -M --unified=0 -- flutter_debug_control_plane/lib produced zero added lines and git ls-files --others --exclude-standard over the scope found no untracked production files — the flutter production scope carries no R009 delta at collection time. EMPTY is declared, not scored: this end is neither 0% nor 100% and does not enter any ratio. The end's suite still ran green as part of the collection chain (its raw report is retained). Adjudicator confirmation required (tasks.md scenario 4)."
+    }
+  },
+  "empty_declarations": [
+    "dart",
+    "flutter"
+  ],
+  "carve_out": {
+    "scope": "flutter_debug_control_plane/android/src/main",
+    "ruling": "R009-BF014 contract ruling 4: not collected and not counted — no tool inside the 5-file write set can instrument it (the plugin android dir is a standalone gradle module outside kotlin/build.gradle.kts's report face; flutter test --coverage runs on the Dart VM host and never loads android Kotlin). Behavioral coverage of this face is carried by BF006's plugin JVM suite (a non-coverage guarantee). Line-by-line detail below.",
+    "added_lines_raw": 20,
+    "added_untracked_files": [],
+    "added_lines_detail": [
+      {
+        "file": "flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt",
+        "line": 105,
+        "text": "            onEngineStop(oldEpoch)"
+      },
+      {
+        "file": "flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt",
+        "line": 315,
+        "text": "                    synchronized(PlaneCarrier) { validateOperation(call); onEngineStop(engineEpoch) }"
+      },
+      {
+        "file": "flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt",
+        "line": 329,
+        "text": "                synchronized(PlaneCarrier) { onEngineStop(engineEpoch) }"
+      },
+      {
+        "file": "flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt",
+        "line": 568,
+        "text": "    /**"
+      },
+      {
+        "file": "flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt",
+        "line": 569,
+        "text": "     * R009-BF006 anchor — `onEngineStop(epoch); owner.release(engine);`."
+      },
+      {
+        "file": "flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt",
+        "line": 570,
+        "text": "     *"
+      },
+      {
+        "file": "flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt",
+        "line": 571,
+        "text": "     * Invalidates THIS engine's channel face (publish gate, state observer,"
+      },
+      {
+        "file": "flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt",
+        "line": 572,
+        "text": "     * registration ledger admissions, per-key hub registrations) and releases"
+      },
+      {
+        "file": "flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt",
+        "line": 573,
+        "text": "     * the shared owner's engine reference ([SharedHubLease.release]) as one"
+      },
+      {
+        "file": "flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt",
+        "line": 574,
+        "text": "     * composite inside the caller's `synchronized(PlaneCarrier)` scope (the"
+      },
+      {
+        "file": "flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt",
+        "line": 575,
+        "text": "     * R008 statement order is kept — the per-key hiding follows the release):"
+      },
+      {
+        "file": "flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt",
+        "line": 576,
+        "text": "     * no old token, registrationId or operationId is admitted between the steps."
+      },
+      {
+        "file": "flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt",
+        "line": 577,
+        "text": "     * Both stop paths (explicit `plane.stopHub` and engine destruction in"
+      },
+      {
+        "file": "flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt",
+        "line": 578,
+        "text": "     * [detachChannel]) run this composite, so a single engine's stop only"
+      },
+      {
+        "file": "flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt",
+        "line": 579,
+        "text": "     * drops its own usage right — the shared connection, outbox and reconnect"
+      },
+      {
+        "file": "flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt",
+        "line": 580,
+        "text": "     * stay with the remaining holders (client design §4/§5); the shared"
+      },
+      {
+        "file": "flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt",
+        "line": 581,
+        "text": "     * session stops the client only when the LAST engine reference releases."
+      },
+      {
+        "file": "flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt",
+        "line": 582,
+        "text": "     */"
+      },
+      {
+        "file": "flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt",
+        "line": 583,
+        "text": "    private fun onEngineStop(epoch: Long): SharedHubClose? {"
+      },
+      {
+        "file": "flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt",
+        "line": 584,
+        "text": "        require(epoch == engineEpoch) { \"invalid_request\" }"
+      }
+    ]
+  },
+  "exclusion_list": {
+    "ruling": "R009-BF014 contract ruling 3: tests/gauges/build scripts never enter the denominator",
+    "excluded": [
+      "python/tests/**",
+      "kotlin/src/test/**",
+      "flutter_debug_control_plane/android/src/test/**",
+      "flutter_debug_control_plane/example/**",
+      "dart/test/**",
+      "ci/**",
+      "kotlin/build.gradle.kts",
+      "**/pubspec.yaml",
+      ".dev-flow/**",
+      "PROTOCOL.md",
+      "fixtures/**"
+    ]
+  },
+  "boundary_notes": [
+    "LCOV report face = the test import closure: a lib file imported by no test would not appear in lcov.info and its added lines would silently leave the denominator (ratio inflation direction). Unreachable in this task (both LCOV ends are EMPTY); hardened anyway: an added file missing from a non-empty end's report fails loudly. Any later RC reusing this script shape for non-empty Dart/Flutter ends inherits that file-level presence check.",
+    "JaCoCo note: applying the jacoco plugin makes the test task emit observational agent data (build/jacoco/test.exec) on every run; this alters no test outcome and never enters published artifacts. XML+HTML reports generate only on explicit jacocoTestReport invocation (not attached to build/check)."
+  ]
+}

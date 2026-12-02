@@ -435,7 +435,7 @@ contextMdPaths: [".dev-flow/architecture.md", ".dev-flow/R009/analysis/manifest.
 - 执行与测试入口: 任务专属 integration.cross_stack override 直接执行 ci/r009-dynamic-e2e.sh，不等待 BF011 修改主 CI；扩展上述真实 Kotlin/JVM 与 Flutter Android 原生 driver 的 setPage、pause、resume、disconnect barrier，验证真实 provider/handler 回调、两会话与隔离。v1 Hub 和 v1 App 从 R008 最终验收记录中唯一可验证的 commit 通过 git archive 导出临时目录构建，和 v2 实现双向联测；测试记录完整 commit SHA 并验证与 R008 最终验收记录一致，缺提交或浅克隆显式失败且禁止 stub；finally 清理进程/临时副本。；复用 R008 真机 driver、adb reverse/forward、独立 applicationId 和安全清理；设备被其他终端使用时等待，绝不停止其他终端活动
 - 改动理由/上下文：遵循已审查设计与测试矩阵，使用 R008 实际交付的协议和路径；禁止以 mock 代替端到端验证。
 
-## R009-BF014：ci/r009-coverage.sh — 跨语言新增代码覆盖率采集 `⬜ 待处理`
+## R009-BF014：ci/r009-coverage.sh — 跨语言新增代码覆盖率采集 `✅ 已完成`
 
 - 文件: `ci/r009-coverage.sh` + `kotlin/build.gradle.kts` + `dart/pubspec.yaml` + `flutter_debug_control_plane/pubspec.yaml` + `.dev-flow/R009/test-overrides/R009-BF014/integration-cross_stack.sh`
 - 改动类型: 修改
@@ -446,7 +446,7 @@ contextMdPaths: [".dev-flow/architecture.md", ".dev-flow/R009/analysis/manifest.
 - risk_tags: ["cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF205", "BF206", "BF207"]
 - sourceSlices: ["S01-dynamic-capabilities"]
 - sourceDesigns: [".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-backend.md", ".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-client.md"]

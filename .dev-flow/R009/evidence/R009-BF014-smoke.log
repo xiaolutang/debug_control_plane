@@ -1,0 +1,688 @@
+[coverage] baseline=a55d907ffc33f812e7015e49323468f398a4d0e8 (subject: chore(流程): R008 central-hub-basic 归档（28/28 verified）)
+[coverage] head=f6e2ff41c873a84f8a77599dbddc32891f5bba1b; diff target=working tree
+[coverage] (b) isolated workspace: /var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T//r009-cov.UrI7NCqg (five dirs; exclusion list from ci/r008-local-flutter-test.sh:66-72)
+[coverage] (c1) python: pytest-cov in the isolated tree (PYTHONPATH pre-pends the workspace copy to shadow the venv editable finder)
+/Users/tangxiaolu/project/debug_control_plane/python/.venv/lib/python3.11/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+ss...................................................................... [ 15%]
+.............................................ss......................... [ 31%]
+........................................................................ [ 46%]
+........................................................ss.............. [ 62%]
+........................................... [ 71%]
+................................................ [ 81%]
+................................................ [ 92%]
+..................ss................                                     [100%]
+================================ tests coverage ================================
+______________ coverage: platform darwin, python 3.11.13-final-0 _______________
+
+Name                                                               Stmts   Miss  Cover   Missing
+------------------------------------------------------------------------------------------------
+debug_control_plane/device_discovery/device_candidates.py            169     50    70%   38-42, 50-71, 98-99, 108, 134-153, 157-167, 171, 175-176, 188-203, 301
+debug_control_plane/device_discovery/device_pool.py                  117      1    99%   288
+debug_control_plane/device_discovery/discovery/cross_identify.py     104      1    99%   312
+debug_control_plane/device_discovery/endpoint.py                     160     43    73%   34-47, 88-100, 134-135, 149-150, 161-162, 180-195
+debug_control_plane/device_discovery/protocol.py                     122     19    84%   29, 95, 134-136, 180-186, 205-211
+debug_control_plane/hub/mcp_session.py                               394     28    93%   81, 235, 269-270, 295-296, 305-306, 330, 344, 362, 368, 374, 388, 397, 432, 463, 471, 475, 519, 565, 577, 579, 586, 622, 637, 679, 687
+debug_control_plane/hub/mirror_adapter.py                             35      6    83%   15, 22, 29, 32, 36, 44
+debug_control_plane/hub/protocol.py                                  158     11    93%   95, 100, 102, 156, 169, 176, 184, 221-224
+debug_control_plane/hub/registry.py                                  260      4    98%   234-236, 296
+debug_control_plane/hub/server.py                                    339     43    87%   35-36, 124, 166-167, 213, 221, 227, 296, 299, 313, 334-335, 348, 351, 367-368, 384, 399-401, 478, 483, 496, 508, 510, 542-543, 552-554, 563-574, 578
+debug_control_plane/hub/stdio_bridge.py                              127     75    41%   28, 45, 69-145, 148, 150, 160-168, 172
+debug_control_plane/mcp_plane/bridge_client.py                       182      2    99%   427-428
+debug_control_plane/mcp_plane/capability_mirror.py                   120      1    99%   591
+debug_control_plane/mcp_plane/server.py                               19      3    84%   39-41, 45
+------------------------------------------------------------------------------------------------
+TOTAL                                                               2511    287    89%
+
+11 files skipped due to complete coverage.
+Coverage JSON written to file /Users/tangxiaolu/project/debug_control_plane/.dev-flow/R009/evidence/R009-BF014-coverage/raw/python-coverage.json
+455 passed, 8 skipped, 293 subtests passed in 28.60s
+[coverage] (c1) python suite green; raw report harvested
+[coverage] (c2) kotlin: gradle jacocoTestReport (HUB_TEST_PYTHON resolves the repo venv via build.gradle.kts :79-81 — the workspace has no .venv)
+Configuration on demand is an incubating feature.
+> Task :checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :compileKotlin UP-TO-DATE
+> Task :compileJava NO-SOURCE
+> Task :processResources NO-SOURCE
+> Task :classes UP-TO-DATE
+> Task :jar UP-TO-DATE
+> Task :compileTestKotlin FROM-CACHE
+> Task :compileTestJava NO-SOURCE
+> Task :processTestResources NO-SOURCE
+> Task :testClasses UP-TO-DATE
+
+> Task :test
+
+CapabilityScopeTest > fakeCapabilityCanOverrideScopeWithoutChangingId PASSED
+
+CapabilityScopeTest > pageScopeRetainsPageMetadata PASSED
+
+CapabilityScopeTest > pageScopeRejectsNullEmptyAndBlankPageId PASSED
+
+CapabilityScopeTest > helloPageScopeFixtureUsesProtocolScopeFieldsAndPathArrays PASSED
+
+CapabilityScopeTest > scopeTypeMapsFromWireValues PASSED
+
+CapabilityScopeTest > helloMultiPageScopeFixtureKeepsSameIdDistinctPageIdsAndPathArrays PASSED
+
+CapabilityScopeTest > capability_defaultsToAppScope PASSED
+
+ControlPlaneLeaseTest > closeAwaitIsNonIdempotentAfterCompletion PASSED
+
+ControlPlaneLeaseTest > mismatchedInvocationIdentityIsRejected PASSED
+
+ControlPlaneLeaseTest > legacyUnregisterThenStopStillDrainsLease PASSED
+
+ControlPlaneLeaseTest > stopFailureStillDrainsLease PASSED
+
+ControlPlaneLeaseTest > closeAwaitWaitsForCollectorCleanup PASSED
+
+ControlPlaneLeaseTest > reentrantCloseAndCancellationReleaseLease PASSED
+
+ControlPlaneLeaseTest > snapshotAndCloseWaitForAdmittedPageCall PASSED
+
+ControlPlaneLeaseTest > registerDuringStopDrainIsRejectedThenRecovers PASSED
+
+ControlPlaneLeaseTest > snapshotFreezesRegistrationDeclarations PASSED
+
+ControlPlaneLeaseTest > externalContextInvocationTokenPreventsSelfWait PASSED
+
+ControlPlaneLeaseTest > unknownInvocationTokensAreRejected PASSED
+
+ControlPlaneLeaseTest > stopInsidePageHandlerIsRejectedWithoutDeadlock PASSED
+
+ControlPlaneLeaseTest > snapshotInvariantsHoldUnderConcurrentRegistryChurn PASSED
+
+ControlPlaneLeaseTest > cancelledStopStillDrainsLease PASSED
+
+ControlPlaneLeaseTest > stopWaitsForPageLease PASSED
+
+ControlPlaneLeaseTest > closedCapabilityDisappearsFromSnapshotWithRevisionBump PASSED
+
+ControlPlaneLeaseTest > snapshotIsIdempotentWithoutRegistryChange PASSED
+
+ControlPlaneLeaseTest > stopWaitsForBroadcastPipeToFinish PASSED
+
+ControlPlaneLeaseTest > closeBeginRejectsUnknownAndAlreadyClosedCapability PASSED
+
+ControlPlaneStartOnceTest > start failure is cached and rethrown PASSED
+
+ControlPlaneStartOnceTest > stop during an in-flight bind rejects the stale cache write PASSED
+
+ControlPlaneStartOnceTest > stop clears state and allows restart PASSED
+
+ControlPlaneStartOnceTest > restart after stop binds a fresh pipe PASSED
+
+ControlPlaneStartOnceTest > concurrent starts join the first bind PASSED
+
+ControlPlaneStartOnceTest > stop during an in-flight bind failure does not cache the stale failure PASSED
+
+ControlPlaneStartOnceTest > stop during an in-flight bind still stops the late-bound server PASSED
+
+ControlPlaneStartOnceTest > updateAppMeta is reflected in hello PASSED
+
+ControlPlaneStartOnceTest > start twice sequentially returns same uri and binds once PASSED
+
+ControlPlaneTest > dispatch_notFoundBodyShapeMatchesError404Fixture PASSED
+
+ControlPlaneTest > exhaustedState_rejectsNewAndSelectorCalls_destructionCompletes_noWraparound PASSED
+
+ControlPlaneTest > legacyUnregisterRemovesOnlyAppScope PASSED
+
+ControlPlaneTest > revisionUpperBound_entersExhaustedState_onceAndNotifies PASSED
+
+ControlPlaneTest > hello_protocolVersionAndEndpoints PASSED
+
+ControlPlaneTest > state_emptyRegistry_isEmptyObject_noOkField PASSED
+
+ControlPlaneTest > dispatch_selectorHeadersTargetAppAndPagesExactly PASSED
+
+ControlPlaneTest > hello_registeredCapabilitiesIncludesScopeMetadataAndRegistrationOrder PASSED
+
+ControlPlaneTest > dispatch_authEndpointsAre404NotFound PASSED
+
+ControlPlaneTest > dispatch_selectorGoneExpiredAndPathMismatchContracts PASSED
+
+ControlPlaneTest > dispatch_pathParamsNotLeakedAcrossDeclarations PASSED
+
+ControlPlaneTest > events_introspectionFallbackShape PASSED
+
+ControlPlaneTest > state_flatSpreadAcrossCapabilities PASSED
+
+ControlPlaneTest > dispatch_incompleteSelectorIsStable404WithoutPartialScopedLookup PASSED
+
+ControlPlaneTest > dispatch_nonGetMethodOnSystemRouteFallsThroughTo404 PASSED
+
+ControlPlaneTest > capabilityScopeChangedEmitsOnVisibleRegistryChanges PASSED
+
+ControlPlaneTest > dispatch_systemRoutesWinOverCapabilityDeclarations PASSED
+
+ControlPlaneTest > closeAndReRegisterSchema_bumpsRevision_observerSeesEveryStep PASSED
+
+ControlPlaneTest > hello_stateKeysSpreadFlat PASSED
+
+ControlPlaneTest > duplicateRegisterThrows PASSED
+
+ControlPlaneTest > dispatch_getResourceWithPathParams PASSED
+
+ControlPlaneTest > state_laterRegistrationWinsOnKeyCollision PASSED
+
+ControlPlaneTest > scopedRegistry_duplicateKeyThrowsAndOriginalHandlerRemainsActive PASSED
+
+ControlPlaneTest > unregisterUnknownIsNoOp PASSED
+
+ControlPlaneTest > unregisterScopedRemovesOnlyTargetAndMissingIsNoOp PASSED
+
+ControlPlaneTest > dispatch_routeFailureMapsToItsStatusAndCode PASSED
+
+ControlPlaneTest > commitAndSnapshotConcurrentBarrier_sameLockOrder_noObserverGap PASSED
+
+ControlPlaneTest > hello_appMetaInjectedBetweenProtocolVersionAndServerInfo PASSED
+
+ControlPlaneTest > dispatch_segmentCountMismatchIs404 PASSED
+
+ControlPlaneTest > stopClearsRegistryAndCancelsSubscriptions PASSED
+
+ControlPlaneTest > dispatch_postDoesNotHitGetResources PASSED
+
+ControlPlaneTest > dispatch_firstMatchWinsInRegistrationOrder PASSED
+
+ControlPlaneTest > dispatch_arbitraryExceptionMapsTo500InternalError PASSED
+
+ControlPlaneTest > dispatch_postCommandReceivesBody PASSED
+
+ControlPlaneTest > hello_mergeOrder_appMetaCannotClobberLaterFrameworkKeys PASSED
+
+ControlPlaneTest > registerAddsId_unregisterRemoves PASSED
+
+ControlPlaneTest > hello_registeredCapabilities_schemaAndOrder PASSED
+
+ControlPlaneTest > scopedRegistry_allowsAppAndMultiplePagesWithSameId PASSED
+
+ControlPlaneTest > stateAndHelloAggregateAppScopeOnly PASSED
+
+EventBusTest > capability event reaches transport broadcast with plane sequence PASSED
+
+EventBusTest > multiple subscribers each receive every event PASSED
+
+EventBusTest > capability-provided sequence is discarded and globally renumbered PASSED
+
+EventBusTest > bus fans out to both transport broadcast and bus collectors PASSED
+
+EventBusTest > cancelled subscriber stops receiving, others unaffected PASSED
+
+EventBusTest > unregister cancels the collection job - no leak PASSED
+
+EventBusTest > replay is zero - new subscriber misses earlier events PASSED
+
+EventBusTest > high-frequency emit over buffer does not block the producer PASSED
+
+GoldenFixtureTest > state_emptyPlaneMatchesGoldenFixture PASSED
+
+GoldenFixtureTest > normalize_skipsUnderscoreKeys PASSED
+
+GoldenFixtureTest > hello_unstableReasonsAreFromClosedSet PASSED
+
+GoldenFixtureTest > normalize_replacesUnstableMarkersWithTypeGuards PASSED
+
+GoldenFixtureTest > error500_matchesGoldenFixtureWithUnstableNormalization PASSED
+
+GoldenFixtureTest > hello_matchesGoldenFixture PASSED
+
+GoldenFixtureTest > sse_eventFrameIsByteExactPerFixture PASSED
+
+GoldenFixtureTest > routeDecl_matchesGoldenFixture PASSED
+
+GoldenFixtureTest > error400_matchesGoldenFixture PASSED
+
+GoldenFixtureTest > normalize_detectsRealDrift PASSED
+
+GoldenFixtureTest > state_withCapabilityMatchesGoldenFixture PASSED
+
+GoldenFixtureTest > sse_connectedFrameIsByteExactPerFixture PASSED
+
+GoldenFixtureTest > error404_matchesGoldenFixture PASSED
+
+GoldenFixtureTest > normalize_rejectsUnknownReason PASSED
+
+GoldenFixtureTest > discoveryPython_constantsMatchPythonSource PASSED
+
+HttpSseTransportBindGuardTest > close resets boundPort and allows rebinding PASSED
+
+HttpSseTransportBindGuardTest > second bind throws BindException PASSED
+
+HubClientDraftTest > malformedOrOversizeWelcomeIsRejected PASSED
+
+HubClientDraftTest > snapshotAndRequestUseControlPlane PASSED
+
+HubClientDraftTest > inFlightLimitClosesAndCancelsRequests PASSED
+
+HubClientDraftTest > lateRequestResultDoesNotReachNewConnection PASSED
+
+HubClientDraftTest > responseSendFailureClosesAndRetries PASSED
+
+HubClientDraftTest > rejectsInvalidConfigBeforeConnecting PASSED
+
+HubClientDraftTest > overflowEndsSubscriptionWithoutSilentDrop PASSED
+
+HubClientDraftTest > subscriptionsAcknowledgeFilterAndRelease PASSED
+
+HubClientDraftTest > nonObjectPostReturns400AndGetIgnoresBody PASSED
+
+HubClientDraftTest > reconnectReusesIdentityAndStopCancelsRetry PASSED
+
+HubClientDraftTest > welcomeValidationAndTimeoutRetry PASSED
+
+HubClientDraftTest > clientsInOneProcessShareIdentity PASSED
+
+HubClientDraftTest > eventSendExceptionClosesConnection PASSED
+
+HubClientDraftTest > oversizedOutboundResponseClosesConnection PASSED
+
+HubClientDraftTest > synchronousDialFailureRetries PASSED
+
+HubClientLifecycleTest > synchronousDialErrorIsObservableAndRetries PASSED
+
+HubClientLifecycleTest > sameAppIdentitySurvivesClientReconstruction PASSED
+
+HubClientLifecycleTest > differentAppProcessesReceiveDifferentIds PASSED
+
+HubClientLifecycleTest > startCannotRaceWithUnfinishedStop PASSED
+
+HubClientLifecycleTest > reconnectKeepsIdentityAndShowsTransportStates PASSED
+
+HubClientTest > v2WriteFailureClosesConnectionAndRecoversSnapshotFirst PASSED
+
+HubClientTest > reconnectsWhileOldHandlerHoldsLeaseAndStopWaitsForCleanup PASSED
+
+HubClientTest > identityUsesSixteenBytesAndPropagatesRandomSourceFailure PASSED
+
+HubClientTest > v2OutboxWindowsInstallSnapshotSendConfirm PASSED
+
+HubClientTest > inFlightLimitIncludesHandlersFromPreviousConnections PASSED
+
+HubClientTest > redirectDoesNotOpenAnotherLocalEndpoint PASSED
+
+HubClientTest > v2SnapshotResponseDoesNotClearPendingSignal PASSED
+
+HubClientTest > hostStartsDirectLocalSessionAndOwnsQueriesEventsAndReconnect PASSED
+
+HubClientTest > v2RevisionExhaustionClosesRealSocketRefusesOldOpsAndNewInstanceRecovers PASSED
+
+HubClientTest > thirtySecondSilenceReconnectsAndStopCancelsBackoff PASSED
+
+HubClientTest > defaultSpeaksV2AndSendsCapabilitiesChanged PASSED
+
+HubClientTest > cancelBeforeCollectionUnregistersOnStopDisconnectAndUnsubscribe PASSED
+
+HubClientTest > v2VersionRejectionStopsRetry PASSED
+
+HubClientTest > singleClientStopDoesNotAffectOtherClientOutbox PASSED
+
+HubClientTest > v2DisconnectRecoverySnapshotFirstAndStaleRefusal PASSED
+
+HubClientTest > v2Other1008CloseStillReconnects PASSED
+
+HubClientTest > nonLoopbackOrChangedPathIsRejectedBeforeDial PASSED
+
+HubEventSubscriptionTest > filterCancellationAndNonBlockingProducer PASSED
+
+HubEventSubscriptionTest > overflowIsExplicitAndIsolated PASSED
+
+HubIntegrationTest > rejectsNonLoopbackBeforeReady PASSED
+
+HubIntegrationTest > eofReleasesRegisteredInstance PASSED
+
+HubIntegrationTest > connectsAndHandlesSnapshot PASSED
+
+HubJsonTest > strictRejectsMalformedAndUnicode PASSED
+
+HubPythonInteropTest > nonObjectPostReturns400WithoutDisconnecting PASSED
+
+HubPythonInteropTest > actualPythonHubRoutesTwoAppsAndRejectsStalePage PASSED
+
+HubPythonInteropTest > actualPythonSubscriptionFiltersAndCleansOnDisconnect PASSED
+
+RoutePathTest > placeholderAcceptsAnyNonBracketedToken PASSED
+
+RoutePathTest > segmentsSplitStripsLeadingTrailingSlash PASSED
+
+RoutePathTest > literalMatchNoPlaceholder PASSED
+
+RoutePathTest > literalSegmentMustEqualExactly PASSED
+
+RoutePathTest > segmentCountMismatchFails PASSED
+
+RoutePathTest > singleSegmentPlaceholderCaptures PASSED
+
+SseAndRoutingIntegrationTest > routing_handlerExceptionIs500InternalError PASSED
+
+SseAndRoutingIntegrationTest > sse_firstFrameIsConnectedComment PASSED
+
+SseAndRoutingIntegrationTest > sse_broadcastWithNoSubscribersIsNoOp PASSED
+
+SseAndRoutingIntegrationTest > sse_droppingOneClientDoesNotAffectOthers STANDARD_ERROR
+    12月 03, 2026 3:30:58 上午 fi.iki.elonen.NanoHTTPD$Response send
+    严重: Could not send response to the client
+    java.net.SocketException: Broken pipe
+    	at java.base/sun.nio.ch.NioSocketImpl.implWrite(NioSocketImpl.java:425)
+    	at java.base/sun.nio.ch.NioSocketImpl.write(NioSocketImpl.java:445)
+    	at java.base/sun.nio.ch.NioSocketImpl$2.write(NioSocketImpl.java:831)
+    	at java.base/java.net.Socket$SocketOutputStream.write(Socket.java:1035)
+    	at java.base/java.io.OutputStream.write(OutputStream.java:127)
+    	at fi.iki.elonen.NanoHTTPD$Response$ChunkedOutputStream.write(NanoHTTPD.java:1442)
+    	at fi.iki.elonen.NanoHTTPD$Response.sendBody(NanoHTTPD.java:1694)
+    	at fi.iki.elonen.NanoHTTPD$Response.sendBodyWithCorrectEncoding(NanoHTTPD.java:1667)
+    	at fi.iki.elonen.NanoHTTPD$Response.sendBodyWithCorrectTransferAndEncoding(NanoHTTPD.java:1654)
+    	at fi.iki.elonen.NanoHTTPD$Response.send(NanoHTTPD.java:1624)
+    	at fi.iki.elonen.NanoHTTPD$HTTPSession.execute(NanoHTTPD.java:957)
+    	at fi.iki.elonen.NanoHTTPD$ClientHandler.run(NanoHTTPD.java:192)
+    	at java.base/java.lang.Thread.run(Thread.java:840)
+
+
+SseAndRoutingIntegrationTest > sse_droppingOneClientDoesNotAffectOthers PASSED
+
+SseAndRoutingIntegrationTest > routing_unknownEndpointIs404WithFixtureLiteral PASSED
+
+SseAndRoutingIntegrationTest > bind_occupiedPortThrowsBindException PASSED
+
+SseAndRoutingIntegrationTest > routing_postArrayBodyIs400 PASSED
+
+SseAndRoutingIntegrationTest > sse_headersMatchContract PASSED
+
+SseAndRoutingIntegrationTest > hello_trailingSlashEquivalent PASSED
+
+SseAndRoutingIntegrationTest > sse_multipleClientsBothReceiveBroadcast PASSED
+
+SseAndRoutingIntegrationTest > routing_postInvalidBodyIs400InvalidRequest PASSED
+
+SseAndRoutingIntegrationTest > sse_firstFrameIsByteExactPerFixture PASSED
+
+SseAndRoutingIntegrationTest > authEndpoints_overHttpAre404NotFound PASSED
+
+SseAndRoutingIntegrationTest > sse_eventFrameMatchesFixtureShape PASSED
+
+SseAndRoutingIntegrationTest > sse_scopedUnregisterCleansOnlyTargetSubscriptionAndEmitsScopeChanged STANDARD_ERROR
+    12月 03, 2026 3:30:58 上午 fi.iki.elonen.NanoHTTPD$Response send
+    严重: Could not send response to the client
+    java.net.SocketException: Broken pipe
+    	at java.base/sun.nio.ch.NioSocketImpl.implWrite(NioSocketImpl.java:425)
+    	at java.base/sun.nio.ch.NioSocketImpl.write(NioSocketImpl.java:445)
+    	at java.base/sun.nio.ch.NioSocketImpl$2.write(NioSocketImpl.java:831)
+    	at java.base/java.net.Socket$SocketOutputStream.write(Socket.java:1035)
+    	at java.base/java.io.OutputStream.write(OutputStream.java:127)
+    	at fi.iki.elonen.NanoHTTPD$Response$ChunkedOutputStream.finish(NanoHTTPD.java:1448)
+    	at fi.iki.elonen.NanoHTTPD$Response.sendBodyWithCorrectTransferAndEncoding(NanoHTTPD.java:1655)
+    	at fi.iki.elonen.NanoHTTPD$Response.send(NanoHTTPD.java:1624)
+    	at fi.iki.elonen.NanoHTTPD$HTTPSession.execute(NanoHTTPD.java:957)
+    	at fi.iki.elonen.NanoHTTPD$ClientHandler.run(NanoHTTPD.java:192)
+    	at java.base/java.lang.Thread.run(Thread.java:840)
+
+
+SseAndRoutingIntegrationTest > sse_scopedUnregisterCleansOnlyTargetSubscriptionAndEmitsScopeChanged PASSED
+
+SseAndRoutingIntegrationTest > state_returnsFlatAggregationNoOk PASSED
+
+SseAndRoutingIntegrationTest > sse_connectionPersistsAcrossBroadcasts PASSED
+
+SseAndRoutingIntegrationTest > events_overHttpIsSseNotIntrospectionFallback PASSED
+
+SseAndRoutingIntegrationTest > sse_bareEventsConnectWithoutAuthorization PASSED
+
+SseAndRoutingIntegrationTest > routing_literalProfileList PASSED
+
+SseAndRoutingIntegrationTest > routing_multiSegmentWithTwoPlaceholders PASSED
+
+SseAndRoutingIntegrationTest > hello_returnsProtocolVersionAndRegisteredCapabilities PASSED
+
+SseAndRoutingIntegrationTest > routing_singleSegmentPlaceholderExtractsId PASSED
+
+UriProbeTest > queryParameters_doNotPollutePathRouting PASSED
+
+UriProbeTest > trailingSlash_systemRouteEquivalent PASSED
+
+UriProbeTest > percentEncodedSegment_decodedBeforeMatch PASSED
+
+UriProbeTest > trailingSlash_capabilityRouteEquivalent PASSED
+178 passed, 0 failed, 0 skipped
+
+> Task :jacocoTestReport
+
+BUILD SUCCESSFUL in 13s
+5 actionable tasks: 2 executed, 1 from cache, 2 up-to-date
+[coverage] (c2) kotlin suite green; raw report harvested
+[coverage] (c3) dart: fvm flutter test --coverage (R008_PUB_OFFLINE=1)
+Resolving dependencies...
+Downloading packages...
+  matcher 0.12.19 (0.12.20 available)
+  meta 1.18.0 (1.19.0 available)
+  stack_trace 1.12.1 (1.12.2 available)
+  test_api 0.7.11 (0.7.15 available)
+  vm_service 15.3.0 (15.4.0 available)
+Got dependencies!
+5 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/golden_fixture_test.dart
+00:00 +0: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_lease_test.dart: notification failure drains subscriptions and admitted handlers before reporting the error
+00:00 +1: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_lease_test.dart: notification failure drains subscriptions and admitted handlers before reporting the error
+00:00 +2: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_lease_test.dart: notification failure drains subscriptions and admitted handlers before reporting the error
+00:00 +3: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_lease_test.dart: notification failure drains subscriptions and admitted handlers before reporting the error
+00:00 +4: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_lease_test.dart: notification failure drains subscriptions and admitted handlers before reporting the error
+00:00 +5: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_lease_test.dart: notification failure drains subscriptions and admitted handlers before reporting the error
+00:00 +6: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_lease_test.dart: notification failure drains subscriptions and admitted handlers before reporting the error
+00:00 +7: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/aggregate_capabilities_test.dart: registeredCapabilities (FF001/FF002) AC3: /hello exposes registeredCapabilities as an array
+00:00 +8: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/golden_fixture_test.dart: /hello vs fixtures/hello.json content matches golden (normalized)
+00:00 +9: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/golden_fixture_test.dart: /hello vs fixtures/hello.json content matches golden (normalized)
+00:00 +10: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/golden_fixture_test.dart: /hello vs fixtures/hello.json content matches golden (normalized)
+00:00 +11: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/golden_fixture_test.dart: /hello vs fixtures/hello.json content matches golden (normalized)
+00:00 +12: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/golden_fixture_test.dart: /hello vs fixtures/hello.json content matches golden (normalized)
+00:00 +13: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/golden_fixture_test.dart: /hello vs fixtures/hello.json content matches golden (normalized)
+00:00 +14: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/golden_fixture_test.dart: /hello vs fixtures/hello.json content matches golden (normalized)
+00:00 +15: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/golden_fixture_test.dart: /hello vs fixtures/hello.json content matches golden (normalized)
+00:00 +16: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/golden_fixture_test.dart: /hello vs fixtures/hello.json content matches golden (normalized)
+00:00 +17: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/golden_fixture_test.dart: /hello vs fixtures/hello.json content matches golden (normalized)
+00:00 +18: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/golden_fixture_test.dart: /hello vs fixtures/hello.json content matches golden (normalized)
+00:00 +19: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_codec_test.dart: readObject throws RouteFailure 400 invalid_request on malformed JSON
+00:00 +20: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport bind/listen/close bind returns actual bound URI with resolved port
+00:00 +21: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport bind/listen/close bind returns actual bound URI with resolved port
+00:00 +22: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport bind/listen/close bind returns actual bound URI with resolved port
+00:00 +23: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport bind/listen/close bind returns actual bound URI with resolved port
+00:00 +24: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport bind/listen/close bind returns actual bound URI with resolved port
+00:00 +25: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport bind/listen/close bind returns actual bound URI with resolved port
+00:00 +26: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport bind/listen/close bind returns actual bound URI with resolved port
+00:00 +27: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport bind/listen/close bind returns actual bound URI with resolved port
+00:00 +28: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport bind/listen/close bind returns actual bound URI with resolved port
+00:00 +29: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport bind/listen/close bind returns actual bound URI with resolved port
+00:00 +30: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/golden_fixture_test.dart: SSE vs fixtures/sse-*.bin (byte level) first frame is byte-identical to sse-connected.bin
+00:00 +31: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_codec_test.dart: requestEndpoint parses Host header host component (port always comes from server)
+00:00 +32: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/capability_scope_test.dart: CapabilityScope legacy capability implementations default to app scope
+00:00 +33: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/capability_scope_test.dart: CapabilityScope legacy capability implementations default to app scope
+00:00 +34: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/capability_scope_test.dart: CapabilityScope legacy capability implementations default to app scope
+00:00 +35: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport bind/listen/close listen before bind is deferred; replayed once bind resolves
+00:00 +36: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport bind/listen/close listen before bind is deferred; replayed once bind resolves
+00:00 +37: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport bind/listen/close listen before bind is deferred; replayed once bind resolves
+00:00 +38: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport bind/listen/close listen before bind is deferred; replayed once bind resolves
+00:00 +39: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport bind/listen/close listen before bind is deferred; replayed once bind resolves
+00:00 +40: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/golden_fixture_test.dart: SSE vs fixtures/sse-*.bin (byte level) event frame is byte-identical to sse-event-frame.bin
+00:00 +41: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/golden_fixture_test.dart: SSE vs fixtures/sse-*.bin (byte level) event frame is byte-identical to sse-event-frame.bin
+00:00 +42: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/golden_fixture_test.dart: SSE vs fixtures/sse-*.bin (byte level) event frame is byte-identical to sse-event-frame.bin
+00:00 +43: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/golden_fixture_test.dart: SSE vs fixtures/sse-*.bin (byte level) event frame is byte-identical to sse-event-frame.bin
+00:00 +44: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/golden_fixture_test.dart: SSE vs fixtures/sse-*.bin (byte level) event frame is byte-identical to sse-event-frame.bin
+00:00 +45: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport bind/listen/close GET routes flow through handler and produce JSON body
+00:00 +46: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/golden_fixture_test.dart: error contract vs fixtures/error-*.json 404 matches golden
+00:00 +47: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport bind/listen/close GET routes carry request headers through RouteRequest
+00:00 +48: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/golden_fixture_test.dart: error contract vs fixtures/error-*.json 400 matches golden (message variants allowed)
+00:00 +49: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport bind/listen/close POST routes parse body and route through handler
+00:00 +50: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/golden_fixture_test.dart: error contract vs fixtures/error-*.json 500 matches golden with unstable-marker normalization
+00:00 +51: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport bind/listen/close undeclared path returns 404 not_found
+00:00 +52: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/golden_fixture_test.dart: route declaration vs fixtures/route-decl.json single-capability projection matches golden
+00:00 +53: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/golden_fixture_test.dart: route declaration vs fixtures/route-decl.json single-capability projection matches golden
+00:00 +54: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport /events hijack GET /events streams ": connected" preamble + text/event-stream
+00:00 +55: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport /events hijack GET /events streams ": connected" preamble + text/event-stream
+00:00 +56: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/golden_fixture_test.dart: normalizer parity contract (vs FixtureNormalize.kt) skips underscore keys
+00:00 +57: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport /events hijack GET /events does NOT invoke the dispatch handler
+00:00 +58: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport /events hijack GET /events does NOT invoke the dispatch handler
+00:00 +59: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport /events hijack GET /events does NOT invoke the dispatch handler
+00:00 +60: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport /events hijack GET /events does NOT invoke the dispatch handler
+00:00 +61: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport /events hijack broadcast emits event: <type>\ndata: <json>\n\n to subscribers
+00:00 +62: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport /events hijack broadcast is a no-op when no subscribers are connected
+00:00 +63: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport serverInfo serverInfo returns {serverHost, serverPort, localIps} from bound socket
+00:00 +64: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport serverInfo serverInfo without Host header falls back to 0.0.0.0
+00:00 +65: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport serverInfo serverInfo with Host header uses Host-derived host
+00:00 +66: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport serverInfo serverInfo with non-HttpRequest returns 0.0.0.0 host
+00:00 +67: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: HttpSseTransport close close is idempotent and clears subscribers
+00:00 +68: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/http_sse_transport_test.dart: Transport protocol-agnostic replaceability a non-HttpSseTransport still drives plane.dispatch through its handler
+00:00 +69: loading /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart
+00:00 +69: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane register/unregister snapshots contain a single committed revision and isolated declarations
+00:00 +70: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane register/unregister subscription setup failure leaves both snapshot and revision intact
+00:00 +71: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane register/unregister duplicate register same app id throws StateError
+00:00 +72: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane register/unregister app and page capabilities with the same id can coexist
+00:00 +73: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane register/unregister duplicate page scoped key throws without replacing handler
+00:00 +74: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane register/unregister register then unregister removes routes
+00:00 +75: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane register/unregister legacy unregister only removes app scoped capability
+00:00 +76: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane register/unregister scoped unregister removes only matching page and subscription
+00:00 +77: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane capability dispatch selector calls check a supplied revision before entering the handler
+00:00 +78: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane capability dispatch legacy dispatch without selector remains first match wins
+00:00 +79: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane capability dispatch selector headers dispatch to the requested page capability
+00:00 +80: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane capability dispatch selector returns gone for missing page and expired for stale revision
+00:00 +81: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane capability dispatch selector target exists but path mismatch returns not_found
+00:00 +82: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane capability dispatch GET declared resource returns 200 + handler body
+00:00 +83: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane capability dispatch GET declared resource with {id} captures path param
+00:00 +84: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane capability dispatch POST declared command returns 200 + handler body
+00:00 +85: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane capability dispatch undeclared path returns 404 {ok:false, code:not_found}
+00:00 +86: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane capability dispatch method mismatch on same path returns 404
+00:00 +87: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane capability dispatch handler throwing RouteFailure maps to its statusCode/code/message
+00:00 +88: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane capability dispatch handler throwing plain Exception maps to 500 internal_error
+00:00 +89: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane event bus capability emit propagates type/sequence/payload to the bus
+00:00 +90: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane event bus register and unregister emit capability_scope_changed events
+00:00 +91: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane event bus multiple emits produce monotonic sequences
+00:00 +92: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane event bus DebugEvent.toJson spreads payload after type/sequence
+00:00 +93: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane event bus DebugEvent.toString includes type/sequence
+00:00 +94: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane system routes /hello aggregates appMeta + serverInfo + protocolVersion
+00:00 +95: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane system routes /hello without appMeta emits protocolVersion + serverInfo only
+00:00 +96: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane system routes /state aggregates only app capability state() fields
+00:00 +97: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane system routes /hello top-level state only includes app capabilities
+00:00 +98: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane system routes /events (without transport hijack) returns 200 introspection
+00:00 +99: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane system routes without authorization bare plane keeps hello state and capability behavior
+00:00 +100: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane system routes without authorization auth endpoints are 404 not_found without an auth manager
+00:00 +101: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane system routes without authorization hello never carries authorization fields
+00:00 +102: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: ControlPlane lifecycle start wires handler and binds; stop closes transport
+00:00 +103: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: RouteFailure implements Exception and stringifies
+00:00 +104: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: RouteResult factories ok wraps body with 200
+00:00 +105: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/dart/test/control_plane_test.dart: RouteResult factories error builds {ok:false, code, message} + extra
+00:01 +106: All tests passed!
+[coverage] (c3) dart suite green; raw report harvested
+[coverage] (c4) flutter plugin package: fvm flutter test --coverage
+Resolving dependencies...
+Downloading packages...
+! debug_control_plane 0.5.3 from path ../dart (overridden in ./pubspec_overrides.yaml)
+  matcher 0.12.19 (0.12.20 available)
+  meta 1.18.0 (1.19.0 available)
+  stack_trace 1.12.1 (1.12.2 available)
+  test_api 0.7.11 (0.7.15 available)
+  vm_service 15.3.0 (15.4.0 available)
+Got dependencies!
+5 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart
+00:00 +0: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: registration serialization (FF001-1 Decl schema) register serializes decls with path as JSON array (List<String>)
+00:00 +1: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/channel_protocol_hub_test.dart: hub method and field literals match the wire contract
+00:00 +2: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/channel_protocol_hub_test.dart: hub method and field literals match the wire contract
+00:00 +3: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/channel_protocol_hub_test.dart: hub method and field literals match the wire contract
+00:00 +4: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: registration serialization (FF001-1 Decl schema) unregister sends capId and updates registeredIds
+00:00 +5: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: events upstream emitEvent forwards {capId, event:{type, payload}}, no sequence
+00:00 +6: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: events upstream register collects cap.events once and forwards each frame
+00:00 +7: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: reverse invoke (native -> Dart capability.invoke) routeIndex resource hit: handler runs, result filled by reqId
+00:00 +8: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: reverse invoke (native -> Dart capability.invoke) routeIndex command hit: handler receives body
+00:00 +9: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: reverse invoke (native -> Dart capability.invoke) handler RouteFailure fills error {statusCode, code, message}
+00:00 +10: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: reverse invoke (native -> Dart capability.invoke) unknown routeIndex fills 500 internal_error
+00:00 +11: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: reverse invoke (native -> Dart capability.invoke) unknown capId fills 404 not_registered (kErrorCodeNotRegistered)
+00:00 +12: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: reverse invoke (native -> Dart capability.invoke) unknown routeKind fills 500 internal_error
+00:00 +13: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: reverse invoke (native -> Dart capability.invoke) state pull fills capability.state.result with current state
+00:00 +14: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: attach contract second attach throws StateError; dispose re-allows attach
+00:00 +15: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: attach contract invoke before attach (no handler installed) is not answered
+00:00 +16: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: plane.start payload (post-authorization removal) default start() channel args are the closed no-authorization set
+00:00 +17: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: scope identity passthrough (R003-FF001) register default app payload has scope=app and no pageId/pageName
+00:00 +18: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: scope identity passthrough (R003-FF001) register page scope payload carries scope/pageId/pageName
+00:00 +19: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: scope identity passthrough (R003-FF001) page scope with blank pageId rejects locally, no channel traffic
+00:00 +20: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: scope identity passthrough (R003-FF001) duplicate scope-aware key throws StateError, single register sent
+00:00 +21: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: scope identity passthrough (R003-FF001) app and page with same capId coexist; both payloads carry scope
+00:00 +22: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: scope identity passthrough (R003-FF001) different pageIds with same capId coexist
+00:00 +23: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: scope identity passthrough (R003-FF001) legacy unregister(id) deletes only the app entry
+00:00 +24: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: scope identity passthrough (R003-FF001) scoped unregister sends scope/pageId and removes only that key
+00:00 +25: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: scope identity passthrough (R003-FF001) scoped unregister cancels only that event pump
+00:00 +26: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: scope identity passthrough (R003-FF001) events.emit and state.update payloads carry scope identity
+00:00 +27: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: scope identity passthrough (R003-FF001) reverse invoke routes by scope; legacy format hits app; unknown 404
+00:00 +28: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: scope identity passthrough (R003-FF001) BridgeCapability exposes the registration-bound scope
+00:00 +29: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: event pump lifecycle unregister stops the events upstream pump
+00:00 +30: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: event pump lifecycle dispose stops all event pumps
+00:00 +31: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/page_capability_scope_test.dart: PageCapabilityScope construction blank pageId throws ArgumentError before any channel traffic
+00:00 +32: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/channel_protocol_alignment_test.dart: (setUpAll)
+00:00 +33: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/channel_protocol_alignment_test.dart: (setUpAll)
+00:00 +34: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/channel_protocol_alignment_test.dart: (setUpAll)
+00:00 +34: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/page_capability_scope_test.dart: registerAll payloads omits pageName payload field when null
+00:00 +35: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/channel_protocol_alignment_test.dart: channel names aligned
+00:00 +36: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/channel_protocol_alignment_test.dart: channel names aligned
+00:00 +37: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/page_capability_scope_test.dart: dispose payloads and cross-scope isolation unregisters each capId with {capId, scope=page, pageId}
+00:00 +38: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/page_capability_scope_test.dart: dispose payloads and cross-scope isolation unregisters each capId with {capId, scope=page, pageId}
+00:00 +39: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/channel_protocol_alignment_test.dart: reverse invokes (native -> Dart) aligned
+00:00 +40: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_hub_bridge_test.dart: start uses native channel and rejects concurrent start
+00:00 +41: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_hub_bridge_test.dart: start uses native channel and rejects concurrent start
+00:00 +42: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_hub_bridge_test.dart: start uses native channel and rejects concurrent start
+00:00 +43: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_hub_bridge_test.dart: start uses native channel and rejects concurrent start
+00:00 +44: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_hub_bridge_test.dart: start uses native channel and rejects concurrent start
+00:00 +45: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_hub_bridge_test.dart: start uses native channel and rejects concurrent start
+00:00 +46: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_hub_bridge_test.dart: start uses native channel and rejects concurrent start
+00:00 +47: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_hub_bridge_test.dart: start uses native channel and rejects concurrent start
+00:00 +48: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/page_capability_scope_test.dart: idempotence and pre-check errors (KD-2) duplicate capId inside the input list throws in pre-check (zero messages)
+00:00 +49: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_hub_bridge_test.dart: hub stop and restart preserve engine identity and registrations
+00:00 +50: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_hub_bridge_test.dart: hub stop and restart preserve engine identity and registrations
+00:00 +51: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_hub_bridge_test.dart: hub stop and restart preserve engine identity and registrations
+00:00 +52: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_hub_bridge_test.dart: hub stop and restart preserve engine identity and registrations
+00:00 +53: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/page_capability_scope_test.dart: send-phase bridge failure (partial registration accepted) failure on second cap wraps StateError listing registered capIds; list stays consistent
+00:00 +54: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_hub_bridge_test.dart: legacy registration survives hub start and waits for close drain
+00:00 +55: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_hub_bridge_test.dart: legacy registration survives hub start and waits for close drain
+00:00 +56: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_hub_bridge_test.dart: stop invalidates a late hub start response
+00:00 +57: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_hub_bridge_test.dart: queued event retains original registration across re-registration
+00:00 +58: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_hub_bridge_test.dart: event pump exposes native rejection and overflow without uncaught errors
+00:00 +59: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_hub_bridge_test.dart: unknown registration retains handler until native abort is confirmed
+00:00 +60: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/hub_registration_test.dart: prepare before start serves committed calls and live state before register reply
+00:00 +61: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/hub_registration_test.dart: prepare before start serves committed calls and live state before register reply
+00:00 +62: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/hub_registration_test.dart: prepare before start serves committed calls and live state before register reply
+00:00 +63: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/hub_registration_test.dart: prepare before start serves committed calls and live state before register reply
+00:00 +64: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/hub_registration_test.dart: prepare before start serves committed calls and live state before register reply
+00:00 +65: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/hub_registration_test.dart: prepare before start serves committed calls and live state before register reply
+00:00 +66: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/native_hub_bridge_test.dart: page scope rejects stale epoch, superseded registration identity, and old binding
+00:00 +67: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/hub_registration_test.dart: lost commit and absent resolution keep original handler; committed activates exactly once
+00:00 +68: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/hub_registration_test.dart: lost commit and absent resolution keep original handler; committed activates exactly once
+00:00 +69: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/hub_registration_test.dart: lost commit and absent resolution keep original handler; committed activates exactly once
+00:00 +70: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/hub_registration_test.dart: Zone sends the original invocation through both close phases after await
+00:00 +71: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/hub_registration_test.dart: pending stop retains admitted handler; restart publishes only desired declarations and rotates event identities
+00:00 +72: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/hub_registration_test.dart: queries and notifications reject stale native operations and epochs before handshake
+00:00 +73: loading /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/bridge_capability_test.dart
+00:00 +73: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/bridge_capability_test.dart: BridgeCapability forwards id/resources/commands/state from inner
+00:00 +74: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/bridge_capability_test.dart: D2 single-subscription: first events access returns the stream
+00:00 +75: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/bridge_capability_test.dart: D2 single-subscription: second events access throws StateError
+00:00 +76: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.UrI7NCqg/flutter_debug_control_plane/test/bridge_capability_test.dart: D2 single-subscription: throws even if first stream never listened
+00:01 +77: All tests passed!
+[coverage] (c4) flutter suite green; raw report harvested
+[coverage] python: covered_changed=347 executable_changed=365 ratio=0.9507 -> PASS (threshold 0.80)
+[coverage] kotlin: covered_changed=165 executable_changed=169 ratio=0.9763 -> PASS (threshold 0.80)
+[coverage] dart: EMPTY (declaration)
+[coverage] flutter: EMPTY (declaration)
+[coverage] summary written: /Users/tangxiaolu/project/debug_control_plane/.dev-flow/R009/evidence/R009-BF014-coverage/summary.json + /Users/tangxiaolu/project/debug_control_plane/.dev-flow/R009/evidence/R009-BF014-coverage/summary.md
+[coverage] empty-denominator declarations present for: dart, flutter (adjudicator confirmation required — tasks.md scenario 4)
+[coverage] OVERALL: PASS (all non-empty ends >= threshold, all empty ends declared)
+[coverage] workspace cleaned: /var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T//r009-cov.UrI7NCqg
+
+
+## simplify 复跑（收敛后双重复跑）
+
+- 收敛执行：simplify-r009bf014 subagent（xlfoundry-simplify，独立上下文）
+- 收敛 2 处（均零判定面）：--help sed 范围 2,40p→2,38p（尾部泄漏 set -euo/source_root 两行非注释代码，实测取证）；(c2) 日志行号 build.gradle.kts :79-81→:85-86（plugins 块 +6 行致起草后漂移）
+- 完整真实运行：python 347/365=0.9507 PASS、kotlin 165/169=0.9763 PASS、dart/flutter EMPTY、OVERALL PASS exit 0、workspace cleaned
+- override 全链：OVERRIDE PASS exit 0（step1 数字同上/step2 负例/step3 判定行核验/step4 报告后验）
+- --diff-only 分母核对：python +697/kotlin +397 与基线一致；pubspec 零 delta 复核
+- 附注：复跑刷新 evidence summary/raw（数字逐字一致；head f6e2ff4→55ab073 构成提交后重跑一致性实证——合同已知约束 6/BF011 集成面机制保证）

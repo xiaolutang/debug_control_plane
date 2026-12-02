@@ -8,6 +8,12 @@ plugins {
     // maven-publish plugin enabled").
     `maven-publish`
     `java-library`
+    // R009-BF014: JaCoCo — Gradle core plugin (ships with the distribution,
+    // zero network fetch) consumed by ci/r009-coverage.sh. The wiring below is
+    // additive only: jacocoTestReport is NOT attached to build/check, the
+    // existing test task keeps its exact semantics, and publishing (JitPack)
+    // is untouched.
+    jacoco
 }
 
 // JitPack multi-module GAV (spike-b §2.4):
@@ -93,6 +99,21 @@ tasks.test {
     testLogging {
         events("passed", "skipped", "failed", "standardOut", "standardError")
         showStandardStreams = true
+    }
+}
+
+// R009-BF014: coverage report for ci/r009-coverage.sh. Depends on the existing
+// test task with ZERO edits to its semantics above (systemProperty /
+// addTestListener / HUB_TEST_PYTHON resolution / useJUnit / testLogging stay
+// as-is); NOT attached to build or check — ./gradlew build and the CI entries
+// keep their exact behavior, XML+HTML are produced only on explicit
+// jacocoTestReport invocation. The agent data file (build/jacoco/test.exec) is
+// observational only: it never enters the published artifacts.
+tasks.jacocoTestReport {
+    dependsOn(tasks.test)
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
     }
 }
 

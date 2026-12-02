@@ -1,0 +1,88 @@
+---
+type: test-log
+task_id: R009-BF014
+layer: integration
+domain: cross_stack
+run_at: 2026-12-02T19:33:06Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R009-BF014 (integration.cross_stack)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.integration.cross_stack
+
+## Test Command Source
+- path: .dev-flow/R009/test-overrides/R009-BF014/integration-cross_stack.sh
+- command: bash .dev-flow/R009/test-overrides/R009-BF014/integration-cross_stack.sh
+
+## Setup
+- command: （跳过）
+- exit: N/A
+
+## Test
+- command: bash .dev-flow/R009/test-overrides/R009-BF014/integration-cross_stack.sh
+- exit: 0
+- passed: 178
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+00:00 +47: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/hub_registration_test.dart: prepare before start serves committed calls and live state before register reply
+00:00 +48: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/hub_registration_test.dart: prepare before start serves committed calls and live state before register reply
+00:00 +49: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/hub_registration_test.dart: prepare before start serves committed calls and live state before register reply
+00:00 +50: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/native_hub_bridge_test.dart: queued event retains original registration across re-registration
+00:00 +51: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/native_hub_bridge_test.dart: queued event retains original registration across re-registration
+00:00 +52: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/hub_registration_test.dart: lost commit and absent resolution keep original handler; committed activates exactly once
+00:00 +53: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/hub_registration_test.dart: lost commit and absent resolution keep original handler; committed activates exactly once
+00:00 +54: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/hub_registration_test.dart: lost commit and absent resolution keep original handler; committed activates exactly once
+00:00 +55: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/hub_registration_test.dart: lost commit and absent resolution keep original handler; committed activates exactly once
+00:00 +56: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/hub_registration_test.dart: lost commit and absent resolution keep original handler; committed activates exactly once
+00:00 +57: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/hub_registration_test.dart: lost commit and absent resolution keep original handler; committed activates exactly once
+00:00 +58: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/hub_registration_test.dart: lost commit and absent resolution keep original handler; committed activates exactly once
+00:00 +59: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/hub_registration_test.dart: lost commit and absent resolution keep original handler; committed activates exactly once
+00:00 +60: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/native_hub_bridge_test.dart: prepared handler accepts matching callback before commit reply and rejects stale epoch
+00:00 +61: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/native_hub_bridge_test.dart: prepared handler accepts matching callback before commit reply and rejects stale epoch
+00:00 +62: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/native_hub_bridge_test.dart: prepared handler accepts matching callback before commit reply and rejects stale epoch
+00:00 +63: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/native_control_plane_bridge_test.dart: event pump lifecycle unregister stops the events upstream pump
+00:00 +64: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/hub_registration_test.dart: pending stop retains admitted handler; restart publishes only desired declarations and rotates event identities
+00:00 +65: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/hub_registration_test.dart: pending stop retains admitted handler; restart publishes only desired declarations and rotates event identities
+00:00 +66: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/native_hub_bridge_test.dart: page scope prepared window serves matching identity and rejects stale epoch or missing invocationId
+00:00 +67: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/hub_registration_test.dart: queries and notifications reject stale native operations and epochs before handshake
+00:00 +68: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/native_hub_bridge_test.dart: page scope lost register reply with aborted resolution leaves no committed change and allows re-register
+00:00 +69: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/native_hub_bridge_test.dart: page scope indeterminate outcome retains the handler until native resolution
+00:00 +70: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/native_hub_bridge_test.dart: page scope rejects stale epoch, superseded registration identity, and old binding
+00:00 +71: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/native_hub_bridge_test.dart: page scope closeBegin stops event forwarding and drains the in-flight invoke before closeAwait
+00:00 +72: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/native_hub_bridge_test.dart: PageCapabilityScope registerAll publishes page declarations through the commit point and dispose closes them
+00:00 +73: loading /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/bridge_capability_test.dart
+00:00 +73: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/bridge_capability_test.dart: BridgeCapability forwards id/resources/commands/state from inner
+00:00 +74: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/bridge_capability_test.dart: D2 single-subscription: first events access returns the stream
+00:00 +75: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/bridge_capability_test.dart: D2 single-subscription: second events access throws StateError
+00:00 +76: /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r009-cov.0C6zhpPb/flutter_debug_control_plane/test/bridge_capability_test.dart: D2 single-subscription: throws even if first stream never listened
+00:01 +77: All tests passed!
+[coverage] (c4) flutter suite green; raw report harvested
+[coverage] python: covered_changed=347 executable_changed=365 ratio=0.9507 -> PASS (threshold 0.80)
+[coverage] kotlin: covered_changed=165 executable_changed=169 ratio=0.9763 -> PASS (threshold 0.80)
+[coverage] dart: EMPTY (declaration)
+[coverage] flutter: EMPTY (declaration)
+[coverage] summary written: /Users/tangxiaolu/project/debug_control_plane/.dev-flow/R009/evidence/R009-BF014-coverage/summary.json + /Users/tangxiaolu/project/debug_control_plane/.dev-flow/R009/evidence/R009-BF014-coverage/summary.md
+[coverage] empty-denominator declarations present for: dart, flutter (adjudicator confirmation required — tasks.md scenario 4)
+[coverage] OVERALL: PASS (all non-empty ends >= threshold, all empty ends declared)
+[coverage] workspace cleaned: /var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T//r009-cov.0C6zhpPb
+[R009-BF014] step 1: gauge exit 0 — all non-empty ends >= 0.80, all empty ends declared
+[R009-BF014] step 2: negative demo — restricted PATH=/usr/bin:/bin (git present, fvm absent), named-tool failure expected
+[coverage] ERROR: required tool missing: fvm (ci/README: the system flutter is the OHOS branch and unusable)
+[R009-BF014] XLF_NEGATIVE_DEMO: PASS — gauge refused to run naming the missing tool (fvm), exit 1 (not executed != 100%)
+[R009-BF014] step 3: sub-threshold branch carried by verdict-line format (contract: code review + summary format check, no forced red case)
+[R009-BF014] step 3: all four verdict lines present in the agreed format (numbers explicit, threshold 0.80 named)
+[R009-BF014] step 4: report retention postcheck (summary + four raw reports)
+[R009-BF014] step 4: summary.json + summary.md + four raw reports retained (non-empty)
+[R009-BF014] OVERRIDE PASS: gauge rerun (reproducibility) + negative demo + verdict-line format + report retention
+```
