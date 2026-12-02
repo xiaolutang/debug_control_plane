@@ -1,18 +1,37 @@
 package com.pantas.debug.controlplane.flutter
 
-import com.pantas.debug.controlplane.HttpSseTransport
+import com.pantas.debug.controlplane.ControlPlane
+import com.pantas.debug.controlplane.HubConnectionPhase
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.DataInputStream
+import java.io.IOException
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketTimeoutException
+import java.security.MessageDigest
+import java.util.Base64
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * FF001-2 unit tests: the plugin's forward MethodCall handling over a fake
@@ -703,4 +722,575 @@ class DebugControlPlaneFlutterPluginTest {
             it.isAccessible = true
             it.get(plugin) as FakeMethodChannel
         }
+
+    // ---- R009-BF006: shared-connection engine lifecycle (scenarios 1-4) ------
+
+    /**
+     * Hand-rolled loopback WebSocket hub server (HubRegistrationTest's
+     * welcome() mechanism: real OkHttp dial + real RFC6455 101 handshake +
+     * hello/welcome exchange), carrying the two BF013 forward-compat
+     * obligations of the R009-BF006 contract:
+     *  - the welcome frame ECHOES the hubProtocol value carried by the client
+     *    hello (never hardcoded) and every server frame reuses that echo;
+     *  - client-frame reads tolerate every legal frame type — a v2 client may
+     *    also send capabilitiesChanged — so no closed-set assertion on frame
+     *    types or protocol values exists here. The v2 default flip (BF013)
+     *    must leave this file green with zero edits.
+     */
+    private class LoopbackHubServer : AutoCloseable {
+        val server = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+        val sockets = mutableListOf<Socket>()
+        val config = mapOf(
+            "hubUrl" to "ws://127.0.0.1:${server.localPort}/app",
+            "deviceId" to "d", "deviceName" to "Device", "appId" to "a", "appName" to "App",
+        )
+        private val requests = AtomicLong()
+
+        init { server.soTimeout = 3500 }
+
+        override fun close() {
+            try { sockets.forEach { it.close() } } finally { server.close() }
+        }
+
+        fun accept(): Socket {
+            server.soTimeout = 3500 // assertNoConnection() leaves a 100ms window behind
+            return server.accept().also { sockets.add(it); it.soTimeout = 3500 }
+        }
+
+        fun assertNoConnection() {
+            server.soTimeout = 100
+            try { server.accept().use { fail("unexpected additional connection") } }
+            catch (_: SocketTimeoutException) { }
+        }
+
+        /** Real 101 handshake; returns the parsed client hello (welcome NOT written yet). */
+        fun handshake(socket: Socket): JSONObject {
+            val input = DataInputStream(socket.getInputStream())
+            val headers = StringBuilder()
+            while (!headers.endsWith("\r\n\r\n")) headers.append(input.readUnsignedByte().toChar())
+            val key = headers.lines().first { it.startsWith("Sec-WebSocket-Key:", true) }.substringAfter(':').trim()
+            val digest = MessageDigest.getInstance("SHA-1").digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").toByteArray())
+            socket.getOutputStream().write(
+                ("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+                    "Sec-WebSocket-Accept: ${Base64.getEncoder().encodeToString(digest)}\r\n\r\n").toByteArray())
+            val hello = JSONObject(readFrame(socket))
+            check(hello.getString("type") == "hello") { "expected hello, got ${hello.optString("type")}" }
+            return hello
+        }
+
+        /** Welcome frame echoing the hello's hubProtocol + instanceId (BF013 flip compat). */
+        fun welcome(socket: Socket, hello: JSONObject, generation: Long) {
+            writeFrame(socket, JSONObject()
+                .put("type", "welcome")
+                .put("hubProtocol", hello.get("hubProtocol"))
+                .put("instanceId", hello.getString("instanceId"))
+                .put("generation", generation)
+                .toString().toByteArray(Charsets.UTF_8))
+        }
+
+        /** Accept + handshake + welcome; returns the hello (echo source for later frames). */
+        fun acceptWelcome(generation: Long): Pair<Socket, JSONObject> {
+            val socket = accept()
+            val hello = handshake(socket)
+            welcome(socket, hello, generation)
+            return socket to hello
+        }
+
+        /** One hub snapshot round trip on [socket]; other client frames are tolerated. */
+        fun snapshot(socket: Socket, hello: JSONObject, generation: Long): JSONObject {
+            sendFrame(socket, hello, generation, JSONObject()
+                .put("type", "snapshot")
+                .put("requestId", "snap-${requests.incrementAndGet()}"))
+            return awaitFrame(socket, "snapshotResult")
+        }
+
+        /** Fire a hub request frame without awaiting the response (leaves a pending dispatch). */
+        fun fireRequest(socket: Socket, hello: JSONObject, generation: Long, method: String, segments: List<String>) {
+            sendFrame(socket, hello, generation, JSONObject()
+                .put("type", "request")
+                .put("requestId", "req-${requests.incrementAndGet()}")
+                .put("method", method)
+                .put("segments", JSONArray(segments))
+                .put("headers", JSONObject())
+                .put("body", JSONObject.NULL))
+        }
+
+        /** Read client frames until one of [type]; every other legal frame type is tolerated. */
+        fun awaitFrame(socket: Socket, type: String): JSONObject {
+            while (true) {
+                val frame = JSONObject(readFrame(socket))
+                if (frame.optString("type") == type) return frame
+                // Tolerated: any other legal client frame (e.g. capabilitiesChanged after the v2 flip).
+            }
+        }
+
+        private fun sendFrame(socket: Socket, hello: JSONObject, generation: Long, frame: JSONObject) {
+            frame.put("hubProtocol", hello.get("hubProtocol"))
+                .put("instanceId", hello.getString("instanceId"))
+                .put("generation", generation)
+            writeFrame(socket, frame.toString().toByteArray(Charsets.UTF_8))
+        }
+
+        /** Read one masked client text frame. */
+        private fun readFrame(socket: Socket): String {
+            val input = DataInputStream(socket.getInputStream())
+            assertEquals(0x81, input.readUnsignedByte())
+            var length = input.readUnsignedByte() and 127
+            if (length == 126) length = input.readUnsignedShort()
+            else if (length == 127) {
+                val wide = input.readLong()
+                check(wide in 0..Int.MAX_VALUE.toLong()) { "oversized frame" }
+                length = wide.toInt()
+            }
+            val body = ByteArray(length)
+            val mask = ByteArray(4).also { input.readFully(it) }
+            input.readFully(body)
+            for (i in body.indices) body[i] = (body[i].toInt() xor mask[i % 4].toInt()).toByte()
+            return String(body, Charsets.UTF_8)
+        }
+
+        /** Write one unmasked server text frame. */
+        private fun writeFrame(socket: Socket, body: ByteArray) {
+            val output = socket.getOutputStream()
+            when {
+                body.size < 126 -> output.write(byteArrayOf(0x81.toByte(), body.size.toByte()))
+                body.size < 65536 -> {
+                    output.write(byteArrayOf(0x81.toByte(), 126.toByte()))
+                    output.write(byteArrayOf((body.size shr 8).toByte(), body.size.toByte()))
+                }
+                else -> {
+                    output.write(byteArrayOf(0x81.toByte(), 127.toByte()))
+                    val wide = body.size.toLong()
+                    repeat(8) { bit -> output.write(((wide shr (56 - 8 * bit)).toInt() and 0xff)) }
+                }
+            }
+            output.write(body)
+            output.flush()
+        }
+    }
+
+    /**
+     * R009-BF006 engine double — controlled duplication of HubRegistrationTest's
+     * private Engine (that file is outside this task's write set; extracting a
+     * shared test-infra file would exceed the write set too).
+     */
+    private class HubEngine {
+        val plugin = DebugControlPlaneFlutterPlugin()
+        val channel = FakeMethodChannel()
+
+        init { plugin.attachChannel(channel, java.util.concurrent.Executor { it.run() }) }
+
+        val epoch: Long = DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("engineEpoch")
+            .apply { isAccessible = true }.getLong(plugin)
+        val originalLeases = java.util.Collections.synchronizedSet(mutableSetOf<SharedHubLease>())
+
+        val lease: SharedHubLease?
+            get() = DebugControlPlaneFlutterPlugin::class.java.getDeclaredField("hubLease")
+                .apply { isAccessible = true }.get(plugin) as? SharedHubLease
+
+        fun remember() { lease?.let { originalLeases.add(it) } }
+
+        suspend fun call(method: String, args: Map<String, Any?> = emptyMap()): RecordingResult {
+            val result = RecordingResult()
+            plugin.onMethodCall(methodCall(method, args), result)
+            withTimeout(4000) { while (!result.done) delay(2) }
+            return result
+        }
+
+        suspend fun hubState(): Map<String, Any?> = call(ChannelProtocol.PLANE_HUB_STATE).let {
+            assertNull(it.errorCode, it.errorMessage)
+            @Suppress("UNCHECKED_CAST")
+            it.successValue as Map<String, Any?>
+        }
+
+        fun sent(method: String): List<Map<String, Any?>> = synchronized(channel.invokes) {
+            channel.invokes.filter { it.method == method }.map { it.arguments }
+        }
+
+        suspend fun nextInvoke(method: String = ChannelProtocol.CAPABILITY_INVOKE): Map<String, Any?> = withTimeout(4000) {
+            while (sent(method).isEmpty()) delay(2)
+            sent(method).first()
+        }
+
+        fun detach() { remember(); plugin.detachChannel() }
+    }
+
+    private fun pageArgs(epoch: Long, capId: String, pageId: String, registrationId: String = "reg-$capId") = mapOf(
+        "capId" to capId, "scope" to "page", "pageId" to pageId,
+        "resources" to listOf(mapOf("path" to listOf(capId))),
+        "engineEpoch" to epoch, "registrationId" to registrationId, "eventToken" to "token-$registrationId",
+    )
+
+    private fun ids(plane: ControlPlane): Set<String> =
+        (plane.capabilitySnapshot()["capabilities"] as List<*>).map { (it as Map<*, *>)["id"] as String }.toSet()
+
+    private fun revision(plane: ControlPlane): Long = plane.capabilitySnapshot()["registryRevision"] as Long
+
+    private fun wireIds(frame: JSONObject): Set<String> =
+        frame.getJSONArray("capabilities").let { caps ->
+            (0 until caps.length()).map { caps.getJSONObject(it).getString("id") }.toSet()
+        }
+
+    /** Release/confirm/await every engine lease (HubRegistrationTest cleanup order). */
+    private suspend fun cleanupHub(vararg engines: HubEngine) {
+        for (engine in engines) { engine.remember(); engine.plugin.detachChannel() }
+        for (engine in engines) runCatching { engine.plugin.confirmEngineTerminated(engine.epoch) }
+        withTimeout(8000) {
+            engines.flatMap { it.originalLeases }.forEach { runCatching { it.release().awaitCleanup() } }
+        }
+    }
+
+    @Test
+    fun `one engine stop keeps the shared connection alive for the peer engine`() = runBlocking {
+        PlaneCarrier.unmount() // hub start must take the plugin-owned shared path (no service mount)
+        LoopbackHubServer().use { hub ->
+            val a = HubEngine()
+            val b = HubEngine()
+            try {
+                a.call(ChannelProtocol.PLANE_START_HUB, hub.config).also { assertNull(it.errorCode) }
+                val (socket, hello) = hub.acceptWelcome(7)
+                b.call(ChannelProtocol.PLANE_START_HUB, hub.config).also { assertNull(it.errorCode) }
+                hub.assertNoConnection() // B joined A's connection: no second dial
+                assertSame(a.lease!!.plane, b.lease!!.plane)
+                assertSame(a.lease!!.state, b.lease!!.state) // one shared client
+                val opB = b.hubState()[ChannelProtocol.OPERATION_ID]
+                a.call(ChannelProtocol.CAPABILITY_REGISTER, pageArgs(a.epoch, "page-a", "pa")).also { assertNull(it.errorCode) }
+                b.call(ChannelProtocol.CAPABILITY_REGISTER, pageArgs(b.epoch, "page-b", "pb")).also { assertNull(it.errorCode) }
+                withTimeout(4000) { while (b.lease!!.state.value.phase != HubConnectionPhase.CONNECTED) delay(2) }
+
+                val before = hub.snapshot(socket, hello, 7)
+                val r0 = before.getLong("registryRevision")
+                assertEquals(setOf("page-a", "page-b"), wireIds(before))
+
+                // A stops EXPLICITLY (plane.stopHub): only its own usage right is dropped.
+                a.call(ChannelProtocol.PLANE_STOP_HUB).also { assertNull(it.errorCode) }
+                assertEquals(HubConnectionPhase.CONNECTED, b.lease!!.state.value.phase) // shared client NOT stopped
+                hub.assertNoConnection()
+                assertEquals(setOf("page-b"), ids(b.lease!!.plane)) // A's registration left the shared plane
+                assertTrue(revision(b.lease!!.plane) > r0) // A's cleanup itself was a real commit
+
+                // B commits a NEW page capability under B's epoch on the SAME connection:
+                b.call(ChannelProtocol.CAPABILITY_REGISTER, pageArgs(b.epoch, "page-b-2", "pb2")).also { assertNull(it.errorCode) }
+                val r2 = revision(b.lease!!.plane)
+                assertTrue(r2 > r0)
+                val after = hub.snapshot(socket, hello, 7)
+                assertEquals(r2, after.getLong("registryRevision"))
+                assertEquals(setOf("page-b", "page-b-2"), wireIds(after))
+
+                // B's state face keeps publishing under B's epoch/operation across a reconnect:
+                val aFrames = a.sent(ChannelProtocol.PLANE_HUB_STATE_CHANGED).size
+                socket.close()
+                val (socket2, hello2) = hub.acceptWelcome(8)
+                withTimeout(6000) {
+                    while (b.sent(ChannelProtocol.PLANE_HUB_STATE_CHANGED).none {
+                            it[ChannelProtocol.GENERATION] == 8L && it["phase"] == "connected"
+                        }) delay(2)
+                }
+                val frames = b.sent(ChannelProtocol.PLANE_HUB_STATE_CHANGED)
+                assertTrue(frames.all { it[ChannelProtocol.ENGINE_EPOCH] == b.epoch && it[ChannelProtocol.OPERATION_ID] == opB })
+                assertTrue(frames.any { it[ChannelProtocol.GENERATION] == 8L })
+                // A's channel went quiet at its stop — no new-generation publish for the stopped engine:
+                assertEquals(aFrames, a.sent(ChannelProtocol.PLANE_HUB_STATE_CHANGED).size)
+                // The reconnected shared connection still serves B's committed state:
+                val resumed = hub.snapshot(socket2, hello2, 8)
+                assertEquals(r2, resumed.getLong("registryRevision"))
+                assertEquals(setOf("page-b", "page-b-2"), wireIds(resumed))
+                hub.assertNoConnection()
+            } finally {
+                cleanupHub(a, b)
+            }
+        }
+    }
+
+    @Test
+    fun `last engine reference stops the shared client and a fresh start builds a new session`() = runBlocking {
+        PlaneCarrier.unmount()
+        LoopbackHubServer().use { hub ->
+            val a = HubEngine()
+            val b = HubEngine()
+            try {
+                a.call(ChannelProtocol.PLANE_START_HUB, hub.config).also { assertNull(it.errorCode) }
+                val (socket, hello) = hub.acceptWelcome(11)
+                b.call(ChannelProtocol.PLANE_START_HUB, hub.config).also { assertNull(it.errorCode) }
+                hub.assertNoConnection()
+                b.call(ChannelProtocol.CAPABILITY_REGISTER, pageArgs(b.epoch, "kept", "pk")).also { assertNull(it.errorCode) }
+                withTimeout(4000) { while (b.lease!!.state.value.phase != HubConnectionPhase.CONNECTED) delay(2) }
+
+                // B's commit BEFORE any stop is notified on the wire:
+                assertEquals(setOf("kept"), wireIds(hub.snapshot(socket, hello, 11)))
+                val plane = b.lease!!.plane
+
+                // A's engine is DESTROYED (detachChannel form): the peer keeps the connection.
+                a.detach()
+                a.plugin.confirmEngineTerminated(a.epoch)
+                assertNotEquals(HubConnectionPhase.STOPPED, b.lease!!.state.value.phase)
+                hub.assertNoConnection()
+                assertEquals(setOf("kept"), wireIds(hub.snapshot(socket, hello, 11))) // same connection serves B
+
+                // B is now the sole holder: last-reference stop (single-engine stop 即停 boundary).
+                val bLease = b.lease!!
+                b.call(ChannelProtocol.PLANE_STOP_HUB).also { assertNull(it.errorCode) }
+                assertEquals(HubConnectionPhase.STOPPED, bLease.state.value.phase)
+                hub.assertNoConnection() // no new dial
+                socket.soTimeout = 1500
+                assertEquals(-1, try { socket.getInputStream().read() } catch (_: IOException) { -1 }) // closed, no new frame
+
+                // After the stop the retired registration/token family is refused:
+                assertEquals("not_started", b.call(ChannelProtocol.EVENTS_EMIT, mapOf(
+                    "capId" to "kept", "scope" to "page", "pageId" to "pk",
+                    "engineEpoch" to b.epoch, "registrationId" to "reg-kept", "eventToken" to "token-reg-kept",
+                    "event" to mapOf("type" to "x"))).errorCode)
+                assertEquals("registration_closed", b.call(ChannelProtocol.CAPABILITY_REGISTER,
+                    pageArgs(b.epoch, "kept", "pk", "reg-kept")).errorCode)
+
+                // Full close -> a fresh startHub builds a NEW session (new plane + new client):
+                b.call(ChannelProtocol.PLANE_START_HUB, hub.config).also { assertNull(it.errorCode) }
+                assertNotSame(plane, b.lease!!.plane)
+                hub.acceptWelcome(12)
+                withTimeout(4000) {
+                    while (b.sent(ChannelProtocol.PLANE_HUB_STATE_CHANGED).none { it[ChannelProtocol.GENERATION] == 12L }) delay(2)
+                }
+                hub.assertNoConnection()
+            } finally {
+                cleanupHub(a, b)
+            }
+        }
+    }
+
+    @Test
+    fun `concurrent stops and commits race to a single shared client stop`() = runBlocking {
+        PlaneCarrier.unmount()
+        LoopbackHubServer().use { hub ->
+            val a = HubEngine()
+            val b = HubEngine()
+            val c = HubEngine()
+            try {
+                a.call(ChannelProtocol.PLANE_START_HUB, hub.config).also { assertNull(it.errorCode) }
+                val (socket, hello) = hub.acceptWelcome(21)
+                b.call(ChannelProtocol.PLANE_START_HUB, hub.config).also { assertNull(it.errorCode) }
+                a.call(ChannelProtocol.CAPABILITY_REGISTER, pageArgs(a.epoch, "ra", "pa")).also { assertNull(it.errorCode) }
+                b.call(ChannelProtocol.CAPABILITY_REGISTER, pageArgs(b.epoch, "rb", "pb")).also { assertNull(it.errorCode) }
+                withTimeout(4000) { while (b.lease!!.state.value.phase != HubConnectionPhase.CONNECTED) delay(2) }
+
+                // A's stop races B's fresh commit — neither may lose the other's work:
+                val commit = async(Dispatchers.Default) { b.call(ChannelProtocol.CAPABILITY_REGISTER, pageArgs(b.epoch, "rb2", "pb2")) }
+                val stop = async(Dispatchers.Default) { a.call(ChannelProtocol.PLANE_STOP_HUB) }
+                assertNull(commit.await().errorCode)
+                assertNull(stop.await().errorCode)
+                assertEquals(setOf("rb", "rb2"), ids(b.lease!!.plane)) // A hidden, B's commit landed
+                assertNotEquals(HubConnectionPhase.STOPPED, b.lease!!.state.value.phase)
+                assertEquals(setOf("rb", "rb2"), wireIds(hub.snapshot(socket, hello, 21))) // same connection serves B
+
+                // C joins, then B and C stop CONCURRENTLY — exactly one client lifetime ends:
+                c.call(ChannelProtocol.PLANE_START_HUB, hub.config).also { assertNull(it.errorCode) }
+                hub.assertNoConnection()
+                val bLease = b.lease!!
+                val stops = listOf(
+                    async(Dispatchers.Default) { b.call(ChannelProtocol.PLANE_STOP_HUB) },
+                    async(Dispatchers.Default) { c.call(ChannelProtocol.PLANE_STOP_HUB) },
+                )
+                stops.awaitAll().forEach { assertNull(it.errorCode) }
+                assertEquals(HubConnectionPhase.STOPPED, bLease.state.value.phase)
+                hub.assertNoConnection()
+                assertEquals(1, hub.sockets.size) // one dial for the whole shared session
+                socket.soTimeout = 1500
+                assertEquals(-1, try { socket.getInputStream().read() } catch (_: IOException) { -1 })
+            } finally {
+                cleanupHub(a, b, c)
+            }
+        }
+    }
+
+    @Test
+    fun `stale tokens operations and epochs are rejected across an engine restart`() = runBlocking {
+        PlaneCarrier.unmount()
+        LoopbackHubServer().use { hub ->
+            val e = HubEngine()
+            try {
+                val op1 = e.call(ChannelProtocol.PLANE_START_HUB, hub.config).successValue.let { it as Map<*, *> }[ChannelProtocol.OPERATION_ID]
+                val socket = hub.accept()
+                val hello = hub.handshake(socket)
+                // State face BEFORE the welcome: no generation is ever published:
+                val preWelcome = e.hubState()
+                assertTrue(preWelcome["phase"] == "connecting" || preWelcome["phase"] == "awaiting_welcome")
+                assertFalse(preWelcome.containsKey(ChannelProtocol.GENERATION))
+                hub.welcome(socket, hello, 42)
+                withTimeout(4000) { while (e.hubState()[ChannelProtocol.GENERATION] != 42L) delay(2) }
+
+                e.call(ChannelProtocol.CAPABILITY_REGISTER, pageArgs(e.epoch, "work", "pw", "rw")).also { assertNull(it.errorCode) }
+
+                // A real hub dispatch stays unconfirmed: the stop must report pendingCleanup:
+                hub.fireRequest(socket, hello, 42, "GET", listOf("work"))
+                val invoke = e.nextInvoke()
+                val stop = e.call(ChannelProtocol.PLANE_STOP_HUB).successValue.let { it as Map<*, *> }
+                assertEquals(true, stop["pendingCleanup"])
+                assertEquals(true, stop["outcomeUnknown"])
+
+                // Retired registrations stay closed under the CURRENT epoch:
+                assertEquals("registration_closed", e.call(ChannelProtocol.CAPABILITY_REGISTER,
+                    pageArgs(e.epoch, "work", "pw", "rw")).errorCode)
+                assertEquals("registration_closed", e.call(ChannelProtocol.CAPABILITY_RESOLVE_OR_ABORT,
+                    mapOf("engineEpoch" to e.epoch, "registrationId" to "rw")).errorCode)
+
+                // The original proof settles only the original lease:
+                e.call(ChannelProtocol.CAPABILITY_INVOKE_RESULT, invoke + ("result" to mapOf("done" to true)))
+                    .also { assertNull(it.errorCode) }
+
+                // Restart once the closing session retires: fresh operation; the old one is stale:
+                var op2: Any? = null
+                withTimeout(6000) {
+                    while (op2 == null) {
+                        val restart = e.call(ChannelProtocol.PLANE_START_HUB, hub.config)
+                        if (restart.errorCode == null) op2 = (restart.successValue as Map<*, *>)[ChannelProtocol.OPERATION_ID]
+                        else {
+                            assertEquals("hub_closing", restart.errorCode)
+                            delay(5)
+                        }
+                    }
+                }
+                assertNotEquals(op1, op2)
+                assertEquals("stale_operation", e.call(ChannelProtocol.PLANE_STOP_HUB,
+                    mapOf(ChannelProtocol.OPERATION_ID to op1)).errorCode)
+                e.call(ChannelProtocol.CAPABILITY_REGISTER, pageArgs(e.epoch, "work2", "pw2", "rw2")).also { assertNull(it.errorCode) }
+                // The retired event token is refused while the live registration exists:
+                assertEquals("invalid_request", e.call(ChannelProtocol.EVENTS_EMIT, mapOf(
+                    "capId" to "work2", "scope" to "page", "pageId" to "pw2",
+                    "engineEpoch" to e.epoch, "registrationId" to "rw2", "eventToken" to "token-rw",
+                    "event" to mapOf("type" to "x"))).errorCode)
+
+                hub.acceptWelcome(43)
+                // Wait on the PUSH face (the state observer publishes off-thread):
+                withTimeout(4000) {
+                    while (e.sent(ChannelProtocol.PLANE_HUB_STATE_CHANGED).none {
+                            it[ChannelProtocol.GENERATION] == 43L && it[ChannelProtocol.OPERATION_ID] == op2
+                        }) delay(2)
+                }
+                assertEquals(43L, e.hubState()[ChannelProtocol.GENERATION])
+
+                // Publish purity across the generation change:
+                val frames = e.sent(ChannelProtocol.PLANE_HUB_STATE_CHANGED)
+                assertTrue(frames.all {
+                    it[ChannelProtocol.ENGINE_EPOCH] == e.epoch &&
+                        (it[ChannelProtocol.OPERATION_ID] == op1 || it[ChannelProtocol.OPERATION_ID] == op2)
+                })
+                assertTrue(frames.none { it[ChannelProtocol.GENERATION] == 43L && it[ChannelProtocol.OPERATION_ID] == op1 })
+                assertTrue(frames.any { it[ChannelProtocol.GENERATION] == 43L && it[ChannelProtocol.OPERATION_ID] == op2 })
+                // Frames before the first connected phase never carried a generation:
+                assertTrue(frames.takeWhile { it["phase"] != "connected" }.all { !it.containsKey(ChannelProtocol.GENERATION) })
+            } finally {
+                cleanupHub(e)
+            }
+        }
+    }
+
+    @Test
+    fun `late confirmations from a destroyed engine stay out of the replacement`() = runBlocking {
+        PlaneCarrier.unmount()
+        LoopbackHubServer().use { hub ->
+            val old = HubEngine()
+            val fresh = HubEngine()
+            try {
+                old.call(ChannelProtocol.PLANE_START_HUB, hub.config).also { assertNull(it.errorCode) }
+                val (socket1, hello1) = hub.acceptWelcome(42)
+                old.call(ChannelProtocol.CAPABILITY_REGISTER, pageArgs(old.epoch, "work", "pw", "rw")).also { assertNull(it.errorCode) }
+                hub.fireRequest(socket1, hello1, 42, "GET", listOf("work"))
+                val invoke = old.nextInvoke()
+
+                val framesAtDetach = old.sent(ChannelProtocol.PLANE_HUB_STATE_CHANGED).size
+                old.detach()
+                old.plugin.confirmEngineTerminated(old.epoch) // settles the destroyed engine's lease
+
+                // The replacement engine (new epoch) on its own channel:
+                withTimeout(6000) {
+                    while (true) {
+                        val registration = fresh.call(ChannelProtocol.CAPABILITY_REGISTER, pageArgs(fresh.epoch, "fresh", "pf", "rf"))
+                        if (registration.errorCode == null) break
+                        check(registration.errorCode == "hub_closing") { "unexpected register error: ${registration.errorCode}" }
+                        delay(5)
+                    }
+                }
+                // APP-scoped entry: aggregateState (GET /state) pulls app capabilities only.
+                fresh.call(ChannelProtocol.CAPABILITY_REGISTER, mapOf(
+                    "capId" to "appface", "resources" to listOf(mapOf("path" to listOf("appface"))),
+                    "engineEpoch" to fresh.epoch, "registrationId" to "raf", "eventToken" to "token-raf",
+                )).also { assertNull(it.errorCode) }
+                val opF = fresh.call(ChannelProtocol.PLANE_START_HUB, hub.config).successValue.let { it as Map<*, *> }[ChannelProtocol.OPERATION_ID]
+                val (socket2, hello2) = hub.acceptWelcome(44)
+                withTimeout(4000) { while (fresh.hubState()[ChannelProtocol.GENERATION] != 44L) delay(2) }
+
+                // Late proofs carrying the destroyed engine's fields never enter the replacement:
+                assertEquals("invalid_request", fresh.call(ChannelProtocol.CAPABILITY_INVOKE_RESULT,
+                    invoke + ("result" to mapOf("late" to true))).errorCode)
+                assertEquals("invalid_request", fresh.call(ChannelProtocol.CAPABILITY_STATE_RESULT,
+                    (invoke - ChannelProtocol.INVOCATION_ID) + ("state" to mapOf("ready" to true))).errorCode)
+
+                // The replacement's own calls work end to end over the new connection:
+                hub.fireRequest(socket2, hello2, 44, "GET", listOf("fresh"))
+                val invoke2 = fresh.nextInvoke()
+                assertEquals(fresh.epoch, invoke2[ChannelProtocol.ENGINE_EPOCH])
+                fresh.call(ChannelProtocol.CAPABILITY_INVOKE_RESULT, invoke2 + ("result" to mapOf("actor" to "fresh")))
+                    .also { assertNull(it.errorCode) }
+                val response = hub.awaitFrame(socket2, "response")
+                assertEquals(200L, response.getLong("status"))
+                assertEquals("fresh", response.getJSONObject("body").getString("actor"))
+
+                hub.fireRequest(socket2, hello2, 44, "GET", listOf("state"))
+                val pull = fresh.nextInvoke(ChannelProtocol.CAPABILITY_STATE_PULL)
+                fresh.call(ChannelProtocol.CAPABILITY_STATE_RESULT, pull + ("state" to mapOf("ready" to true)))
+                    .also { assertNull(it.errorCode) }
+                assertEquals(200L, hub.awaitFrame(socket2, "response").getLong("status"))
+
+                // Stale epoch family (Long/double/string variants) is refused across the method family:
+                for (bad in listOf<Any>(old.epoch, old.epoch.toDouble(), fresh.epoch.toDouble() + 0.5, old.epoch.toString())) {
+                    for (method in listOf(ChannelProtocol.CAPABILITY_REGISTER, ChannelProtocol.CAPABILITY_RESOLVE_OR_ABORT,
+                            ChannelProtocol.CAPABILITY_CLOSE_BEGIN, ChannelProtocol.CAPABILITY_CLOSE_AWAIT,
+                            ChannelProtocol.PLANE_START_HUB, ChannelProtocol.PLANE_STOP_HUB,
+                            ChannelProtocol.PLANE_HUB_STATE, ChannelProtocol.EVENTS_EMIT)) {
+                        assertNotNull(method, fresh.call(method, hub.config +
+                            pageArgs(fresh.epoch, "fresh", "pf", "rf") +
+                            ("event" to mapOf("type" to "x")) + (ChannelProtocol.ENGINE_EPOCH to bad)).errorCode)
+                    }
+                }
+
+                // Publish purity: only the current epoch/operation on the new connection; the old engine stays silent:
+                val frames = fresh.sent(ChannelProtocol.PLANE_HUB_STATE_CHANGED)
+                assertTrue(frames.all { it[ChannelProtocol.ENGINE_EPOCH] == fresh.epoch && it[ChannelProtocol.OPERATION_ID] == opF })
+                assertTrue(frames.none { it[ChannelProtocol.GENERATION] == 42L })
+                assertEquals(framesAtDetach, old.sent(ChannelProtocol.PLANE_HUB_STATE_CHANGED).size)
+            } finally {
+                cleanupHub(old, fresh)
+            }
+        }
+    }
+
+    @Test
+    fun `a dropped handshake retries onto a later generation`() = runBlocking {
+        PlaneCarrier.unmount()
+        LoopbackHubServer().use { hub ->
+            val e = HubEngine()
+            try {
+                e.call(ChannelProtocol.PLANE_START_HUB, hub.config).also { assertNull(it.errorCode) }
+                // The first attempt completes the 101 handshake, then the server drops the
+                // connection BEFORE welcoming — the client must retry, not die:
+                val dead = hub.accept()
+                hub.handshake(dead)
+                dead.close()
+                withTimeout(4000) { while (e.hubState()["phase"] != "retrying") delay(2) }
+                val (socket, hello) = hub.acceptWelcome(5)
+                withTimeout(4000) { while (e.hubState()["phase"] != "connected") delay(2) }
+                assertEquals(5L, e.hubState()[ChannelProtocol.GENERATION])
+                hub.assertNoConnection()
+                // State face across the failed/retried lifecycle stayed under this engine's identity:
+                assertTrue(e.sent(ChannelProtocol.PLANE_HUB_STATE_CHANGED).all { it[ChannelProtocol.ENGINE_EPOCH] == e.epoch })
+
+                val lease = e.lease!!
+                e.call(ChannelProtocol.PLANE_STOP_HUB).also { assertNull(it.errorCode) }
+                assertEquals(HubConnectionPhase.STOPPED, lease.state.value.phase) // exclusive stop 即停
+                socket.soTimeout = 1500
+                assertEquals(-1, try { socket.getInputStream().read() } catch (_: IOException) { -1 })
+            } finally {
+                cleanupHub(e)
+            }
+        }
+    }
 }

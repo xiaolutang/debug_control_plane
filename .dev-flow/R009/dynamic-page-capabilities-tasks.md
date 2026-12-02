@@ -197,7 +197,7 @@ contextMdPaths: [".dev-flow/architecture.md", ".dev-flow/R009/analysis/manifest.
 - 执行与测试入口: 为上述测试文件增加可运行的失败、边界和并发场景；确认对应配置 runner 实际运行。；覆盖 A stop 后 B 持续发送，当前 socket 写成功才确认水位及旧 socket 确认被拒
 - 改动理由/上下文：遵循已审查设计与测试矩阵，使用 R008 实际交付的协议和路径；禁止以 mock 代替端到端验证。
 
-## R009-BF006：flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt — Android 共享连接与页面变化桥状态 `⬜ 待处理`
+## R009-BF006：flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt — Android 共享连接与页面变化桥状态 `✅ 已完成`
 
 - 文件: `flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPlugin.kt` + `.dev-flow/R009/test-overrides/R009-BF006/unit-android.sh` + `flutter_debug_control_plane/android/src/test/kotlin/com/pantas/debug/controlplane/flutter/DebugControlPlaneFlutterPluginTest.kt`
 - 改动类型: 修改
@@ -208,7 +208,7 @@ contextMdPaths: [".dev-flow/architecture.md", ".dev-flow/R009/analysis/manifest.
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF205", "BF207"]
 - sourceSlices: ["S01-dynamic-capabilities"]
 - sourceDesigns: [".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-backend.md", ".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-client.md"]

@@ -1,0 +1,25 @@
+$ bash .dev-flow/R009/test-overrides/R009-BF006/unit-android.sh
+BF006 embedding jar: /Users/tangxiaolu/fvm/versions/stable/bin/cache/artifacts/engine/android-arm/flutter.jar
+ci/r008-local-flutter-test.sh plugin --exec ../kotlin/gradlew --console=plain --rerun-tasks --no-build-cache -p android testDebugUnitTest -PflutterDebugJar=<SDK jar> -I <reports.gradle>
+> Task :testDebugUnitTest
+Resolved Kotlin core from the local :kotlin composite
+BUILD SUCCESSFUL in 11s
+PASS DebugControlPlaneFlutterPluginTest.a dropped handshake retries onto a later generation
+PASS DebugControlPlaneFlutterPluginTest.concurrent stops and commits race to a single shared client stop
+PASS DebugControlPlaneFlutterPluginTest.last engine reference stops the shared client and a fresh start builds a new session
+PASS DebugControlPlaneFlutterPluginTest.late confirmations from a destroyed engine stay out of the replacement
+PASS DebugControlPlaneFlutterPluginTest.one engine stop keeps the shared connection alive for the peer engine
+PASS DebugControlPlaneFlutterPluginTest.stale tokens operations and epochs are rejected across an engine restart
+plugin: 115 passed, 0 failed, 0 errors, 0 skipped
+exit_code=0
+
+## 边界：FLUTTER_ROOT=/nonexistent 缺 jar 失败路径
+$ FLUTTER_ROOT=/nonexistent PATH=/usr/bin:/bin bash .dev-flow/R009/test-overrides/R009-BF006/unit-android.sh
+No engine.stamp under probed SDK /nonexistent (resolved from FLUTTER_ROOT or `command -v flutter`)
+exit_code=1
+
+## simplify 复跑（收敛后全量基线）
+- 收敛执行：simplify-r009bf006 subagent（xlfoundry-simplify，独立上下文）
+- 收敛 2 处：onEngineStop KDoc 注释漂移修正（语句序描述与不可重排裁决对齐，零行为）；测试文件既有未使用 import HttpSseTransport 删除（HEAD 即未使用，编译语义零变化）
+- 复跑命令：bash scripts/run-tests.sh R009-BF006 unit android
+- 复跑结果：115 passed / 0 failed / 0 errors / 0 skipped（编排器独立复核同绿；日志已由 runner 更新为 simplify 后形态）

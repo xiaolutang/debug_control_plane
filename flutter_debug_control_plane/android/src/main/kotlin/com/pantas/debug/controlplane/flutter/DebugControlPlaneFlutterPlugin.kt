@@ -102,7 +102,7 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
         val oldPlane = PlaneCarrier.plane
         val oldOwned = ownsPlane
         synchronized(PlaneCarrier) {
-            releaseHub()
+            onEngineStop(oldEpoch)
             pendingStop = null
             hubCloses.clear()
             registrationLedger = null
@@ -312,7 +312,7 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
 
             ChannelProtocol.PLANE_STOP_HUB -> {
                 val close = try {
-                    synchronized(PlaneCarrier) { validateOperation(call); releaseHub() }
+                    synchronized(PlaneCarrier) { validateOperation(call); onEngineStop(engineEpoch) }
                 } catch (error: Exception) {
                     result.error(error.message ?: "invalid_request", error.message, null)
                     return
@@ -326,7 +326,7 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
             }
 
             ChannelProtocol.PLANE_STOP -> {
-                synchronized(PlaneCarrier) { releaseHub() }
+                synchronized(PlaneCarrier) { onEngineStop(engineEpoch) }
                 pluginScope.launch {
                     try {
                         // R026 ownership (design §1.3): only a plane this
@@ -565,8 +565,23 @@ class DebugControlPlaneFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHa
         bridge?.forgetEvents(key)
     }
 
-    /** Called under the owner lock. Invalidate queued state callbacks before starting cleanup. */
-    private fun releaseHub(): SharedHubClose? {
+    /**
+     * R009-BF006 anchor — `onEngineStop(epoch); owner.release(engine);`.
+     *
+     * Invalidates THIS engine's channel face (publish gate, state observer,
+     * registration ledger admissions, per-key hub registrations) and releases
+     * the shared owner's engine reference ([SharedHubLease.release]) as one
+     * composite inside the caller's `synchronized(PlaneCarrier)` scope (the
+     * R008 statement order is kept — the per-key hiding follows the release):
+     * no old token, registrationId or operationId is admitted between the steps.
+     * Both stop paths (explicit `plane.stopHub` and engine destruction in
+     * [detachChannel]) run this composite, so a single engine's stop only
+     * drops its own usage right — the shared connection, outbox and reconnect
+     * stay with the remaining holders (client design §4/§5); the shared
+     * session stops the client only when the LAST engine reference releases.
+     */
+    private fun onEngineStop(epoch: Long): SharedHubClose? {
+        require(epoch == engineEpoch) { "invalid_request" }
         operationId = null
         stateObserver?.cancel()
         stateObserver = null

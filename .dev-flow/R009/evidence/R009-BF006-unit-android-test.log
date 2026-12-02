@@ -1,0 +1,51 @@
+---
+type: test-log
+task_id: R009-BF006
+layer: unit
+domain: android
+run_at: 2026-12-02T16:12:49Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R009-BF006 (unit.android)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.unit.android
+
+## Test Command Source
+- path: .dev-flow/R009/test-overrides/R009-BF006/unit-android.sh
+- command: bash .dev-flow/R009/test-overrides/R009-BF006/unit-android.sh
+
+## Setup
+- command: （跳过）
+- exit: N/A
+
+## Test
+- command: bash .dev-flow/R009/test-overrides/R009-BF006/unit-android.sh
+- exit: 0
+- passed: 115
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+Flutter SDK /Users/tangxiaolu/fvm/versions/stable, engine a10d8ac38de835021c8d2f920dbf50a920ccc030, debug source /Users/tangxiaolu/fvm/versions/stable/bin/cache/artifacts/engine/android-arm/flutter.jar
+BF006 embedding jar: /Users/tangxiaolu/fvm/versions/stable/bin/cache/artifacts/engine/android-arm/flutter.jar
+ci/r008-local-flutter-test.sh plugin --exec ../kotlin/gradlew --console=plain --rerun-tasks --no-build-cache -p android testDebugUnitTest -PflutterDebugJar=<SDK jar> -I <reports.gradle>
+> Task :testDebugUnitTest
+Resolved Kotlin core from the local :kotlin composite
+BUILD SUCCESSFUL in 11s
+PASS DebugControlPlaneFlutterPluginTest.a dropped handshake retries onto a later generation
+PASS DebugControlPlaneFlutterPluginTest.concurrent stops and commits race to a single shared client stop
+PASS DebugControlPlaneFlutterPluginTest.last engine reference stops the shared client and a fresh start builds a new session
+PASS DebugControlPlaneFlutterPluginTest.late confirmations from a destroyed engine stay out of the replacement
+PASS DebugControlPlaneFlutterPluginTest.one engine stop keeps the shared connection alive for the peer engine
+PASS DebugControlPlaneFlutterPluginTest.stale tokens operations and epochs are rejected across an engine restart
+plugin: 115 passed, 0 failed, 0 errors, 0 skipped
+```
