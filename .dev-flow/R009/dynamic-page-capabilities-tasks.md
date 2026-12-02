@@ -27,7 +27,7 @@ contextMdPaths: [".dev-flow/architecture.md", ".dev-flow/R009/analysis/manifest.
 
 两个真实 MCP 会话绑定同一实例，另一个会话绑定另一实例。App 页面进入、退出及重建时，前两个会话收到有界通知并重列到最新工具，第三个不受影响；一个会话先主动查询也不能吞掉另一个通知。持续变更、快照乱序、绑定切换、断线重连和版本混用均维持隔离；已过期页面调用不产生副作用。不支持通知的客户端主动列表可恢复。真实 Kotlin/JVM 与 Flutter Android 原生宿主的 provider 和 handler 调用携带独立实例回调与状态，验证旧页面调用无错误副作用；重连恢复通知，离线及快照失败时调用和列表明确不可用。
 
-## R009-BF001：PROTOCOL.md — 版本 2 握手、变化帧、错误和 revision 合同与跨语言 fixtures 同步 `⬜ 待处理`
+## R009-BF001：PROTOCOL.md — 版本 2 握手、变化帧、错误和 revision 合同与跨语言 fixtures 同步 `✅ 已完成`
 
 - 文件: `PROTOCOL.md` + `fixtures/hub-v2/hello.json` + `fixtures/hub-v2/capabilities-changed.json` + `fixtures/hub-v2/invalid.json` + `.dev-flow/R009/test-overrides/R009-BF001/unit-backend.sh` + `ci/r009-protocol-static-check.py`
 - 改动类型: 修改
@@ -38,7 +38,7 @@ contextMdPaths: [".dev-flow/architecture.md", ".dev-flow/R009/analysis/manifest.
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF205", "BF206", "BF207"]
 - sourceSlices: ["S01-dynamic-capabilities"]
 - sourceDesigns: [".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-backend.md", ".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-client.md"]

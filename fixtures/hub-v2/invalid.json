@@ -1,0 +1,100 @@
+[
+  {
+    "case": "unsupported_version",
+    "frame": {
+      "type": "hello",
+      "hubProtocol": 1,
+      "deviceId": "device-1",
+      "deviceName": "Test device",
+      "appId": "app.example",
+      "appName": "Example app",
+      "instanceId": "0123456789abcdef0123456789abcdef"
+    }
+  },
+  {
+    "case": "negative_registry_revision",
+    "frame": {
+      "type": "capabilitiesChanged",
+      "hubProtocol": 2,
+      "instanceId": "0123456789abcdef0123456789abcdef",
+      "generation": 1,
+      "registryRevision": -1
+    }
+  },
+  {
+    "case": "fractional_registry_revision",
+    "frame": {
+      "type": "capabilitiesChanged",
+      "hubProtocol": 2,
+      "instanceId": "0123456789abcdef0123456789abcdef",
+      "generation": 1,
+      "registryRevision": 1.5
+    }
+  },
+  {
+    "case": "registry_revision_above_safe_integer",
+    "frame": {
+      "type": "capabilitiesChanged",
+      "hubProtocol": 2,
+      "instanceId": "0123456789abcdef0123456789abcdef",
+      "generation": 1,
+      "registryRevision": 9007199254740992
+    }
+  },
+  {
+    "case": "missing_generation",
+    "frame": {
+      "type": "capabilitiesChanged",
+      "hubProtocol": 2,
+      "instanceId": "0123456789abcdef0123456789abcdef",
+      "registryRevision": 3
+    }
+  },
+  {
+    "case": "missing_registry_revision",
+    "frame": {
+      "type": "capabilitiesChanged",
+      "hubProtocol": 2,
+      "instanceId": "0123456789abcdef0123456789abcdef",
+      "generation": 1
+    }
+  },
+  {
+    "case": "registry_revision_string_type",
+    "frame": {
+      "type": "capabilitiesChanged",
+      "hubProtocol": 2,
+      "instanceId": "0123456789abcdef0123456789abcdef",
+      "generation": 1,
+      "registryRevision": "3"
+    }
+  },
+  {
+    "case": "bad_generation_type",
+    "frame": {
+      "type": "capabilitiesChanged",
+      "hubProtocol": 2,
+      "instanceId": "0123456789abcdef0123456789abcdef",
+      "generation": "1",
+      "registryRevision": 3
+    }
+  },
+  {
+    "case": "unknown_type",
+    "frame": {
+      "type": "unknown",
+      "hubProtocol": 2
+    }
+  },
+  {
+    "case": "unknown_outer_field",
+    "frame": {
+      "type": "capabilitiesChanged",
+      "hubProtocol": 2,
+      "instanceId": "0123456789abcdef0123456789abcdef",
+      "generation": 1,
+      "registryRevision": 3,
+      "extra": true
+    }
+  }
+]

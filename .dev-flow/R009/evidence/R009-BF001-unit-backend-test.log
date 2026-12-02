@@ -1,0 +1,88 @@
+---
+type: test-log
+task_id: R009-BF001
+layer: unit
+domain: backend
+run_at: 2026-12-02T04:53:21Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R009-BF001 (unit.backend)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.unit.backend
+
+## Test Command Source
+- path: .dev-flow/R009/test-overrides/R009-BF001/unit-backend.sh
+- command: bash .dev-flow/R009/test-overrides/R009-BF001/unit-backend.sh
+
+## Setup
+- command: python -m pip install -e './python[test]'
+- exit: 0
+
+## Test
+- command: bash .dev-flow/R009/test-overrides/R009-BF001/unit-backend.sh
+- exit: 0
+- passed: unknown
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+[ok] fixtures/hub-v1/request.json[1] 通过 v1 帧校验
+[ok] fixtures/hub-v1/response.json[0] 通过 v1 帧校验
+[ok] fixtures/hub-v1/snapshot.json[0] 通过 v1 帧校验
+[ok] fixtures/hub-v1/snapshot.json[1] 通过 v1 帧校验
+[ok] fixtures/hub-v1/welcome.json[0] 通过 v1 帧校验
+[ok] fixtures/hub-v1/invalid.json case『unsupported_version』类别对应
+[ok] fixtures/hub-v1/invalid.json case『missing_instance』类别对应
+[ok] fixtures/hub-v1/invalid.json case『bad_generation_type』类别对应
+[ok] fixtures/hub-v1/invalid.json case『unknown_type』类别对应
+[ok] fixtures/hub-v1/invalid.json case『bad_instance_id』类别对应
+[ok] fixtures/hub-v1/invalid.json case『invalid_method』类别对应
+[ok] fixtures/hub-v1/invalid.json case『unknown_outer_field』类别对应
+[ok] fixtures/hub-v2/capabilities-changed.json 存在
+[ok] fixtures/hub-v2/hello.json 存在
+[ok] fixtures/hub-v2/invalid.json 存在
+[ok] fixtures/hub-v2/ 无未登记文件
+[ok] fixtures/hub-v2/capabilities-changed.json 为对象数组
+[ok] fixtures/hub-v2/hello.json 为对象数组
+[ok] fixtures/hub-v2/capabilities-changed.json[0] 通过 v2 帧校验
+[ok] fixtures/hub-v2/capabilities-changed.json[1] 通过 v2 帧校验
+[ok] fixtures/hub-v2/capabilities-changed.json[2] 通过 v2 帧校验
+[ok] fixtures/hub-v2/hello.json[0] 通过 v2 帧校验
+[ok] fixtures/hub-v2/invalid.json case『unsupported_version』类别对应
+[ok] fixtures/hub-v2/invalid.json case『negative_registry_revision』类别对应
+[ok] fixtures/hub-v2/invalid.json case『fractional_registry_revision』类别对应
+[ok] fixtures/hub-v2/invalid.json case『registry_revision_above_safe_integer』类别对应
+[ok] fixtures/hub-v2/invalid.json case『missing_generation』类别对应
+[ok] fixtures/hub-v2/invalid.json case『missing_registry_revision』类别对应
+[ok] fixtures/hub-v2/invalid.json case『registry_revision_string_type』类别对应
+[ok] fixtures/hub-v2/invalid.json case『bad_generation_type』类别对应
+[ok] fixtures/hub-v2/invalid.json case『unknown_type』类别对应
+[ok] fixtures/hub-v2/invalid.json case『unknown_outer_field』类别对应
+[ok] 矩阵象限1: v1 正例（hub-v1/hello.json）
+[ok] 矩阵象限2: v2 正例（hub-v2/hello.json + capabilities-changed.json）
+[ok] registryRevision 上下界正例（0 与 9007199254740991）
+[ok] 矩阵象限3（v1 拒 v2）: hub-v1/invalid.json 含 unsupported_version
+[ok] 矩阵象限4（v2 拒 v1）: hub-v2/invalid.json 含 unsupported_version
+[ok] 附录 I 锚点『hubProtocol: 2』
+[ok] 附录 I 锚点『capabilitiesChanged』
+[ok] 附录 I 锚点『0..9007199254740991』
+[ok] 附录 I 锚点『fail-closed』
+[ok] 附录 I 锚点『protocol_incompatible』
+[ok] 附录 I 锚点『停止自动重连』
+[ok] 附录 I 锚点『不作虚构承诺』
+[ok] 附录 I 锚点『X-DCP-Capability-Id』
+[ok] 附录 I 锚点『X-DCP-Page-Id』
+[ok] 附录 I 锚点『page_capability_gone』
+[ok] 附录 I 锚点『capability_scope_expired』
+
+PASS: 69 项检查全部通过
+```

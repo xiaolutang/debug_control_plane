@@ -1,0 +1,23 @@
+[
+  {
+    "type": "capabilitiesChanged",
+    "hubProtocol": 2,
+    "instanceId": "0123456789abcdef0123456789abcdef",
+    "generation": 1,
+    "registryRevision": 0
+  },
+  {
+    "type": "capabilitiesChanged",
+    "hubProtocol": 2,
+    "instanceId": "0123456789abcdef0123456789abcdef",
+    "generation": 2,
+    "registryRevision": 3
+  },
+  {
+    "type": "capabilitiesChanged",
+    "hubProtocol": 2,
+    "instanceId": "0123456789abcdef0123456789abcdef",
+    "generation": 3,
+    "registryRevision": 9007199254740991
+  }
+]

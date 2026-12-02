@@ -559,3 +559,40 @@ App 通道每帧是一个 JSON 对象，必含 `type` 字符串和整数 `hubPro
 ### H.3 共享示例与验证边界
 
 `fixtures/hub-v1/` 是本附录的共享示例：每个 JSON 文件是一个对象数组；`snapshot.json` 覆盖请求和结果，`event.json` 覆盖 subscribe/subscribed/event/unsubscribe/subscriptionEnd，`invalid.json` 为 `{case, frame}` 数组，其文件本身也是合法 JSON，但 `frame` 按本契约非法。`hello.json`、`welcome.json`、`request.json`、`response.json` 分别提供合法帧。示例不代表实现已存在；Python 严格编解码在 BF002 实现，Python/Dart/Kotlin 真实消费一致性与跨栈联调在 BF016 验收。
+
+---
+
+## 附录 I：hub v2 中心通道（R009 目标契约）
+
+本附录是 R009 动态页面能力的 hub 通道协议目标契约。除本附录明确修改处外，hub 通道其余语义——通道与标识、会话与 generation 隔离、订阅释放、限流与超时——全部沿用附录 H。实施过渡期仓库处于 v1 默认 + v2 声明共存状态，过渡状态不可发布；全部默认路径原子切换到 v2-only 及其回归归 BF013。本附录与 `fixtures/hub-v2/` 同任务原子交付，是 v2 的协议真相源；它与 §7 的 `protocolVersion`（HTTP 通道常量 `1`）是两个不同的版本字段，不得混淆或联动修改。
+
+### I.1 版本 2 握手与双向混版拒绝
+
+App 通道每帧必含 `type` 字符串与整数 `hubProtocol: 2`。hello/welcome 握手机制沿用附录 H.1：hello 携带 `deviceId`、`deviceName`、`appId`、`appName`、`instanceId`，welcome 返回 `instanceId`、`generation`，标识与冲突规则不变；版本号升为 2，不静默降级，v2 Hub 只接受版本 2。
+
+v2 帧类型集合：附录 H.1 的全部 v1 帧类型（hello/welcome/request/response/snapshot/snapshotResult/subscribe/subscribed/event/unsubscribe/subscriptionEnd）在 v2 全部沿用，外层帧字段严格集合规则同 v1——每帧字段严格等于 `type`、`hubProtocol` 与该类型必填字段，缺字段或额外字段均为 `invalid_frame`——并新增 App → 中心方向的 `capabilitiesChanged`。
+
+双向混版拒绝矩阵：两个方向的混版都在 hello 握手处明确拒绝，错误码 `protocol_incompatible`，关闭连接，不注册实例，不静默降级。
+
+| 组合 | 行为 |
+|---|---|
+| v2 App + v2 Hub | 正常握手（整数 `hubProtocol: 2`） |
+| v1 App（`hubProtocol: 1`）+ v2 Hub | v2 Hub 在握手处明确拒绝：`protocol_incompatible`，关闭连接，不注册；v2 侧稳定拒绝并限流、记录 |
+| v2 App + v1 Hub | v1 视角下 `hubProtocol: 2` 非法（附录 H 版本不兼容规则），v1 Hub 拒绝；v2 App 识别版本不兼容后停止自动重连并给出可识别错误，升级匹配两端或显式重启后恢复 |
+| v1 App + v1 Hub | 附录 H 既有行为，不变 |
+
+对既有 v1 客户端连接 v2 Hub 被拒后的重连行为不作虚构承诺（由 v1 实际实现决定），本附录只承诺 v2 侧稳定拒绝。同一混版事实在两版各为反例：`fixtures/hub-v1/invalid.json` 的 `unsupported_version`（hello 携带 `hubProtocol: 2`，v1 视角非法）与 `fixtures/hub-v2/invalid.json` 的 `unsupported_version`（hello 携带 `hubProtocol: 1`，v2 视角非法）互为对偶，构成上述矩阵的静态证据；真实两版本握手与 wire 帧拒绝行为以 R008 实际握手契约为准并在 BF010 用真实实现验证。
+
+### I.2 capabilitiesChanged 变化帧与 registryRevision 合同
+
+`capabilitiesChanged` 是失效信号帧，方向 App → 中心，字段恰为 `hubProtocol: 2`、`type: "capabilitiesChanged"`、`instanceId`、`generation`、`registryRevision`，缺一或多余均为 `invalid_frame`。它是失效信号，不承载增量 schema：消费端收到信号后另行通过 snapshot 全量获取当前声明（DEC-R009-01）。帧绑定当前 socket 与中心分配的 generation，instanceId 与 generation 的格式约束沿用附录 H.1；未知消息类型按附录 H 协议错误规则处理。
+
+`registryRevision` 是当前 App 进程注册表的单调非负整数，编码为 JSON 安全整数 `0..9007199254740991`；注册、注销以及通过关闭再注册改变 schema 时在同一注册表序列化边界递增（DEC-R009-04），不引入原地修改 API，新进程新实例从零起，不跨 instance 或 generation 比较 revision。达到上界后注册表进入 fail-closed：拒绝新增注册、拒绝旧调用获准、关闭中心连接，仍允许本地页面关闭和销毁，不回绕，须重启 App 产生新实例后恢复。字段缺失、非整数（含小数）、负数、越界（大于 9007199254740991）或错误类型按协议错误关闭该连接。
+
+### I.3 沿用 R008 的页面 selector 与错误合同
+
+v2 不另造第二套 selector 或错误码。页面 selector 沿用附录 H.1：`request.headers` 的 `X-DCP-Capability-Id`、`X-DCP-Capability-Scope`、`X-DCP-Page-Id`、`X-DCP-Scope-Revision`（值为字符串），执行端在作用域锁内校验 `(capabilityId, pageId, scopeRevision)`。错误合同按实际出处分别锚定沿用：hub 通道错误语义沿用附录 H.2（含 `page_capability_gone`、`protocol_incompatible` / `invalid_frame`、`binding_changed`、`target_not_selected` 等），`capability_scope_expired` 沿用 §5.2（HTTP 通道 RouteFailure → 409 映射）。页面能力的执行租约、注销线性化点与过期拒绝语义均不变（DEC-R009-05：Native commit 为 Flutter 生效点）。
+
+### I.4 共享示例与验证边界
+
+`fixtures/hub-v2/` 是本附录的共享示例，形态沿用 H.3 惯例：每个 JSON 文件是对象数组；`invalid.json` 为 `{case, frame}` 数组，其文件本身也是合法 JSON，但 `frame` 按本契约非法。`hello.json` 提供合法 v2 hello 帧；`capabilities-changed.json` 提供合法 `capabilitiesChanged` 帧，并含 `registryRevision` 上下界正例（`0` 与 `9007199254740991`）。示例不代表实现已存在：Python 严格编解码在 R009-BF002 实现，Kotlin HubClient 消费自 R009-BF005 起，真实混版握手验证在 R009-BF010，跨栈一致性与 v2-only 原子切换及回归在 R009-BF013；过渡状态不可发布。静态守卫 `ci/r009-protocol-static-check.py` 校验 `fixtures/hub-v1/` 与 `fixtures/hub-v2/` 全部文件及本附录的双向混版拒绝与 revision 边界声明。
