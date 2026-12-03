@@ -1,0 +1,88 @@
+---
+type: test-log
+task_id: R009-BF010
+layer: integration
+domain: cross_stack
+run_at: 2026-12-03T03:28:17Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R009-BF010 (integration.cross_stack)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.integration.cross_stack
+
+## Test Command Source
+- path: .dev-flow/R009/test-overrides/R009-BF010/integration-cross_stack.sh
+- command: bash .dev-flow/R009/test-overrides/R009-BF010/integration-cross_stack.sh
+
+## Setup
+- command: （跳过）
+- exit: N/A
+
+## Test
+- command: bash .dev-flow/R009/test-overrides/R009-BF010/integration-cross_stack.sh
+- exit: 0
+- passed: 1
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+[old-app] Failure [DELETE_FAILED_INTERNAL_ERROR]
+[old-app]   Command: /Users/tangxiaolu/Library/Android/sdk/platform-tools/adb -s emulator-5574 uninstall com.debugplane.debug_control_plane_acceptance_example
+[old-app] unhandled error during finalization of test:
+[old-app] /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r008-flutter.980EfR2R/flutter_debug_control_plane/example/integration_test/hub_native_driver_test.dart
+[old-app] PathNotFoundException: Deletion failed, path = '/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/flutter_tools.uR7Eou/flutter_test_listener.VrZVJ3' (OS Error: No such file or directory, errno = 2)
+[old-app] #0      _Directory._deleteSync (dart:io/directory_impl.dart:216:7)
+[old-app] #1      FileSystemEntity.deleteSync (dart:io/file_system_entity.dart:425:7)
+[old-app] #2      ForwardingFileSystemEntity.deleteSync (package:file/src/forwarding/forwarding_file_system_entity.dart:70:16)
+[old-app] #3      ErrorHandlingDirectory.deleteSync.<anonymous closure> (package:flutter_tools/src/base/error_handling_io.dart:715:22)
+[old-app] #4      _runSync (package:flutter_tools/src/base/error_handling_io.dart:1116:16)
+[old-app] #5      ErrorHandlingDirectory.deleteSync (package:flutter_tools/src/base/error_handling_io.dart:714:12)
+[old-app] #6      FlutterPlatform._createListenerDart.<anonymous closure> (package:flutter_tools/src/test/flutter_platform.dart:787:15)
+[old-app] #7      FlutterPlatform._startTest.finalize (package:flutter_tools/src/test/flutter_platform.dart:592:26)
+[old-app] <asynchronous suspension>
+[old-app] #8      asyncGuard.<anonymous closure> (package:flutter_tools/src/base/async_guard.dart:108:24)
+[old-app] <asynchronous suspension>
+[old-app] 
+[R009-BF010] cleanup: old-app-helper terminated own process group
+[R009-BF010] q1 cleanup: com.debugplane.debug_control_plane_acceptance_example.hubbeta removed
+[R009-BF010] cleanup: removed own reverse tcp:46329
+[R009-BF010] cleanup: com.debugplane.debug_control_plane_acceptance_example.hubalpha absent
+[R009-BF010] cleanup: com.debugplane.debug_control_plane_acceptance_example.hubbeta absent
+[R009-BF010] inter-group cleanup done (own process groups/mappings/packages released)
+[R009-BF010] summary: 19 passed, 0 failed
+[R009-BF010] evidence-block-begin
+[R009-BF010] PASS s1 hub-port0-ready — serve HUB_READY on 127.0.0.1:64717
+[R009-BF010] PASS s4 adb-reverse-tcp0 — device tcp:39281 -> host tcp:64717
+[R009-BF010] PASS s1 other-instance-ready — kotlin instanceId=cc3d63af75636bf2b0f2e0a64ddd65ff
+[R009-BF010] PASS s4 adb-forward-from-ready — forward tcp:64825 -> tcp:44543
+[R009-BF010] PASS s1 flutter-instance-online — flutter driver instance 7600f8c225977ebe9528d3f0857e1df3 online via list_instances
+[R009-BF010] PASS s1 two-sessions-both-notified — S1 243ms / S2 243ms after the setPage control reply (bound 3s, BF008 upper bound); re-list carries flutter_page_p2_state
+[R009-BF010] PASS s1 other-instance-isolated — S3 (kotlin-bound) zero list_changed over the whole window; its view carries only the kotlin fixture tool
+[R009-BF010] PASS s2a snapshot-preempt-keeps-pending-signal — s1 active tools/list before the change did not clear the pending signal: s2 still notified 247ms after the commit; s1 next active query sees p3
+[R009-BF010] PASS s2b continuous-change-first-window-not-deferred — first notification 262ms after the first commit; merged re-list carries only the latest page (A->B->A -> p4); registryRevision 5->11 monotonic
+[R009-BF010] PASS s2c epoch-switch-drops-old-notification — reselect raced into the 200ms merge window: exactly the select hint (1) delivered, stale old-instance notification dropped; old epoch 1 view rejected binding_changed; s2 unaffected
+[R009-BF010] PASS s3a silent-loss-recovered-only-by-active-query — notification arrived on the wire (232ms) but the client-side cached view stayed at the pre-change page; the active tools/list returned the new page (design §2 'client ignores notification' semantics)
+[R009-BF010] PASS s3b same-instance-reconnect-full-sync — restartHub reconnected generation=2; same instanceId online again; S2 (never reselected, epoch 1) full-synced (page=lost1; registryRevision 15->1 = app-side lineage rebuilt with the plugin-owned plane, fresh per-generation baseline); reconnect commit notified +108ms off the control reply (commit precedes the reply; window anchored at the call)
+[R009-BF010] PASS s3c hub-restarted-same-port — serve rebound 127.0.0.1:64717
+[R009-BF010] PASS s3c mcp-sessions-closed-observable — hub restart closed the MCP sessions: old S2 tools/list failed within 5s (ClosedResourceError())
+[R009-BF010] PASS s3c hub-restart-reselect-recovers — driver auto-reregistered same instanceId (RETRYING->CONNECTED); fresh session required explicit select (target_not_selected before), view recovered
+[R009-BF010] PASS s3d page-close-lease-barrier — paused handler observed (waitingHandlers==1, no replay); page close hid the capability hub-side while the handler stayed gated; refreshed-view call on the closed page explicitly unknown_tool; in-flight call expired request_timeout/outcome_unknown; resume drained to 0 with no duplicate execution; reopen advanced capability_revision — the old-const tool call was explicitly rejected by the SDK input-validation layer (stale const, isError), and the stale-scope meta call was rejected page_capability_gone hub-side
+[R009-BF010] PASS s4 orderly-exit — driver helper exit 0; kotlin disconnect+exit clean
+[R009-BF010] PASS q2 head-app-vs-old-hub — HEAD v2 driver vs R008 v1 hub: exit=1, no ready, connect_failed classified nativeTerminal=true (hubState error face), dials==1 (no infinite reconnect), old hub rejects fresh v2 hello close 1008 protocol_incompatible
+[R009-BF010] PASS q1 old-app-vs-head-hub — R008 v1 app vs HEAD v2 hub: 20 v1 hellos rejected over a 20s window (close 1008 protocol_incompatible, rejection ledger), list_instances==[] over the real MCP wire, no ready (recorded as-is)
+[R009-BF010] evidence-block-end
+.
+1 passed in 152.10s (0:02:32)
+[R009-BF010] 路径 g pytest 退出码：0
+[R009-BF010] cleanup: removed scratch /var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T//bf010.aBaxHtZG
+[R009-BF010] cleanup done (temp dirs/export tree removed; coordinators reaped their own process groups in finally)
+```

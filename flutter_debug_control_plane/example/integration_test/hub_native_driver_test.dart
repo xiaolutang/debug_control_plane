@@ -22,8 +22,9 @@ import 'package:integration_test/integration_test.dart';
 //
 // test-only 控制通道：dart:io HttpServer 只绑 127.0.0.1（loopbackIPv4）的
 // 临时端口，POST JSON {id,op,args}，按同 id 回 {id,result} 或 {id,error}
-// （恰一个非空）；控制通道自身不连接中心。七 op：
-//   setPage / snapshot / emit / pause / resume / disconnect / exit。
+// （恰一个非空）；控制通道自身不连接中心。八 op：
+//   setPage / snapshot / emit / pause / resume / disconnect / restartHub / exit
+//（restartHub 为 R009-BF010 重连扩展：disconnect 后再次接入）。
 //
 // 双模式（--dart-define=DRIVER_MODE=external|selftest）：
 //   external —— 等待外部 exit（有界，超时显式失败），由协调器经
@@ -85,6 +86,7 @@ class _DriverHost {
   _OpenPage? _page;
   HttpServer? _server;
   String _instanceId = '';
+  bool _hubStarted = false;
 
   Future<Map<String, Object?>> run() async {
     if (_hubUrl.isEmpty || !_hubUrl.startsWith('ws://')) {
@@ -109,7 +111,24 @@ class _DriverHost {
         appName: _appName,
       );
       // 3) ready 仅在原生握手完成（connected 且取得 generation）后输出。
-      await _waitConnected(Duration(seconds: _connectTimeoutSeconds));
+      //    R009-BF010 混版 Q2' 断言面：有界等待失败时区分「版本不兼容
+      //    终态」与一般超时——hubState() 的 error 面（native 终态
+      //    incompatible/exhausted 超出 Dart 桥生产层支持的 phase 集合时
+      //    parse 拒绝；仍在可重试态则正常返回），分类随 connect_failed
+      //    单行 JSON 输出后按原错误失败，不虚构等待时长。
+      _hubStarted = true;
+      try {
+        await _waitConnected(Duration(seconds: _connectTimeoutSeconds));
+      } on StateError catch (error) {
+        final Map<String, Object?> probe = await _probeNativeTerminal();
+        debugPrint(jsonEncode(<String, Object?>{
+          'type': 'connect_failed',
+          'nativeTerminal': probe['terminal'],
+          if (probe['phase'] != null) 'probePhase': probe['phase'],
+          'message': error.message,
+        }));
+        rethrow;
+      }
       // 4) instanceId：driver 在设备上以安全随机源生成的进程标识（16 字节
       //    → 32 位小写十六进制，每进程一次、重连稳定），与原生格式逐字
       //    一致——合同修订记录 1：既有通道不暴露原生进程级
@@ -230,6 +249,8 @@ class _DriverHost {
         return <String, Object?>{'paused': false};
       case 'disconnect':
         return _disconnect();
+      case 'restartHub':
+        return _restartHub();
       case 'exit':
         // 收尾由 _handleControlRequest 在回包完成后触发。
         return <String, Object?>{'exiting': true};
@@ -308,10 +329,42 @@ class _DriverHost {
     final bool observed = await _waitPhase('stopped', const Duration(seconds: 5));
     // stopHub 已隐藏注册：驱动本地声明保留（重启语义），事件发射不再可用。
     _page?.active = false;
+    _hubStarted = false;
     return <String, Object?>{
       'phase': 'stopped',
       'observed': observed,
       if (report != null) 'pendingCleanup': true,
+    };
+  }
+
+  /// restartHub（R009-BF010 重连 op）：disconnect 之后的再次接入——同一
+  /// bridge、同一本地声明（stopHub 保留），经生产 startHub 的 restoring
+  /// 路径重发布注册。承载「App 同实例重连保留会话绑定并全量同步」的
+  /// 设备腿主动重连路径；重连后 outbox 新代次信号跟随首个 snapshotResult
+  ///（HubClient 既有语义）由协调器经真实 MCP 会话断言。
+  Future<Map<String, Object?>> _restartHub() async {
+    if (_hubStarted) {
+      throw StateError('hub_running');
+    }
+    await _bridge.startHub(
+      hubUrl: Uri.parse(_hubUrl),
+      deviceId: _deviceId,
+      deviceName: _deviceName,
+      appId: _appId,
+      appName: _appName,
+    );
+    await _waitConnected(Duration(seconds: _connectTimeoutSeconds));
+    // 声明经 startHub restoring 重发布：页面恢复活跃（emit/关闭路径可用）。
+    _page?.active = true;
+    _hubStarted = true;
+    final int generation = _states
+        .lastWhere((s) => s['phase'] == 'connected' && s['generation'] != null,
+            orElse: () => throw StateError('connected generation missing'))
+        ['generation']! as int;
+    return <String, Object?>{
+      'phase': 'connected',
+      'generation': generation,
+      'instanceId': _instanceId,
     };
   }
 
@@ -450,10 +503,32 @@ class _DriverHost {
           <String, Object?>{'op': 'snapshot', 'args': const <String, Object?>{}});
       assertResult(after, 9, 'snapshot');
 
+      // restartHub：disconnect 后再次接入（R009-BF010 重连 op）——同一
+      // bridge、同一本地声明经 startHub 的 restoring 路径重发布，重新
+      // connected 且取得新 generation，页面声明恢复可观察。
+      final Map<String, Object?> restart = await post(
+          <String, Object?>{'op': 'restartHub', 'args': const <String, Object?>{}});
+      assertResult(restart, 10, 'restartHub');
+      final Map<String, Object?> restartResult =
+          (restart['result'] as Map).cast<String, Object?>();
+      if (restartResult['phase'] != 'connected' ||
+          restartResult['generation'] is! int ||
+          restartResult['generation']! as int <= 0) {
+        throw StateError(
+            'selftest restartHub: not reconnected: $restartResult');
+      }
+      final Map<String, Object?> revived = await post(
+          <String, Object?>{'op': 'snapshot', 'args': const <String, Object?>{}});
+      assertResult(revived, 11, 'snapshot');
+      if ((revived['result'] as Map)['capabilities'] == null ||
+          ((revived['result'] as Map)['capabilities'] as List).isEmpty) {
+        throw StateError('selftest: page declaration missing after restartHub');
+      }
+
       // exit → 有序清理后测试成功结束。
       final Map<String, Object?> exit = await post(
           <String, Object?>{'op': 'exit', 'args': const <String, Object?>{}});
-      assertResult(exit, 10, 'exit');
+      assertResult(exit, 12, 'exit');
     } finally {
       client.close(force: true);
     }
@@ -523,6 +598,23 @@ class _DriverHost {
       if (seen()) return true;
     }
     return false;
+  }
+
+  /// 连接失败后的 native 终态探针：terminal=true 表示 native 已进入 Dart
+  /// 支持集之外的终态（INCOMPATIBLE/EXHAUSTED——hubState() 的 error 面即
+  /// 合同预留的可观察形态）；false 表示仍在可重试态（一般超时）。
+  Future<Map<String, Object?>> _probeNativeTerminal() async {
+    try {
+      final Map<String, Object?> state = await _bridge.hubState();
+      return <String, Object?>{'terminal': false, 'phase': state['phase']};
+    } on StateError catch (error) {
+      return <String, Object?>{'terminal': true, 'reason': error.message};
+    } on PlatformException catch (error) {
+      return <String, Object?>{
+        'terminal': false,
+        'phase': 'probe_error_${error.code}',
+      };
+    }
   }
 
   /// 挂起门：pause 期间挂起对原生调用的处理与事件转发。

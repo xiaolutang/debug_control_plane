@@ -1,0 +1,44 @@
+Configuration on demand is an incubating feature.
+> Task :kotlin:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :kotlin:compileKotlin UP-TO-DATE
+> Task :kotlin:compileJava NO-SOURCE
+> Task :kotlin:processResources NO-SOURCE
+> Task :kotlin:classes UP-TO-DATE
+> Task :kotlin:jar UP-TO-DATE
+> Task :kotlin:compileTestKotlin UP-TO-DATE
+> Task :kotlin:compileTestJava NO-SOURCE
+> Task :kotlin:processTestResources NO-SOURCE
+> Task :kotlin:testClasses UP-TO-DATE
+
+> Task :kotlin:test
+
+HubIntegrationTest > pausedHandlerCallExpiresExplicitlyWithoutReplay STANDARD_ERROR
+    [dynamic-hub] HUB_READY 127.0.0.1 57006
+
+HubIntegrationTest > pausedHandlerCallExpiresExplicitlyWithoutReplay PASSED
+
+HubIntegrationTest > driverProcessExitKeepsBindingExplicitWithoutAutoMigration STANDARD_ERROR
+    [dynamic-hub] HUB_READY 127.0.0.1 57035
+
+HubIntegrationTest > driverProcessExitKeepsBindingExplicitWithoutAutoMigration PASSED
+
+HubIntegrationTest > epochSwitchDropsQueuedOldNotificationAndRejectsOldView STANDARD_ERROR
+    [dynamic-hub] HUB_READY 127.0.0.1 57042
+
+HubIntegrationTest > epochSwitchDropsQueuedOldNotificationAndRejectsOldView PASSED
+
+HubIntegrationTest > rejectsNonLoopbackBeforeReady PASSED
+
+HubIntegrationTest > eofReleasesRegisteredInstance PASSED
+
+HubIntegrationTest > twoSessionsBothNotifiedWithSnapshotPreemptAndIsolation STANDARD_ERROR
+    [dynamic-hub] HUB_READY 127.0.0.1 57058
+
+HubIntegrationTest > twoSessionsBothNotifiedWithSnapshotPreemptAndIsolation PASSED
+
+HubIntegrationTest > connectsAndHandlesSnapshot PASSED
+7 passed, 0 failed, 0 skipped
+
+BUILD SUCCESSFUL in 21s
+4 actionable tasks: 1 executed, 3 up-to-date
+EXIT=0
