@@ -1,0 +1,43 @@
+cd flutter_debug_control_plane && fvm flutter test --no-pub test/native_hub_bridge_test.dart --reporter expanded (isolated sibling Dart dependency)
+Resolving dependencies...
+Downloading packages...
+! debug_control_plane 0.5.3 from path ../dart (overridden in ./pubspec_overrides.yaml)
+  matcher 0.12.19 (0.12.20 available)
+  meta 1.18.0 (1.19.0 available)
+  stack_trace 1.12.1 (1.12.2 available)
+  test_api 0.7.11 (0.7.15 available)
+  vm_service 15.3.0 (15.4.0 available)
+Got dependencies!
+5 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r008-flutter.sSPdLNu6/flutter_debug_control_plane/test/native_hub_bridge_test.dart
+00:00 +0: missing stop on an idle bridge permits registration and disposal
+00:00 +0 -1: missing stop on an idle bridge permits registration and disposal [E]
+  Bad state: Close hub registrations before disposing the bridge.
+  package:flutter_debug_control_plane/src/native_control_plane_bridge.dart 147:7  NativeControlPlaneBridge.dispose
+  test/native_hub_bridge_test.dart 159:20                                         main.<fn>
+  
+00:00 +0 -1: missing stop with a prepared registration retains pending cleanup
+00:00 +1 -1: missing and invalid engine descriptions prevent registration and start
+00:00 +2 -1: invalid config, conflict, missing start and mismatched epoch fail explicitly
+00:00 +3 -1: operation identity and generation fence queries and events across restart
+00:00 +4 -1: start uses native channel and rejects concurrent start
+00:00 +5 -1: hub stop and restart preserve engine identity and registrations
+00:00 +6 -1: legacy registration survives hub start and waits for close drain
+00:00 +7 -1: stop fences an outstanding start reply after a new start succeeds
+00:00 +8 -1: register before start resolves committed and failed command delivery never replays
+00:00 +9 -1: queued event retains original registration across re-registration
+00:00 +10 -1: event pump exposes native rejection and overflow without uncaught errors
+00:00 +11 -1: unknown registration retains handler until native abort is confirmed
+00:00 +12 -1: committed registration is retained until closeAwait completes
+00:00 +13 -1: prepared handler accepts matching callback before commit reply and rejects stale epoch
+00:00 +14 -1: page scope prepared window serves matching identity and rejects stale epoch or missing invocationId
+00:00 +15 -1: page scope lost register reply with aborted resolution leaves no committed change and allows re-register
+00:00 +16 -1: page scope indeterminate outcome retains the handler until native resolution
+00:00 +17 -1: page scope rejects stale epoch, superseded registration identity, and old binding
+00:00 +18 -1: page scope closeBegin stops event forwarding and drains the in-flight invoke before closeAwait
+00:00 +19 -1: PageCapabilityScope registerAll publishes page declarations through the commit point and dispose closes them
+00:00 +20 -1: Some tests failed.
+
+Failing tests:
+  /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r008-flutter.sSPdLNu6/flutter_debug_control_plane/test/native_hub_bridge_test.dart: missing stop on an idle bridge permits registration and disposal
