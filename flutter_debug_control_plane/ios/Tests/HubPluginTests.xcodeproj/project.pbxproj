@@ -9,6 +9,11 @@
 /* Begin PBXBuildFile section */
 		53F2C165E16F7D04368ADCBA /* Flutter.xcframework in Embed Flutter */ = {isa = PBXBuildFile; fileRef = 325D3528689E1C7D71DB2D2C /* Flutter.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		9361314A696E5A40B397BD3F /* Flutter.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 325D3528689E1C7D71DB2D2C /* Flutter.xcframework */; };
+		4F2A07D2118A40A4A6B3E346 /* HubPluginTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34BBD05EB02842E99F932D41 /* HubPluginTests.swift */; };
+		B126AB9035814B3CAC1DC26F /* HubRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F5E6D132B1E4E438C7BCFF1 /* HubRegistry.swift */; };
+		1D186CA28DDA4ED0AD3116FF /* HubProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6ECA473E11C420AB4A8DAF0 /* HubProtocol.swift */; };
+		F49E74DB0508414DA6A056A4 /* HubTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06149FA706664D15B1B3E552 /* HubTransport.swift */; };
+		14AABDAE9A9D42BBA8933C41 /* HubDispatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B90AD801F3B4AD5A2713A9F /* HubDispatcher.swift */; };
 		AA077FD57E53D062B1A7BA9C /* SmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00DEAA7B228EE89F3053B7D /* SmokeTests.swift */; };
 		C2E7250D1254B5BE2CAEA20D /* DebugControlPlaneFlutterPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73DDBBDDCA269FD90FC38AC4 /* DebugControlPlaneFlutterPlugin.swift */; };
 /* End PBXBuildFile section */
@@ -31,6 +36,11 @@
 		325D3528689E1C7D71DB2D2C /* Flutter.xcframework */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = wrapper.xcframework; name = Flutter.xcframework; path = ios/Flutter.xcframework; sourceTree = FLUTTER_ENGINE_DIR; };
 		50EF26C5F485F38CB59009C8 /* HubPluginTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HubPluginTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		73DDBBDDCA269FD90FC38AC4 /* DebugControlPlaneFlutterPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = DebugControlPlaneFlutterPlugin.swift; path = ../../darwin/Classes/DebugControlPlaneFlutterPlugin.swift; sourceTree = "<group>"; };
+		34BBD05EB02842E99F932D41 /* HubPluginTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HubPluginTests.swift; sourceTree = "<group>"; };
+		5F5E6D132B1E4E438C7BCFF1 /* HubRegistry.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = HubRegistry.swift; path = ../../darwin/Classes/HubRegistry.swift; sourceTree = "<group>"; };
+		E6ECA473E11C420AB4A8DAF0 /* HubProtocol.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = HubProtocol.swift; path = ../../darwin/Classes/HubProtocol.swift; sourceTree = "<group>"; };
+		06149FA706664D15B1B3E552 /* HubTransport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = HubTransport.swift; path = ../../darwin/Classes/HubTransport.swift; sourceTree = "<group>"; };
+		5B90AD801F3B4AD5A2713A9F /* HubDispatcher.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = HubDispatcher.swift; path = ../../darwin/Classes/HubDispatcher.swift; sourceTree = "<group>"; };
 		A00DEAA7B228EE89F3053B7D /* SmokeTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SmokeTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -59,6 +69,11 @@
 			children = (
 				256CC7BC003557493F8CABC0 /* Products */,
 				919532EC59435DA7739D5260 /* Frameworks */,
+				34BBD05EB02842E99F932D41 /* HubPluginTests.swift */,
+				5F5E6D132B1E4E438C7BCFF1 /* HubRegistry.swift */,
+				E6ECA473E11C420AB4A8DAF0 /* HubProtocol.swift */,
+				06149FA706664D15B1B3E552 /* HubTransport.swift */,
+				5B90AD801F3B4AD5A2713A9F /* HubDispatcher.swift */,
 				A00DEAA7B228EE89F3053B7D /* SmokeTests.swift */,
 				73DDBBDDCA269FD90FC38AC4 /* DebugControlPlaneFlutterPlugin.swift */,
 			);
@@ -145,6 +160,11 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				4F2A07D2118A40A4A6B3E346 /* HubPluginTests.swift in Sources */,
+				B126AB9035814B3CAC1DC26F /* HubRegistry.swift in Sources */,
+				1D186CA28DDA4ED0AD3116FF /* HubProtocol.swift in Sources */,
+				F49E74DB0508414DA6A056A4 /* HubTransport.swift in Sources */,
+				14AABDAE9A9D42BBA8933C41 /* HubDispatcher.swift in Sources */,
 				AA077FD57E53D062B1A7BA9C /* SmokeTests.swift in Sources */,
 				C2E7250D1254B5BE2CAEA20D /* DebugControlPlaneFlutterPlugin.swift in Sources */,
 			);

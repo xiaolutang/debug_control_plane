@@ -7,6 +7,17 @@ final class HubRegistry {
     typealias Reply = (Result<Any, Error>) -> Void
     typealias Handler = (UUID, Object, @escaping Reply) throws -> Void
 
+    typealias ManagedHandler = (UUID, Object, Execution) throws -> Void
+
+    /// A channel acknowledgement or loss of contact may settle the caller
+    /// while the registered handler is still executing.
+    final class Execution {
+        private let settle: (Result<Any, Error>, Bool) -> Void
+        fileprivate init(_ settle: @escaping (Result<Any, Error>, Bool) -> Void) { self.settle = settle }
+        func reply(_ result: Result<Any, Error>) { settle(result, false) }
+        func finish(_ result: Result<Any, Error>) { settle(result, true) }
+    }
+
     enum Failure: String, Error {
         case gone = "page_capability_gone"
         case reentrant = "scope_close_reentrant"
@@ -56,11 +67,11 @@ final class HubRegistry {
     fileprivate final class Entry {
         let selector: Selector
         let declaration: Object
-        let handler: Handler
+        let handler: ManagedHandler
         let drained = DispatchGroup()
         var leases = Set<UUID>()
 
-        init(_ selector: Selector, _ declaration: Object, _ handler: @escaping Handler) {
+        init(_ selector: Selector, _ declaration: Object, _ handler: @escaping ManagedHandler) {
             self.selector = selector
             self.declaration = declaration
             self.handler = handler
@@ -70,6 +81,10 @@ final class HubRegistry {
     struct CloseID {
         fileprivate let entry: Entry
         fileprivate let owner: UUID
+
+        func whenDrained(on queue: DispatchQueue, _ action: @escaping () -> Void) {
+            entry.drained.notify(queue: queue, execute: action)
+        }
     }
 
     private struct Key: Hashable {
@@ -96,6 +111,13 @@ final class HubRegistry {
 
     @discardableResult
     func register(_ declaration: Object, handler: @escaping Handler) throws -> Selector {
+        try registerManaged(declaration) { id, request, execution in
+            try handler(id, request, execution.finish)
+        }
+    }
+
+    @discardableResult
+    func registerManaged(_ declaration: Object, handler: @escaping ManagedHandler) throws -> Selector {
         // Freeze nested Foundation containers supplied by platform channels before publishing them.
         guard JSONSerialization.isValidJSONObject(declaration),
               var copy = try JSONSerialization.jsonObject(with: JSONSerialization.data(withJSONObject: declaration)) as? Object,
@@ -209,14 +231,18 @@ final class HubRegistry {
             entry.drained.enter()
             return entry
         }
-        let finish: Reply = { result in
-            let released = self.locked { entry.leases.remove(invocation) != nil }
-            guard released else { return }
-            entry.drained.leave()
-            reply(result)
+        var replied = false
+        let execution = Execution { result, finished in
+            let (send, release) = self.locked { () -> (Bool, Bool) in
+                let send = !replied
+                replied = true
+                return (send, finished && entry.leases.remove(invocation) != nil)
+            }
+            if release { entry.drained.leave() }
+            if send { reply(result) }
         }
-        do { try entry.handler(invocation, request, finish) }
-        catch { finish(.failure(error)) }
+        do { try entry.handler(invocation, request, execution) }
+        catch { execution.finish(.failure(error)) }
     }
 
     func closeBegin(_ selector: Selector) throws -> CloseID {
@@ -229,10 +255,19 @@ final class HubRegistry {
         return ticket
     }
 
+    private func validateWait(_ id: CloseID, invocation: UUID?) throws {
+        guard id.owner == identity else { throw Failure.gone }
+        if let invocation, locked({ id.entry.leases.contains(invocation) }) { throw Failure.reentrant }
+    }
+
+    func whenDrained(_ id: CloseID, invocation: UUID?, on queue: DispatchQueue, _ action: @escaping () -> Void) throws {
+        try validateWait(id, invocation: invocation)
+        id.whenDrained(on: queue, action)
+    }
+
     /// A timed-out waiter can retry the same close ID. Only handler completion releases its lease.
     func closeAwait(_ id: CloseID, invocation: UUID? = nil, until deadline: DispatchTime = .distantFuture) throws -> Bool {
-        guard id.owner == identity else { throw Failure.gone }
-        if let invocation = invocation, locked({ id.entry.leases.contains(invocation) }) { throw Failure.reentrant }
+        try validateWait(id, invocation: invocation)
         return id.entry.drained.wait(timeout: deadline) == .success
     }
 }

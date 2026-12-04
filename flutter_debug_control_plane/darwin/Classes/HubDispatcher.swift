@@ -32,7 +32,13 @@ final class HubDispatcher {
     private let registry: HubRegistry
     private let eventCapacity: Int
     private let requestCapacity: Int
+    enum Lifecycle {
+        case stopped, awaitingWelcome, retrying, incompatible
+        case connected(Connection)
+    }
+
     private var session: Session?
+    private var lifecycleObservers = [UUID: () -> Void]()
     private(set) var transport: HubTransport!
 
     convenience init(registry: HubRegistry, configuration: HubTransport.Configuration) {
@@ -60,6 +66,34 @@ final class HubDispatcher {
     var consumerCount: Int { serialized { session?.subscriptions.count ?? 0 } }
     var observerConnection: HubRegistry.Connection? { serialized { session?.observer } }
 
+    /// Installation and retirement linearize on this queue. A transport welcome
+    /// alone is insufficient for dispatch until the session has been installed.
+    var lifecycle: Lifecycle {
+        serialized {
+            if let session { return .connected(session.socket) }
+            switch transport.state {
+            case .stopped: return .stopped
+            case .handshaking, .connected: return .awaitingWelcome
+            case .retrying: return .retrying
+            case .incompatible: return .incompatible
+            }
+        }
+    }
+
+    func observeSessionChanges(_ changed: @escaping () -> Void) -> UUID {
+        let id = UUID()
+        serialized { lifecycleObservers[id] = changed }
+        return id
+    }
+
+    func removeSessionObserver(_ id: UUID) {
+        serialized { lifecycleObservers[id] = nil }
+    }
+
+    private func notifySessionChange() {
+        for changed in lifecycleObservers.values { DispatchQueue.main.async(execute: changed) }
+    }
+
     private func serialized<T>(_ work: () -> T) -> T {
         if DispatchQueue.getSpecific(key: queueKey) != nil { return work() }
         return queue.sync(execute: work)
@@ -78,6 +112,7 @@ final class HubDispatcher {
                 return
             }
             session = Session(socket, installed.connection)
+            notifySessionChange()
         } catch { transport.invalidate(socket) }
     }
 
@@ -85,6 +120,7 @@ final class HubDispatcher {
         guard let current = session, current.socket === socket else { return }
         session = nil
         registry.stop(current.observer)
+        notifySessionChange()
     }
 
     private func flush(_ observer: HubRegistry.Connection) {
@@ -162,7 +198,7 @@ final class HubDispatcher {
         }
     }
 
-    private struct RouteError: Error {
+    struct RouteError: Error {
         let status: Int
         let body: Frame
         init(_ status: Int, _ code: String, _ message: String) {
@@ -176,6 +212,25 @@ final class HubDispatcher {
             }
             return RouteError(409, "capability_scope_expired", "Capability scope mirror expired. Refresh /hello before invoking tools.")
         }
+    }
+
+    static func route(in declaration: Frame, method: String, segments: [String]) -> Frame? {
+        let resource = method == "GET"
+        let routes = declaration[resource ? "resources" : "commands"] as? [Frame] ?? []
+        for (index, route) in routes.enumerated() {
+            guard route["method"] as? String == method, let path = route["path"] as? [String],
+                  path.count == segments.count else { continue }
+            var params = [String: String]()
+            let matches = zip(path, segments).allSatisfy { pattern, value in
+                if !value.isEmpty && pattern.range(of: #"^\{[^{}]+\}$"#, options: .regularExpression) != nil {
+                    params[String(pattern.dropFirst().dropLast())] = value
+                    return true
+                }
+                return pattern == value
+            }
+            if matches { return ["routeKind": resource ? "resource" : "command", "routeIndex": index, "pathParams": params] }
+        }
+        return nil
     }
 
     private func resolve(_ frame: Frame) throws -> HubRegistry.Selector {
@@ -199,16 +254,7 @@ final class HubDispatcher {
         }
         if scoped.isEmpty && revision != nil { throw RouteError.expired(pageId: page) }
         let method = frame["method"] as! String, segments = frame["segments"] as! [String]
-        let match = scoped.first { cap in
-            let routes = cap[method == "GET" ? "resources" : "commands"] as? [Frame] ?? []
-            return routes.contains { route in
-                guard route["method"] as? String == method, let path = route["path"] as? [String],
-                      path.count == segments.count else { return false }
-                return zip(path, segments).allSatisfy { pattern, value in
-                    pattern == value || !value.isEmpty && pattern.range(of: #"^\{[^{}]+\}$"#, options: .regularExpression) != nil
-                }
-            }
-        }
+        let match = scoped.first { Self.route(in: $0, method: method, segments: segments) != nil }
         guard let cap = match else { throw RouteError(404, "not_found", "Endpoint was not found.") }
         return HubRegistry.Selector(id: cap["id"] as! String, pageId: page, scopeRevision: cap["scopeRevision"] as! Int)
     }

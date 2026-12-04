@@ -141,7 +141,7 @@ BF029 只接受四平台各一份结果；验证候选快照和实际 baseline �
   ```
 - 改动理由/上下文：实现 Darwin 原生注册表与变更水位；不得以未运行的平台测试或其他端 mock 代替。
 
-## R010-BF004：flutter_debug_control_plane/darwin/Classes/DebugControlPlaneFlutterPlugin.swift — 接入 iOS engine 与原生控制面 `🔧 进行中`
+## R010-BF004：flutter_debug_control_plane/darwin/Classes/DebugControlPlaneFlutterPlugin.swift — 接入 iOS engine 与原生控制面 `✅ 已完成`
 - 文件: `flutter_debug_control_plane/darwin/Classes/DebugControlPlaneFlutterPlugin.swift` + `flutter_debug_control_plane/ios/Tests/HubPluginTests.swift` + `.dev-flow/R010/test-overrides/R010-BF004/unit-backend.sh` + `flutter_debug_control_plane/ios/Tests/HubPluginTests.xcodeproj/project.pbxproj` + `flutter_debug_control_plane/darwin/Classes/HubRegistry.swift` + `flutter_debug_control_plane/darwin/Classes/HubDispatcher.swift`
 - 改动类型: 修改
 - domain: backend
@@ -151,7 +151,7 @@ BF029 只接受四平台各一份结果；验证候选快照和实际 baseline �
 - risk_tags: ["cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: in_progress
+- status: completed
 - sourceCapabilities: ["BF401", "BF402", "BF403", "BF404", "BF405", "BF406", "FF401", "FF402", "FF403", "BF407", "BF408", "BF409"]
 - sourceSlices: ["S01-native", "S02-bridge"]
 - sourceDesigns: [".dev-flow/R010/analysis/2026-11-27--native-hub-connection-design.md", ".dev-flow/R010/analysis/2026-11-27--native-hub-connection-frontend.md"]
