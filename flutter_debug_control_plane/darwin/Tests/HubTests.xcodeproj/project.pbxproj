@@ -7,9 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		01F31F43CDCA7CBAC67A6396 /* HubProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE1804B9170EF92EA1012D59 /* HubProtocol.swift */; };
 		18F6F5F4846B9405D7B0D58E /* HubProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE1804B9170EF92EA1012D59 /* HubProtocol.swift */; };
 		1ECE90FCEBDAEFD4E21F3E33 /* SmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 555B9AE1FC39DAD3F6B27293 /* SmokeTests.swift */; };
 		37926220C913D18E1BC800C8 /* SmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 555B9AE1FC39DAD3F6B27293 /* SmokeTests.swift */; };
+		478C85820BCAF01BB835C7BF /* HubTransportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30BB5B4FDE292FAF35290427 /* HubTransportTests.swift */; };
 		8878C471A7F01FDAD946DA8A /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 55DB70C785C15D9BC4A765C7 /* Cocoa.framework */; };
 		9B044C1813C1AF7ED8FF149C /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 55DB70C785C15D9BC4A765C7 /* Cocoa.framework */; };
 		9F514B7E97427AABE2BBD7D0 /* HubTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C15FD7BF57961CDECF0B7A23 /* HubTransport.swift */; };
@@ -19,6 +21,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		30BB5B4FDE292FAF35290427 /* HubTransportTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HubTransportTests.swift; sourceTree = "<group>"; };
 		3A14996068DBAECE7CF652E3 /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.0.sdk/System/Library/Frameworks/Cocoa.framework; sourceTree = DEVELOPER_DIR; };
 		555B9AE1FC39DAD3F6B27293 /* SmokeTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SmokeTests.swift; sourceTree = "<group>"; };
 		55DB70C785C15D9BC4A765C7 /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = System/Library/Frameworks/Cocoa.framework; sourceTree = SDKROOT; };
@@ -87,6 +90,7 @@
 				83C546A283DC7166C5271FF0 /* HubRegistry.swift */,
 				CE1804B9170EF92EA1012D59 /* HubProtocol.swift */,
 				7B5DDC5CE2D61F549A1CFD1A /* HubProtocolTests.swift */,
+				30BB5B4FDE292FAF35290427 /* HubTransportTests.swift */,
 			);
 			sourceTree = "<group>";
 		};
@@ -233,6 +237,8 @@
 			files = (
 				1ECE90FCEBDAEFD4E21F3E33 /* SmokeTests.swift in Sources */,
 				9F514B7E97427AABE2BBD7D0 /* HubTransport.swift in Sources */,
+				01F31F43CDCA7CBAC67A6396 /* HubProtocol.swift in Sources */,
+				478C85820BCAF01BB835C7BF /* HubTransportTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
