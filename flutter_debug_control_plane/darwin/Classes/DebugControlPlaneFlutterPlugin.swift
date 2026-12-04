@@ -6,7 +6,6 @@ import Flutter
 import FlutterMacOS
 #endif
 
-#if os(iOS)
 private typealias Object = [String: Any]
 private struct ChannelFailure: Error {
     let code: String
@@ -273,7 +272,12 @@ public final class DebugControlPlaneFlutterPlugin: NSObject, FlutterPlugin {
     }
 
     public static func register(with registrar: FlutterPluginRegistrar) {
-        let channel = FlutterMethodChannel(name: "debug_control_plane/method", binaryMessenger: registrar.messenger())
+        #if os(iOS)
+        let messenger = registrar.messenger()
+        #else
+        let messenger = registrar.messenger
+        #endif
+        let channel = FlutterMethodChannel(name: "debug_control_plane/method", binaryMessenger: messenger)
         let instance = DebugControlPlaneFlutterPlugin(channel: channel, owner: FlutterHubOwner.shared)
         channel.setMethodCallHandler { [weak instance] call, result in
             guard let instance else { result(FlutterMethodNotImplemented); return }
@@ -282,7 +286,16 @@ public final class DebugControlPlaneFlutterPlugin: NSObject, FlutterPlugin {
         registrar.publish(instance)
     }
 
-    public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
+    #if os(iOS)
+    public func detachFromEngine(for registrar: FlutterPluginRegistrar) { beginDetach() }
+    #endif
+
+    /// A macOS host retains the instance published in its engine's plugin registry.
+    /// On the platform thread, call this before shutting down that engine's channel.
+    /// Keep the instance until execution in that specific engine has ended.
+    public func beginDetach() {
+        precondition(Thread.isMainThread)
+        guard !detached else { return }
         detached = true
         _ = stop()
         owner.detach(epoch)
@@ -290,8 +303,9 @@ public final class DebugControlPlaneFlutterPlugin: NSObject, FlutterPlugin {
         // on this messenger until the embedding tears it down.
     }
 
-    /// The embedding may call this after destruction of the corresponding isolate.
-    /// Detaching the plugin alone does not establish that condition.
+    /// After beginDetach, call on the platform thread once the host independently
+    /// confirms this engine's execution environment has terminated. Timeouts,
+    /// channel cancellation and application lifecycle notifications cannot confirm termination.
     public func confirmExecutionEnvironmentTerminated(engineEpoch: Int) {
         precondition(Thread.isMainThread)
         guard detached, engineEpoch == epoch else { return }
@@ -567,10 +581,3 @@ public final class DebugControlPlaneFlutterPlugin: NSObject, FlutterPlugin {
         } catch { result(flutterError(error)) }
     }
 }
-#else
-public final class DebugControlPlaneFlutterPlugin: NSObject, FlutterPlugin {
-    public static func register(with registrar: FlutterPluginRegistrar) {
-        registrar.publish(DebugControlPlaneFlutterPlugin())
-    }
-}
-#endif
