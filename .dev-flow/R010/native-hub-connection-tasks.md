@@ -1033,7 +1033,7 @@ python3 -m unittest ci.test_r010_native_platform
   ```
 - 改动理由/上下文：Darwin 原生 v2 codec 与版本错误；无鉴权，不得以旧版 Dart socket 替代原生实现。
 
-## R010-BF031：flutter_debug_control_plane/darwin/Classes/HubDispatcher.swift — Darwin 原生 dispatch、订阅及变化 outbox `⬜ 待处理`
+## R010-BF031：flutter_debug_control_plane/darwin/Classes/HubDispatcher.swift — Darwin 原生 dispatch、订阅及变化 outbox `✅ 已完成`
 - 文件: `flutter_debug_control_plane/darwin/Classes/HubDispatcher.swift` + `flutter_debug_control_plane/darwin/Tests/HubDispatcherTests.swift` + `flutter_debug_control_plane/darwin/Tests/HubTests.xcodeproj/project.pbxproj` + `flutter_debug_control_plane/darwin/Tests/HubTests.xcodeproj/xcshareddata/xcschemes/HubDispatcherTests.xcscheme` + `.dev-flow/R010/test-overrides/R010-BF031/unit-backend.sh` + `flutter_debug_control_plane/darwin/Classes/HubTransport.swift`
 - 改动类型: 新建与修改
 - domain: backend
@@ -1043,7 +1043,7 @@ python3 -m unittest ci.test_r010_native_platform
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF403", "BF406", "FF402", "FF403", "BF407", "BF408", "BF409"]
 - sourceSlices: ["S01-native", "S02-bridge"]
 - sourceDesigns: [".dev-flow/R010/analysis/2026-11-27--native-hub-connection-design.md", ".dev-flow/R010/analysis/2026-11-27--native-hub-connection-frontend.md"]

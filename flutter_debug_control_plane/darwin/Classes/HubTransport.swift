@@ -63,18 +63,21 @@ final class HubTransport {
     private let available: () -> Bool
     private let dial: (URL) -> HubSocket
     private let retry: (@escaping () -> Void) -> Void
+    private let opened: (Connection) -> Void
+    private let closed: (Connection) -> Void
     private let receiver: Receiver
     // Serializes socket ownership, frame admission and lifecycle transitions.
-    private let lock = NSRecursiveLock()
+    private let lock = NSLock()
     private var socket: HubSocket?
     private var phase = State.stopped
     private var current: Connection?
-    private var retryID: UUID?
+    private var attemptID: UUID?
 
     var state: State { locked { phase } }
     var connection: Connection? { locked { current } }
 
-    convenience init(configuration: Configuration, receive: @escaping Receiver) {
+    convenience init(configuration: Configuration, opened: @escaping (Connection) -> Void = { _ in },
+                     closed: @escaping (Connection) -> Void = { _ in }, receive: @escaping Receiver) {
         self.init(configuration: configuration, available: {
             if #available(iOS 13.0, macOS 10.15, *) { return true }
             return false
@@ -82,15 +85,18 @@ final class HubTransport {
             if #available(iOS 13.0, macOS 10.15, *) { return FoundationHubSocket(url: url) }
             preconditionFailure("start checked WebSocket availability")
         }, retry: { work in DispatchQueue.global().asyncAfter(deadline: .now() + 1, execute: work) },
-        receive: receive)
+        opened: opened, closed: closed, receive: receive)
     }
 
     init(configuration: Configuration, available: @escaping () -> Bool, dial: @escaping (URL) -> HubSocket,
-         retry: @escaping (@escaping () -> Void) -> Void, receive: @escaping Receiver) {
+         retry: @escaping (@escaping () -> Void) -> Void, opened: @escaping (Connection) -> Void = { _ in },
+         closed: @escaping (Connection) -> Void = { _ in }, receive: @escaping Receiver) {
         self.configuration = configuration
         self.available = available
         self.dial = dial
         self.retry = retry
+        self.opened = opened
+        self.closed = closed
         self.receiver = receive
     }
 
@@ -103,92 +109,131 @@ final class HubTransport {
     }
 
     func start() throws {
-        try locked {
-            guard phase == .stopped || phase == .incompatible else { return }
+        let ticket = UUID()
+        let previous = locked { () -> State? in
+            guard phase == .stopped || phase == .incompatible else { return nil }
+            let previous = phase
+            phase = .handshaking
+            attemptID = ticket
+            return previous
+        }
+        guard let previous = previous else { return }
+        do {
             guard available() else { throw Failure.unsupportedPlatform }
             guard let scheme = configuration.url.scheme?.lowercased(), ["ws", "wss"].contains(scheme),
                   configuration.url.host?.isEmpty == false else { throw Failure.invalidConfiguration }
             let hello = try HubProtocol.encode(["type": "hello", "hubProtocol": 2, "instanceId": Self.instanceId,
                 "deviceId": configuration.deviceId, "deviceName": configuration.deviceName,
                 "appId": configuration.appId, "appName": configuration.appName])
-            connect(hello)
+            connect(ticket, hello, from: .handshaking)
+        } catch {
+            let active = locked { () -> Bool in
+                guard attemptID == ticket else { return false }
+                attemptID = nil
+                phase = previous
+                return true
+            }
+            if active { throw error }
         }
     }
 
     func stop() {
-        locked {
+        let cleanup = locked { () -> () -> Void in
             phase = .stopped
-            retryID = nil
-            disconnect()
+            attemptID = nil
+            return detachLocked()
         }
+        cleanup()
     }
 
-    private func disconnect() {
-        let old = socket
+    private func detachLocked() -> () -> Void {
+        let peer = socket
+        let previous = current
         socket = nil
         current = nil
-        old?.close()
-    }
-
-    private var hello: String = ""
-    private func connect(_ hello: String) {
-        self.hello = hello
-        phase = .handshaking
-        let peer = dial(configuration.url)
-        socket = peer
-        peer.send(hello) { [weak self, weak peer] error in
-            guard let self = self, let peer = peer else { return }
-            if let error = error {
-                self.locked { if self.socket === peer { self.failed(error) } }
-            } else {
-                self.read(peer)
-            }
+        return { [closed] in
+            peer?.close()
+            if let previous = previous { closed(previous) }
         }
     }
 
-    private func failed(_ error: Error) {
-        disconnect()
-        if error as? HubProtocolError == .protocolIncompatible {
-            phase = .incompatible
+    private var hello = ""
+    private func connect(_ ticket: UUID, _ hello: String, from expected: State) {
+        let active = locked { () -> Bool in
+            guard attemptID == ticket, phase == expected else { return false }
+            phase = .handshaking
+            self.hello = hello
+            return true
+        }
+        guard active else { return }
+        let peer = dial(configuration.url)
+        let installed = locked { () -> Bool in
+            guard attemptID == ticket else { return false }
+            socket = peer
+            attemptID = nil
+            return true
+        }
+        guard installed else {
+            peer.close()
             return
         }
-        phase = .retrying
-        let ticket = UUID()
-        retryID = ticket
-        retry { [weak self] in
-            self?.locked {
-                guard let self = self, self.retryID == ticket else { return }
-                self.retryID = nil
-                self.connect(self.hello)
+        peer.send(hello) { [weak self, weak peer] error in
+            guard let self = self, let peer = peer else { return }
+            if let error = error { self.fail(peer, error) }
+            else { self.read(peer) }
+        }
+    }
+
+    func invalidate(_ connection: Connection) {
+        if let peer = locked({ current === connection ? socket : nil }) {
+            fail(peer, HubProtocolError.invalidFrame)
+        }
+    }
+
+    private func fail(_ peer: HubSocket, _ error: Error) {
+        let action = locked { () -> (() -> Void)? in
+            guard socket === peer else { return nil }
+            let cleanup = detachLocked()
+            if error as? HubProtocolError == .protocolIncompatible {
+                phase = .incompatible
+                return cleanup
+            }
+            phase = .retrying
+            let ticket = UUID()
+            attemptID = ticket
+            let retryHello = hello
+            return { [weak self] in
+                cleanup()
+                self?.retry { [weak self] in self?.connect(ticket, retryHello, from: .retrying) }
             }
         }
+        action?()
     }
 
     private func read(_ peer: HubSocket) {
         guard locked({ socket === peer }) else { return }
         peer.receive { [weak self, weak peer] result in
             guard let self = self, let peer = peer else { return }
-            let delivery = self.locked { () -> (HubProtocol.Frame, Connection)? in
-                guard self.socket === peer else { return nil }
-                do {
-                    let frame = try HubProtocol.decode(result.get())
+            do {
+                let frame = try HubProtocol.decode(result.get())
+                let deliver = try self.locked { () throws -> (() -> Void)? in
+                    guard self.socket === peer else { return nil }
                     guard frame["instanceId"] as? String == Self.instanceId, let generation = frame["generation"]
                     else { throw HubProtocolError.invalidFrame }
                     if let current = self.current {
                         guard ["snapshot", "request", "subscribe", "unsubscribe"].contains(frame["type"] as? String ?? ""),
                               try self.matches(generation, current.generation) else { throw HubProtocolError.invalidFrame }
-                        // Admission is linearized here. stop invalidates this handle
-                        // immediately, even if the admitted receiver is still running.
-                        return (frame, current)
+                        return { self.receiver(frame, current) }
                     }
                     guard frame["type"] as? String == "welcome" else { throw HubProtocolError.invalidFrame }
-                    self.current = Connection(generation)
+                    let connection = Connection(generation)
+                    self.current = connection
                     self.phase = .connected
-                } catch { self.failed(error) }
-                return nil
-            }
-            if let (frame, connection) = delivery { self.receiver(frame, connection) }
-            self.read(peer)
+                    return { self.opened(connection) }
+                }
+                deliver?()
+                self.read(peer)
+            } catch { self.fail(peer, error) }
         }
     }
 
@@ -210,19 +255,21 @@ final class HubTransport {
 
     /// A late result carries its original connection handle. Sending never queues
     /// data for a later connection, including after an unknown write outcome.
-    func send(_ payload: HubProtocol.Frame, on connection: Connection) throws {
-        try locked {
+    func send(_ payload: HubProtocol.Frame, on connection: Connection,
+              completion: @escaping (Error?) -> Void = { _ in }) throws {
+        let peer = try locked { () throws -> HubSocket in
             guard current === connection, let peer = socket else { throw Failure.staleConnection }
-            guard ["snapshotResult", "response", "subscribed", "event", "subscriptionEnd", "capabilitiesChanged"]
-                .contains(payload["type"] as? String ?? "") else { throw HubProtocolError.invalidFrame }
-            var frame = payload
-            frame["hubProtocol"] = 2
-            frame["instanceId"] = Self.instanceId
-            frame["generation"] = connection.generation
-            peer.send(try HubProtocol.encode(frame)) { [weak self, weak peer] error in
-                guard let self = self, let peer = peer, let error = error else { return }
-                self.locked { if self.socket === peer { self.failed(error) } }
-            }
+            return peer
+        }
+        guard ["snapshotResult", "response", "subscribed", "event", "subscriptionEnd", "capabilitiesChanged"]
+            .contains(payload["type"] as? String ?? "") else { throw HubProtocolError.invalidFrame }
+        var frame = payload
+        frame["hubProtocol"] = 2
+        frame["instanceId"] = Self.instanceId
+        frame["generation"] = connection.generation
+        peer.send(try HubProtocol.encode(frame)) { [weak self, weak peer] error in
+            if let error = error, let peer = peer { self?.fail(peer, error) }
+            completion(error)
         }
     }
 }
