@@ -1034,8 +1034,8 @@ python3 -m unittest ci.test_r010_native_platform
 - 改动理由/上下文：Darwin 原生 v2 codec 与版本错误；无鉴权，不得以旧版 Dart socket 替代原生实现。
 
 ## R010-BF031：flutter_debug_control_plane/darwin/Classes/HubDispatcher.swift — Darwin 原生 dispatch、订阅及变化 outbox `⬜ 待处理`
-- 文件: `flutter_debug_control_plane/darwin/Classes/HubDispatcher.swift` + `flutter_debug_control_plane/darwin/Tests/HubDispatcherTests.swift` + `flutter_debug_control_plane/darwin/Tests/HubTests.xcodeproj/project.pbxproj` + `flutter_debug_control_plane/darwin/Tests/HubTests.xcodeproj/xcshareddata/xcschemes/HubDispatcherTests.xcscheme` + `.dev-flow/R010/test-overrides/R010-BF031/unit-backend.sh`
-- 改动类型: 新建
+- 文件: `flutter_debug_control_plane/darwin/Classes/HubDispatcher.swift` + `flutter_debug_control_plane/darwin/Tests/HubDispatcherTests.swift` + `flutter_debug_control_plane/darwin/Tests/HubTests.xcodeproj/project.pbxproj` + `flutter_debug_control_plane/darwin/Tests/HubTests.xcodeproj/xcshareddata/xcschemes/HubDispatcherTests.xcscheme` + `.dev-flow/R010/test-overrides/R010-BF031/unit-backend.sh` + `flutter_debug_control_plane/darwin/Classes/HubTransport.swift`
+- 改动类型: 新建与修改
 - domain: backend
 - task_layer: foundation
 - depends_on: ["R010-BF002", "R010-BF003", "R010-BF030"]
@@ -1060,6 +1060,7 @@ python3 -m unittest ci.test_r010_native_platform
 - blocked_files: []
 - 测试入口: `.dev-flow/R010/test-overrides/R010-BF031/unit-backend.sh` 执行 `xcodebuild test -project flutter_debug_control_plane/darwin/Tests/HubTests.xcodeproj -scheme HubDispatcherTests`；缺对应 SDK/OS 或测试集合为空时失败。
 - 具体改动点: BF031.1 实现经原生 registry 的 request/response 和原子 snapshot 分发、页面 selector/租约与结果未知不重放；subscribe 先注册再确认，事件过滤与有界队列，unsubscribe、断线和停止释放消费者；capabilitiesChanged outbox 与当前 socket/generation 绑定，只在写入成功确认水位，失败关闭并重连。测试覆盖重复/乱序、跨 instance/generation、非法帧/队列溢出、迟到结果、在途调用关闭、注册/快照/写入/确认四个并发 barrier 和真实中心互通。；BF031.2 更新列出的 native target 工程文件、覆盖合法/非法 fixtures 与真实 socket；本机依赖缺失不可标记通过。
+  - BF031.3 在现有 HubTransport 交付当前连接的建立、失效和实际写入完成通知。保留现有调用入口与重连所有权；通知携带原连接身份，分发器在锁外消费。写入入队后挂起底层完成回调，断言水位不动；分别释放成功、错误以及换代后的迟到回调，验证确认、清理和重连。用真实中心连接贯通该接口。
 - 关键代码片段：
   ```text
   xcodebuild test -project flutter_debug_control_plane/darwin/Tests/HubTests.xcodeproj -scheme HubDispatcherTests
