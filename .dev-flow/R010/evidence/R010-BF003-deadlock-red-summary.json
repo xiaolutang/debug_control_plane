@@ -1,0 +1,77 @@
+{
+  "devicesAndConfigurations" : [
+    {
+      "device" : {
+        "architecture" : "arm64",
+        "deviceId" : "00006021-000268C90A47401E",
+        "deviceName" : "My Mac",
+        "modelName" : "MacBook Pro",
+        "osBuildNumber" : "24G90",
+        "osVersion" : "15.6.1",
+        "platform" : "macOS"
+      },
+      "expectedFailures" : 0,
+      "failedTests" : 4,
+      "passedTests" : 16,
+      "skippedTests" : 0,
+      "testPlanConfiguration" : {
+        "configurationId" : "1",
+        "configurationName" : "Test Scheme Action"
+      }
+    }
+  ],
+  "environmentDescription" : "HubRegistryTests · Built with macOS 15.6.1",
+  "expectedFailures" : 0,
+  "failedTests" : 4,
+  "finishTime" : 1796377565.598,
+  "passedTests" : 16,
+  "result" : "Failed",
+  "skippedTests" : 0,
+  "startTime" : 1796377535.179,
+  "statistics" : [
+
+  ],
+  "testFailures" : [
+    {
+      "failureText" : "Asynchronous wait failed: Exceeded timeout of 2 seconds, with unfulfilled expectations: \"wake owner's deinit can read the registry\", \"retirement returned\".",
+      "targetName" : "HubRegistryTests",
+      "testIdentifier" : 4,
+      "testIdentifierString" : "HubRegistryTests/testExhaustionReleasesWakeOwnerOutsideLock()",
+      "testIdentifierURL" : "test://com.apple.xcode/HubTests/HubRegistryTests/HubRegistryTests/testExhaustionReleasesWakeOwnerOutsideLock",
+      "testName" : "testExhaustionReleasesWakeOwnerOutsideLock()"
+    },
+    {
+      "failureText" : "Asynchronous wait failed: Exceeded timeout of 2 seconds, with unfulfilled expectations: \"wake owner's deinit can read the registry\", \"retirement returned\".",
+      "targetName" : "HubRegistryTests",
+      "testIdentifier" : 11,
+      "testIdentifierString" : "HubRegistryTests/testReplacementReleasesWakeOwnerOutsideLock()",
+      "testIdentifierURL" : "test://com.apple.xcode/HubTests/HubRegistryTests/HubRegistryTests/testReplacementReleasesWakeOwnerOutsideLock",
+      "testName" : "testReplacementReleasesWakeOwnerOutsideLock()"
+    },
+    {
+      "failureText" : "Asynchronous wait failed: Exceeded timeout of 2 seconds, with unfulfilled expectations: \"wake owner's deinit can read the registry\", \"retirement returned\".",
+      "targetName" : "HubRegistryTests",
+      "testIdentifier" : 17,
+      "testIdentifierString" : "HubRegistryTests/testStopReleasesWakeOwnerOutsideLock()",
+      "testIdentifierURL" : "test://com.apple.xcode/HubTests/HubRegistryTests/HubRegistryTests/testStopReleasesWakeOwnerOutsideLock",
+      "testName" : "testStopReleasesWakeOwnerOutsideLock()"
+    },
+    {
+      "failureText" : "Asynchronous wait failed: Exceeded timeout of 2 seconds, with unfulfilled expectations: \"wake owner's deinit can read the registry\", \"retirement returned\".",
+      "targetName" : "HubRegistryTests",
+      "testIdentifier" : 19,
+      "testIdentifierString" : "HubRegistryTests/testWriteFailureReleasesWakeOwnerOutsideLock()",
+      "testIdentifierURL" : "test://com.apple.xcode/HubTests/HubRegistryTests/HubRegistryTests/testWriteFailureReleasesWakeOwnerOutsideLock",
+      "testName" : "testWriteFailureReleasesWakeOwnerOutsideLock()"
+    }
+  ],
+  "title" : "Test - HubRegistryTests",
+  "topInsights" : [
+    {
+      "category" : "Common Failures",
+      "impact" : "100% of failures",
+      "text" : "4 runs of 4 tests failed with Asynchronous wait failed: Exceeded timeout of 2 seconds, with unfulfilled expectations: \"wake owner's deinit can read the registry\", \"retirement returned\"."
+    }
+  ],
+  "totalTestCount" : 20
+}
