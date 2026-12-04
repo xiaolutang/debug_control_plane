@@ -468,7 +468,7 @@ contextMdPaths: [".dev-flow/architecture.md", ".dev-flow/R009/analysis/manifest.
   ```
 - 改动理由/上下文：独立量化测试设计要求；设备缺席不能代替非设备覆盖采集。
 
-## R009-BF011：ci/ci-check-all.sh — 将动态能力真实互通测试接入现有 CI `⬜ 待处理`
+## R009-BF011：ci/ci-check-all.sh — 将动态能力真实互通测试接入现有 CI `✅ 已完成`
 
 - 文件: `ci/ci-check-all.sh`
 - 改动类型: 修改
@@ -479,7 +479,7 @@ contextMdPaths: [".dev-flow/architecture.md", ".dev-flow/R009/analysis/manifest.
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF205", "BF206", "BF207"]
 - sourceSlices: ["S01-dynamic-capabilities"]
 - sourceDesigns: [".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-backend.md", ".dev-flow/R009/analysis/2026-11-26--dynamic-page-capabilities-client.md"]

@@ -1,8 +1,8 @@
 # R009-BF014 Coverage Summary
 
-- generated_at: 2026-12-02T22:27:32+00:00
+- generated_at: 2026-12-04T02:40:01+00:00
 - baseline (R008 final acceptance, BF013 ruling): `a55d907ffc33f812e7015e49323468f398a4d0e8`
-- HEAD at run: `55ab073777aa603f01cd2ca97f8b76fc4f3dba91` — diff target: working tree
+- HEAD at run: `23d2f1ec6d6b862308c3883d9ae52533ce54cd2f` — diff target: working tree
 - threshold: 0.80 (hard constant, no override surface)
 - R008_PUB_OFFLINE: 1
 
@@ -19,7 +19,7 @@ coverage=7.18.0
 ## Verdicts
 
 ```
-[coverage] python: covered_changed=348 executable_changed=365 ratio=0.9534 -> PASS (threshold 0.80)
+[coverage] python: covered_changed=347 executable_changed=365 ratio=0.9507 -> PASS (threshold 0.80)
 [coverage] kotlin: covered_changed=165 executable_changed=169 ratio=0.9763 -> PASS (threshold 0.80)
 [coverage] dart: EMPTY (declaration)
 [coverage] flutter: EMPTY (declaration)
@@ -28,14 +28,14 @@ coverage=7.18.0
 ### python
 
 - diff proof: `git diff a55d907ffc33f812e7015e49323468f398a4d0e8 -M --unified=0 -- python/debug_control_plane` -> 4 changed file(s), 697 added line(s), untracked: none
-- verdict: **PASS** — covered_changed=348 / executable_changed=365 (ratio 0.9534)
+- verdict: **PASS** — covered_changed=347 / executable_changed=365 (ratio 0.9507)
 
 | file | added_raw | executable_changed | covered_changed | ratio |
 |------|-----------|--------------------|-----------------|-------|
 | `python/debug_control_plane/hub/mcp_session.py` | 245 | 126 | 117 | 0.9286 |
 | `python/debug_control_plane/hub/protocol.py` | 67 | 39 | 39 | 1.0000 |
 | `python/debug_control_plane/hub/registry.py` | 173 | 103 | 103 | 1.0000 |
-| `python/debug_control_plane/hub/server.py` | 212 | 97 | 89 | 0.9175 |
+| `python/debug_control_plane/hub/server.py` | 212 | 97 | 88 | 0.9072 |
 
 ### kotlin
 
@@ -113,27 +113,44 @@ coverage=7.18.0
 ## Working-tree status at run time (porcelain)
 
 ```
- M .dev-flow/R009/evidence/execute-checkpoint.md
+ M .dev-flow/R009/evidence/R009-BF014-coverage/raw/dart-lcov.info
+ M .dev-flow/R009/evidence/R009-BF014-coverage/raw/kotlin-jacocoTestReport.xml
+ M .dev-flow/R009/evidence/R009-BF014-coverage/raw/python-coverage.json
+ M .dev-flow/R009/evidence/R009-BF014-coverage/summary.json
+ M .dev-flow/R009/evidence/R009-BF014-coverage/summary.md
  M .dev-flow/R009/evidence/stage-timing-ledger.json
  M .dev-flow/config.json
- M kotlin/build.gradle.kts
+ M ci/ci-check-all.sh
 ?? .dev-flow/R008/claude-handoff-bf024-recovery.md
 ?? .dev-flow/R008/claude-handoff-bf025-prep.md
 ?? .dev-flow/R008/claude-handoff.md
-?? .dev-flow/R009/contracts/R009-BF010.md
-?? .dev-flow/R009/contracts/R009-BF014.md
+?? .dev-flow/R009/contracts/R009-BF011.md
 ?? .dev-flow/R009/evidence/R008-BF024-integration-flutter-test.log
+?? .dev-flow/R009/evidence/R009-BF010-integration-cross_stack-test.attempt1-revision-anchor.log
+?? .dev-flow/R009/evidence/R009-BF010-integration-cross_stack-test.attempt2-jsondecode.log
+?? .dev-flow/R009/evidence/R009-BF010-integration-cross_stack-test.attempt3-sdk-const-shadow.log
+?? .dev-flow/R009/evidence/R009-BF010-smoke.attempt1-red.log
+?? .dev-flow/R009/evidence/R009-BF010-smoke.attempt2-green.log
+?? .dev-flow/R009/evidence/R009-BF011-attempts-disposition.txt
+?? .dev-flow/R009/evidence/R009-BF011-integration-cross_stack-test.attempt1-env-console-scripts.log
+?? .dev-flow/R009/evidence/R009-BF011-integration-cross_stack-test.attempt10-assert-space.log
+?? .dev-flow/R009/evidence/R009-BF011-integration-cross_stack-test.attempt3-red.log
+?? .dev-flow/R009/evidence/R009-BF011-integration-cross_stack-test.log
+?? .dev-flow/R009/evidence/R009-BF011-override-full-ci.attempt10-assert-space.log
+?? .dev-flow/R009/evidence/R009-BF011-override-full-ci.attempt3-red.log
+?? .dev-flow/R009/evidence/R009-BF011-override-full-ci.attempt4-load-flaky.log
+?? .dev-flow/R009/evidence/R009-BF011-override-full-ci.attempt5-thermal.log
+?? .dev-flow/R009/evidence/R009-BF011-override-full-ci.attempt6-coldmachine.log
+?? .dev-flow/R009/evidence/R009-BF011-override-full-ci.attempt8-sse404.log
+?? .dev-flow/R009/evidence/R009-BF011-override-full-ci.attempt9-avdstorage.log
+?? .dev-flow/R009/evidence/R009-BF011-override-full-ci.log
+?? .dev-flow/R009/evidence/R009-BF011-smoke.log
 ?? .dev-flow/R009/evidence/R009-BF013-integration-cross_stack-test.attempt1-race-exposure.log
 ?? .dev-flow/R009/evidence/R009-BF013-integration-cross_stack-test.attempt2-metaspace.log
 ?? .dev-flow/R009/evidence/R009-BF013-override-full.log
-?? .dev-flow/R009/evidence/R009-BF014-coverage/
 ?? .dev-flow/R009/evidence/R009-BF014-integration-cross_stack-test.attempt1-flaky-uriprobe.log
-?? .dev-flow/R009/evidence/R009-BF014-integration-cross_stack-test.log
 ?? .dev-flow/R009/evidence/R009-BF014-smoke-attempts.txt
 ?? .dev-flow/R009/evidence/R009-BF014-smoke.attempt1-wiring-gap.log
 ?? .dev-flow/R009/evidence/R009-BF014-smoke.attempt2-wip-collection.log
-?? .dev-flow/R009/evidence/R009-BF014-smoke.log
-?? .dev-flow/R009/evidence/R009-BF014.md
-?? .dev-flow/R009/test-overrides/R009-BF014/
-?? ci/r009-coverage.sh
+?? .dev-flow/R009/test-overrides/R009-BF011/
 ```

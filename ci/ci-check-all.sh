@@ -36,11 +36,19 @@
 #                                    device_required deferred 留痕放行;
 #                                    stdout 捕获判定后按字节回放,R008-BF016
 #                                    单一来源/R008-BF017 纳入)
+#   [11] r009-dynamic-e2e           — ci/r009-dynamic-e2e.sh R009 动态能力真实
+#                                    互通 e2e(真实跨语言中心/多 MCP 会话/故障
+#                                    注入,真机或 AVD 自举执行;无可用设备与
+#                                    AVD 时按精确协议 device_required deferred
+#                                    留痕放行;BF010 交付/BF011 纳入)
+#   [12] r009-coverage              — ci/r009-coverage.sh 四端新增代码行覆盖率
+#                                    检具(0.80 门槛,host 侧零设备,非零即
+#                                    FAIL;BF014 交付/BF011 纳入)
 #
 # 快照守卫(R008-BF017)
 #   三包(dart、flutter_debug_control_plane、…/example)各 pubspec.lock 与
 #   pubspec_overrides.yaml:步骤 [1] 前 before 快照(存在记 sha256/缺失记
-#   absent),步骤 [10] 后成功路径终局分级比对——override 三态最严(变/
+#   absent),步骤 [12] 后成功路径终局分级比对(守卫覆盖 [1]-[12] 全部 12 步)——override 三态最严(变/
 #   消失/出现均 FAIL);lock before 存在者严格字节不变、消失即 FAIL,
 #   before absent 而出现记观察行不 FAIL([2] 隐式 pub 解析合法副产物)。
 #   失败路径不做终局比对(不变性由结构性零写保证)。
@@ -53,7 +61,7 @@
 #     + pip install -e python/[test]
 #
 # 退出码
-#   0 = 全过(10 步;步骤 [10] 可为 device_required deferred 形态);
+#   0 = 全过(12 步;步骤 [10][11] 可为 device_required deferred 形态);
 #   非 0 = 第一个失败套件的退出码(快照守卫 FAIL 恒退出 1)
 #
 # R003 scope 标注(R003-BF008):page/capability scope 回归覆盖 —
@@ -80,8 +88,9 @@ export PYTHON_BIN="${PYTHON_BIN:-/usr/local/bin/python3.13}"
 # trap 进程组回收与清理,真实工作区零触碰;旧 PLUGIN_OVERRIDE/
 # cleanup_plugin_override/write_plugin_local_override/trap 整套机制随之移除,
 # 本脚本对三包的 pubspec_overrides.yaml 与 pubspec.lock 结构性零写入。
-# 步骤 [10] 的设备选择/环境预检/精确 deferred 协议/pytest 编排单一来源在
-# ci/r008-hub-e2e.sh(BF016),下方包装只消费其退出码与 stdout,不重建判定。
+# 步骤 [10]/[11] 的设备选择/环境预检/精确 deferred 协议/pytest 编排单一来源在
+# ci/r008-hub-e2e.sh(BF016)与 ci/r009-dynamic-e2e.sh(BF010),下方包装只消费
+# 其退出码与 stdout,不重建判定。
 
 hash_file() {
   if command -v shasum >/dev/null 2>&1; then
@@ -114,7 +123,7 @@ snapshot_get() { # <manifest> <key> → 打印 sha 或 absent
   awk -v key="$2" '$1 == key { print $2; found = 1 } END { exit !found }' "$1"
 }
 
-# 步骤 [10] deferred 字节精确判定:捕获 stdout 逐字节为
+# e2e 步骤([10][11])deferred 字节精确判定:捕获 stdout 逐字节为
 # XLF_DEFERRED:device_required(可带一个 LF),不精确输出不得冒充 deferred。
 e2e_stdout_is_deferred() {
   printf 'XLF_DEFERRED:device_required' | cmp -s - "$1" && return 0
@@ -122,14 +131,14 @@ e2e_stdout_is_deferred() {
   return 1
 }
 
-# 步骤 [10] 包装执行器:stdout 捕获到临时文件保字节、stderr 透传;判定后将
-# 捕获 stdout 按字节原样回放 CI 日志(成功/失败/deferred 三形态同构):
+# e2e 步骤([10][11])包装执行器:stdout 捕获到临时文件保字节、stderr 透传;
+# 判定后将捕获 stdout 按字节原样回放 CI 日志(成功/失败/deferred 三形态同构):
 #   退出 0 → 真机实测通过;退出 77 且 stdout 精确 deferred → 输出显式留痕行
 #   后放行(CI 绿);其他非零(含 77 但 stdout 不精确)→ FAIL,退出码原样
 #   透传(不劫持 run_step「非 0 = 第一个失败套件的退出码」契约)。
 run_e2e_step() {
   local name="$1"; shift
-  local capture rc
+  local capture rc outcome tag
   capture="$(mktemp "${TMPDIR:-/tmp}/r008-e2e-stdout.XXXXXXXX")"
   echo ""
   echo "================================================================"
@@ -139,16 +148,23 @@ run_e2e_step() {
   rc=$?
   cat "$capture"
   if (( rc == 0 )); then
-    E2E_OUTCOME="真机实测通过"
+    outcome="真机实测通过"
   elif (( rc == 77 )) && e2e_stdout_is_deferred "$capture"; then
-    E2E_OUTCOME="device_required deferred"
-    echo "[R008-BF017] e2e 步骤 device_required deferred(无在线设备):显式留痕放行,本次非真机通过"
+    outcome="device_required deferred"
+    # deferred 留痕行逐步骤区分:[10] 保留既有 [R008-BF017] 前缀,[11] 起用
+    # 本任务前缀(两 e2e 步骤留痕可区分,BF011 合同 1d)
+    tag="R009-BF011"
+    case "$name" in
+      10-*) tag="R008-BF017" ;;
+    esac
+    echo "[$tag] e2e 步骤 device_required deferred(无在线设备):显式留痕放行,本次非真机通过"
   else
     echo "FAIL: [$name] 退出码 $rc(捕获 stdout 已按字节回放,见上)" >&2
     rm -f "$capture" "$SNAPSHOT_BEFORE"
     exit "$rc"
   fi
-  echo ">>> [$name] $E2E_OUTCOME"
+  echo ">>> [$name] $outcome"
+  E2E_OUTCOMES+=("${name#*-}: $outcome")
   rm -f "$capture"
 }
 
@@ -166,6 +182,10 @@ run_step() {
   fi
   echo ">>> [$name] OK"
 }
+
+# e2e 形态累积(BF011:双 e2e 步骤各自记录,终局 PASS 行独立报告两腿形态;
+# 判定语义不变,仅 outcome 记录从单标量改为数组)
+E2E_OUTCOMES=()
 
 # --- 快照守卫 before(R008-BF017):步骤 [1] 前,三包 lock/override 记档 -------
 SNAPSHOT_BEFORE="$(mktemp "${TMPDIR:-/tmp}/r008-snapshot-before.XXXXXXXX")"
@@ -205,7 +225,24 @@ run_step "9-r003-scope-cross-stack" \
 # 精确 deferred 77/多台显式失败;有设备时注入 DCP_HUB_E2E=1 真机跑 pytest。
 run_e2e_step "10-r008-hub-e2e" bash ci/r008-hub-e2e.sh
 
+# --- [11] R009 跨语言动态能力真实互通 e2e(R009-BF010 交付,R009-BF011 纳入)---
+# ci/r009-dynamic-e2e.sh:设备协议与 [10] 同款(唯一在线用之/DCP_TEST_DEVICE
+# 指定/多台显式失败),另含零在线时 AVD(默认 r017_test,DCP_BF010_AVD 可覆盖)
+# 无头自举分支,自举不可用或引导失败输出字节精确 deferred 77;两 e2e 步骤串行,
+# 天然无设备争用(若 [10] 用尽设备断连,[11] 按自身协议独立判定)。
+run_e2e_step "11-r009-dynamic-e2e" bash ci/r009-dynamic-e2e.sh
+
+# --- [12] R009 四端新增代码行覆盖率检具(R009-BF014 交付,R009-BF011 纳入)---
+# ci/r009-coverage.sh:host 侧零设备腿、无 deferred 输出面,非零即 FAIL(门槛
+# FAIL 亦是 FAIL,AC 达标数字由 evidence summary 承载);硬依赖仓库
+# python/.venv(GitHub runner 以系统 python 注入时显式失败——显式失败优于
+# 静默跳过,缺口回流见 R009-BF011 合同已知约束 4)。
+run_step "12-r009-coverage" bash ci/r009-coverage.sh
+
 # --- 快照守卫 after(R008-BF017):成功路径终局分级比对 ------------------------
+# 位置在步骤 [12] 之后(BF011 迁移):守卫覆盖 [1]-[12] 全部 12 步,[11][12]
+# 的三包零写不变量同样被守卫(两脚本均为 rsync 隔离工作区形态,结构性零写,
+# 守卫是对该结构的运行时确认)。
 # 失败路径(run_step 已 exit)不做终局比对,不劫持「非 0 = 第一个失败套件的
 # 退出码」契约;其不变性由结构性零写保证。
 SNAPSHOT_AFTER="$(mktemp "${TMPDIR:-/tmp}/r008-snapshot-after.XXXXXXXX")"
@@ -245,5 +282,8 @@ fi
 
 echo ""
 echo "================================================================"
-echo "PASS: CI 全量守卫(10 步全过;e2e 形态: $E2E_OUTCOME)"
+# IFS='; ' 对 ${E2E_OUTCOMES[*]} 连接只取首个字符 ';'——分隔符后无空格,
+# 逐字节消费方(override 终局 PASS 行断言)须按无空格形态对齐(BF011)。
+e2e_forms="$(IFS='; '; printf '%s' "${E2E_OUTCOMES[*]}")"
+echo "PASS: CI 全量守卫(12 步全过;e2e 形态: $e2e_forms)"
 echo "================================================================"

@@ -1,0 +1,80 @@
+---
+type: test-log
+task_id: R009-BF011
+layer: integration
+domain: cross_stack
+run_at: 2026-12-04T02:34:23Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R009-BF011 (integration.cross_stack)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.integration.cross_stack
+
+## Test Command Source
+- path: .dev-flow/R009/test-overrides/R009-BF011/integration-cross_stack.sh
+- command: bash .dev-flow/R009/test-overrides/R009-BF011/integration-cross_stack.sh
+
+## Setup
+- command: （跳过）
+- exit: N/A
+
+## Test
+- command: bash .dev-flow/R009/test-overrides/R009-BF011/integration-cross_stack.sh
+- exit: 0
+- passed: unknown
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+[R009-BF011] 场景 1: PASS —— 12 步标记/完成行、终局 PASS 行（12 步 + 两 e2e 形态独立）、四端判定行、退出码 0 全部满足
+[R009-BF011] 场景 3: PASS（由场景 1 承载）——快照守卫终局分级比对（已扩至 12 步后）零 FAIL = 三包 pubspec.lock 字节不变 + pubspec_overrides.yaml 三态不变的运行时实证；不重复跑第二次全量
+[R009-BF011] 场景 2: 已从 ci/ci-check-all.sh 原文按函数名锚定提取 e2e_stdout_is_deferred + run_e2e_step（36 行）
+
+================================================================
+>>> [t1-exit0] bash /var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T//bf011-proto.tOmVOn0B/stub-ok.sh
+================================================================
+stub-ok: normal completion stdout
+>>> [t1-exit0] 真机实测通过
+[XLF_PROTOCOL_DEMO] case 1 (exit 0 -> 放行, outcome=真机实测通过, stdout 按字节回放): PASS
+
+================================================================
+>>> [t2-deferred] bash /var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T//bf011-proto.tOmVOn0B/stub-deferred.sh
+================================================================
+XLF_DEFERRED:device_required
+[R009-BF011] e2e 步骤 device_required deferred(无在线设备):显式留痕放行,本次非真机通过
+>>> [t2-deferred] device_required deferred
+[XLF_PROTOCOL_DEMO] case 2 (exit 77 + stdout 精确 deferred -> 留痕行在场 + 放行): PASS
+
+================================================================
+>>> [t3-impostor] bash /var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T//bf011-proto.tOmVOn0B/stub-impostor.sh
+================================================================
+XLF_DEFERRED:device_required EXTRA_BYTES_NOT_EXACT
+FAIL: [t3-impostor] 退出码 77(捕获 stdout 已按字节回放,见上)
+[XLF_PROTOCOL_DEMO] case 3 (exit 77 + stdout 不精确 -> FAIL, 退出码 77 原样透传, 冒充字节已回放): PASS
+[XLF_PROTOCOL_DEMO] protocol demo: 3/3 cases PASS
+[R009-BF011] 场景 2: PASS —— 受控替身三用例（0 → 放行 / 77+精确 → 留痕放行 / 77+不精确 → FAIL 77 透传）全部按预期形态判定
+[R009-BF011] env: 在线设备清单 → 
+[R009-BF011] env: DCP_TEST_DEVICE=unset（未指定=自动选用唯一在线设备）
+[R009-BF011] env: PYTHON_BIN=/Library/Frameworks/Python.framework/Versions/3.13/bin/python3.13
+[R009-BF011] env: 两 e2e 步骤实际形态结论（终局 PASS 行）：
+    PASS: CI 全量守卫(12 步全过;e2e 形态: r008-hub-e2e: device_required deferred;r009-dynamic-e2e: 真机实测通过)
+[R009-BF011] env: 各 e2e 步骤实际选用的设备 serial：
+    [R009-BF010] device serial: emulator-5554 (emulator started by this run: 1)
+[R009-BF011] 快照守卫终局段引用（场景 1 输出尾部，无 FAIL 行即场景 3 实证）：
+    [coverage] workspace cleaned: /var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T//r009-cov.bc2SUu7I
+    >>> [12-r009-coverage] OK
+    
+    ================================================================
+    PASS: CI 全量守卫(12 步全过;e2e 形态: r008-hub-e2e: device_required deferred;r009-dynamic-e2e: 真机实测通过)
+    ================================================================
+[R009-BF011] OVERRIDE PASS: 场景 1（12 步全量真实运行 + 形态断言）+ 场景 2（包装器协议三用例）+ 场景 3（快照守卫承载）
+```
