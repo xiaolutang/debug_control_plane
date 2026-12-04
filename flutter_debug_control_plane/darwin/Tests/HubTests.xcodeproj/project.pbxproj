@@ -1,0 +1,387 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 46;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		1ECE90FCEBDAEFD4E21F3E33 /* SmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 555B9AE1FC39DAD3F6B27293 /* SmokeTests.swift */; };
+		37926220C913D18E1BC800C8 /* SmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 555B9AE1FC39DAD3F6B27293 /* SmokeTests.swift */; };
+		8878C471A7F01FDAD946DA8A /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 55DB70C785C15D9BC4A765C7 /* Cocoa.framework */; };
+		9B044C1813C1AF7ED8FF149C /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 55DB70C785C15D9BC4A765C7 /* Cocoa.framework */; };
+		9F514B7E97427AABE2BBD7D0 /* HubTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C15FD7BF57961CDECF0B7A23 /* HubTransport.swift */; };
+		FC53ECA5009E371095104049 /* HubRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83C546A283DC7166C5271FF0 /* HubRegistry.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		555B9AE1FC39DAD3F6B27293 /* SmokeTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SmokeTests.swift; sourceTree = "<group>"; };
+		55DB70C785C15D9BC4A765C7 /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = System/Library/Frameworks/Cocoa.framework; sourceTree = SDKROOT; };
+		83C546A283DC7166C5271FF0 /* HubRegistry.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = HubRegistry.swift; path = ../Classes/HubRegistry.swift; sourceTree = "<group>"; };
+		8DB0729CA9B6A89A0CD077C2 /* HubTransportTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HubTransportTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA6E9AB893687E5BDB90450C /* HubRegistryTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HubRegistryTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		C15FD7BF57961CDECF0B7A23 /* HubTransport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = HubTransport.swift; path = ../Classes/HubTransport.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		0AA1D3746209A9EFFA2FC4E2 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9B044C1813C1AF7ED8FF149C /* Cocoa.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		88B356E279F508326F76B81F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8878C471A7F01FDAD946DA8A /* Cocoa.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		3E38AE551D018380542C1123 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				FB53D9718A8335AD84DA5688 /* OS X */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		4AF15935694EACBDAA1C3180 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				8DB0729CA9B6A89A0CD077C2 /* HubTransportTests.xctest */,
+				AA6E9AB893687E5BDB90450C /* HubRegistryTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		9242A45E765975355FA4DBFB = {
+			isa = PBXGroup;
+			children = (
+				4AF15935694EACBDAA1C3180 /* Products */,
+				3E38AE551D018380542C1123 /* Frameworks */,
+				555B9AE1FC39DAD3F6B27293 /* SmokeTests.swift */,
+				C15FD7BF57961CDECF0B7A23 /* HubTransport.swift */,
+				83C546A283DC7166C5271FF0 /* HubRegistry.swift */,
+			);
+			sourceTree = "<group>";
+		};
+		FB53D9718A8335AD84DA5688 /* OS X */ = {
+			isa = PBXGroup;
+			children = (
+				55DB70C785C15D9BC4A765C7 /* Cocoa.framework */,
+			);
+			name = "OS X";
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A13D8E5FFE49655197765442 /* HubTransportTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 02369A3C171A8AE1E5B6D50D /* Build configuration list for PBXNativeTarget "HubTransportTests" */;
+			buildPhases = (
+				6CEC63F385AE13C835ED6FC2 /* Sources */,
+				0AA1D3746209A9EFFA2FC4E2 /* Frameworks */,
+				5FDB5E7A7A1E382409F89DF8 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = HubTransportTests;
+			productName = HubTransportTests;
+			productReference = 8DB0729CA9B6A89A0CD077C2 /* HubTransportTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		D416ED7ACF831166CC451769 /* HubRegistryTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D3A29FF26D0206B440C03EC1 /* Build configuration list for PBXNativeTarget "HubRegistryTests" */;
+			buildPhases = (
+				00EE6E6036EA9894E080CDAE /* Sources */,
+				88B356E279F508326F76B81F /* Frameworks */,
+				F8D88D435D68C22F8FDED696 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = HubRegistryTests;
+			productName = HubRegistryTests;
+			productReference = AA6E9AB893687E5BDB90450C /* HubRegistryTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		996860361F4DD56FCE980C0F /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = B2977F69113A6028511A001A /* Build configuration list for PBXProject "HubTests" */;
+			compatibilityVersion = "Xcode 3.2";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 9242A45E765975355FA4DBFB;
+			minimizedProjectReferenceProxies = 0;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 4AF15935694EACBDAA1C3180 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A13D8E5FFE49655197765442 /* HubTransportTests */,
+				D416ED7ACF831166CC451769 /* HubRegistryTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		5FDB5E7A7A1E382409F89DF8 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F8D88D435D68C22F8FDED696 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		00EE6E6036EA9894E080CDAE /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				37926220C913D18E1BC800C8 /* SmokeTests.swift in Sources */,
+				FC53ECA5009E371095104049 /* HubRegistry.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6CEC63F385AE13C835ED6FC2 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1ECE90FCEBDAEFD4E21F3E33 /* SmokeTests.swift in Sources */,
+				9F514B7E97427AABE2BBD7D0 /* HubTransport.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		0094433386265A0ECA15B138 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		07B7637D43524DA0FC2053D8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 10.15;
+				PRODUCT_BUNDLE_IDENTIFIER = org.debugcontrolplane.HubRegistryTests;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		11CFC65E54926B5D58A12A0A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 10.15;
+				PRODUCT_BUNDLE_IDENTIFIER = org.debugcontrolplane.HubTransportTests;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) TRANSPORT_TESTS";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		457DA45D6E4E64CBD09D257B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 10.15;
+				PRODUCT_BUNDLE_IDENTIFIER = org.debugcontrolplane.HubTransportTests;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) TRANSPORT_TESTS";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		4FA5C73260E7169F192CC2E5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		950EE9942B594650E9F49FE8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 10.15;
+				PRODUCT_BUNDLE_IDENTIFIER = org.debugcontrolplane.HubRegistryTests;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		02369A3C171A8AE1E5B6D50D /* Build configuration list for PBXNativeTarget "HubTransportTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				11CFC65E54926B5D58A12A0A /* Release */,
+				457DA45D6E4E64CBD09D257B /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B2977F69113A6028511A001A /* Build configuration list for PBXProject "HubTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0094433386265A0ECA15B138 /* Debug */,
+				4FA5C73260E7169F192CC2E5 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D3A29FF26D0206B440C03EC1 /* Build configuration list for PBXNativeTarget "HubRegistryTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				950EE9942B594650E9F49FE8 /* Release */,
+				07B7637D43524DA0FC2053D8 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 996860361F4DD56FCE980C0F /* Project object */;
+}

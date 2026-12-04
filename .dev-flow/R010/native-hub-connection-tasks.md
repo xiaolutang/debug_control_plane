@@ -604,7 +604,7 @@ python3 -m unittest ci.test_r010_native_platform
   ```
 - 改动理由/上下文：为后续平台实现提供可用的前置构建和验证。
 
-## R010-BF018：flutter_debug_control_plane/darwin/flutter_debug_control_plane.podspec — 创建 Darwin 构建和测试骨架 `⬜ 待处理`
+## R010-BF018：flutter_debug_control_plane/darwin/flutter_debug_control_plane.podspec — 创建 Darwin 构建和测试骨架 `✅ 已完成`
 - 文件: `flutter_debug_control_plane/darwin/flutter_debug_control_plane.podspec` + `flutter_debug_control_plane/darwin/Tests/HubTests.xcodeproj/project.pbxproj` + `flutter_debug_control_plane/darwin/Tests/HubTests.xcodeproj/xcshareddata/xcschemes/HubTransportTests.xcscheme` + `flutter_debug_control_plane/darwin/Tests/HubTests.xcodeproj/xcshareddata/xcschemes/HubRegistryTests.xcscheme` + `flutter_debug_control_plane/darwin/Tests/SmokeTests.swift` + `flutter_debug_control_plane/darwin/Classes/HubTransport.swift` + `flutter_debug_control_plane/darwin/Classes/HubRegistry.swift` + `flutter_debug_control_plane/ios/Tests/HubPluginTests.xcodeproj/project.pbxproj` + `flutter_debug_control_plane/ios/Tests/HubPluginTests.xcodeproj/xcshareddata/xcschemes/HubPluginTests.xcscheme` + `flutter_debug_control_plane/ios/Tests/SmokeTests.swift` + `flutter_debug_control_plane/darwin/Classes/DebugControlPlaneFlutterPlugin.swift` + `flutter_debug_control_plane/macos/Tests/HubPluginTests.xcodeproj/project.pbxproj` + `flutter_debug_control_plane/macos/Tests/HubPluginTests.xcodeproj/xcshareddata/xcschemes/HubPluginTests.xcscheme` + `flutter_debug_control_plane/macos/Tests/SmokeTests.swift` + `tools/r010/setup-darwin-tests.sh` + `.dev-flow/R010/test-overrides/R010-BF018/unit-backend.sh`
 - 改动类型: 新建
 - domain: infra
@@ -614,7 +614,7 @@ python3 -m unittest ci.test_r010_native_platform
 - risk_tags: ["cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF401", "FF401"]
 - sourceSlices: ["S01-native", "S02-bridge"]
 - sourceDesigns: [".dev-flow/R010/analysis/2026-11-27--native-hub-connection-design.md", ".dev-flow/R010/analysis/2026-11-27--native-hub-connection-frontend.md"]
