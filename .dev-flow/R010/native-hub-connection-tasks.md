@@ -141,8 +141,8 @@ BF029 只接受四平台各一份结果；验证候选快照和实际 baseline �
   ```
 - 改动理由/上下文：实现 Darwin 原生注册表与变更水位；不得以未运行的平台测试或其他端 mock 代替。
 
-## R010-BF004：flutter_debug_control_plane/darwin/Classes/DebugControlPlaneFlutterPlugin.swift — 接入 iOS engine 与原生控制面 `⬜ 待处理`
-- 文件: `flutter_debug_control_plane/darwin/Classes/DebugControlPlaneFlutterPlugin.swift` + `flutter_debug_control_plane/ios/Tests/HubPluginTests.swift` + `.dev-flow/R010/test-overrides/R010-BF004/unit-backend.sh` + `flutter_debug_control_plane/ios/Tests/HubPluginTests.xcodeproj/project.pbxproj`
+## R010-BF004：flutter_debug_control_plane/darwin/Classes/DebugControlPlaneFlutterPlugin.swift — 接入 iOS engine 与原生控制面 `🔧 进行中`
+- 文件: `flutter_debug_control_plane/darwin/Classes/DebugControlPlaneFlutterPlugin.swift` + `flutter_debug_control_plane/ios/Tests/HubPluginTests.swift` + `.dev-flow/R010/test-overrides/R010-BF004/unit-backend.sh` + `flutter_debug_control_plane/ios/Tests/HubPluginTests.xcodeproj/project.pbxproj` + `flutter_debug_control_plane/darwin/Classes/HubRegistry.swift` + `flutter_debug_control_plane/darwin/Classes/HubDispatcher.swift`
 - 改动类型: 修改
 - domain: backend
 - task_layer: foundation
@@ -151,23 +151,24 @@ BF029 只接受四平台各一份结果；验证候选快照和实际 baseline �
 - risk_tags: ["cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: in_progress
 - sourceCapabilities: ["BF401", "BF402", "BF403", "BF404", "BF405", "BF406", "FF401", "FF402", "FF403", "BF407", "BF408", "BF409"]
 - sourceSlices: ["S01-native", "S02-bridge"]
 - sourceDesigns: [".dev-flow/R010/analysis/2026-11-27--native-hub-connection-design.md", ".dev-flow/R010/analysis/2026-11-27--native-hub-connection-frontend.md"]
 - sourceTests: [".dev-flow/R010/analysis/2026-11-27--native-hub-connection-test.md"]
-- acceptance_criteria: ["iOS 原生组件在测试替身 registrar/channel 下正确编解码 MethodChannel 参数、engine epoch/operationId、注册解析、关闭和稳定错误；该测试独立于真实 Flutter engine 和后续真实宿主。真实双 engine、注册丢回复、旧 token、动态通知和连接生命周期由 BF025 实际运行验收。"]
+- acceptance_criteria: ["iOS 原生组件在测试替身 registrar/channel 下正确编解码 MethodChannel 参数、engine epoch/operationId、注册解析、关闭和稳定错误；该测试独立于真实 Flutter engine 和后续真实宿主。真实双 engine、注册丢回复、旧 token、动态通知和连接生命周期由 BF025 实际运行验收。", "已交付的调用遇 engine detach 时，中心收到一次 result_unknown，原注册立即隐藏，原执行租约保留到可靠的结束确认。Dart RouteFailure 的 statusCode、code、message 经同一 requestId 传至中心。"]
 - test_tasks:
   - type: unit
     layer: unit
     domain: backend
     description: "运行 .dev-flow/R010/test-overrides/R010-BF004/unit-backend.sh；xcodebuild test -project flutter_debug_control_plane/ios/Tests/HubPluginTests.xcodeproj -scheme HubPluginTests"
-    scenarios: ["组件测试：通道参数与错误码", "组件测试：engine epoch/operationId 与旧事件 token 拒绝", "组件测试：注册解析、关闭与 detach 状态", "真实双 engine、丢回复及动态通知由 BF025 完成，此任务不声称已运行"]
+    scenarios: ["组件测试：通道参数与错误码", "组件测试：engine epoch/operationId 与旧事件 token 拒绝", "组件测试：注册解析、关闭与 detach 状态", "真实双 engine、丢回复及动态通知由 BF025 完成，此任务不声称已运行", "组件测试：通过实际 dispatcher 和 registry 以及替身通道挂起已交付调用，detach 后断言只有一次未知结果、旧 selector 无法再调用、原 closeAwait 限时未完成且其他 engine 继续可用；正确的执行结束或宿主终止确认可排空租约，迟到或重复确认不再次应答。以非默认错误验证三个错误字段和 requestId。"]
 - contract_refs: []
 - decision_refs: ["DEC-R010-01", "DEC-R010-02", "DEC-R010-03", "DEC-R010-04"]
 - blocked_files: []
 - 测试入口: `.dev-flow/R010/test-overrides/R010-BF004/unit-backend.sh` 必须调用 `xcodebuild test -project flutter_debug_control_plane/ios/Tests/HubPluginTests.xcodeproj -scheme HubPluginTests`，检查系统及依赖，缺环境返回非零；不允许 skipped/null 作为平台通过。
 - 具体改动点: BF004.1 实现 Flutter plugin 注册、通道、engine epoch、共享 owner 引用、service ownership 和 handler 生命周期；连接由 Darwin 传输发起。；BF004.2 实现并运行原生组件及通道替身测试，记录命令和输出；真实 engine 与中心链路由 BF025 验收。 同步上述测试 target 工程文件注册本任务测试源；骨架阶段不得引用尚不存在的源码。 单测 target 仅装配平台组件及可编译 registrar/channel 替身；缺所需 SDK 或测试为零时失败，真实 Flutter host 不作为前置。 共享 Swift 插件入口实现 iOS 平台适配，真实 iOS target 平台通道和共享协议后续由 BF025 执行。
+  - BF004.3 在 HubRegistry 分别记录一次回复与同一调用的执行终态。保留原生 handler 已确认完成时的调用方式；detach、超时及 channel 取消均不足以解除租约。HubDispatcher 按原请求清账并编码结构化通道错误，验证错误 epoch 的回填不能释放其他调用。
 - 关键代码片段：
   ```text
   xcodebuild test -project flutter_debug_control_plane/ios/Tests/HubPluginTests.xcodeproj -scheme HubPluginTests
