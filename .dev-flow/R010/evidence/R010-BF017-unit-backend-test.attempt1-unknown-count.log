@@ -1,0 +1,88 @@
+---
+type: test-log
+task_id: R010-BF017
+layer: unit
+domain: backend
+run_at: 2026-12-04T07:10:57Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R010-BF017 (unit.backend)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.unit.backend
+
+## Test Command Source
+- path: .dev-flow/R010/test-overrides/R010-BF017/unit-backend.sh
+- command: bash .dev-flow/R010/test-overrides/R010-BF017/unit-backend.sh
+
+## Setup
+- command: python -m pip install -e './python[test]'
+- exit: 0
+
+## Test
+- command: bash .dev-flow/R010/test-overrides/R010-BF017/unit-backend.sh
+- exit: 0
+- passed: unknown
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+R008-BF002 .dev-flow/R008/evidence/R008-BF002.md delivery=e14d2ffee8f0e2087fc0ac5be9c196afc9a9828b
+R008-BF003 .dev-flow/R008/evidence/R008-BF003.md delivery=1537b5a1ab676d2a5fba26e940d375926958022c
+R008-BF004 .dev-flow/R008/evidence/R008-BF004.md delivery=c9f2f3f3a17fcf9a757c59f7b99a49b780372dfa
+R008-BF005 .dev-flow/R008/evidence/R008-BF005.md delivery=58773bb31b5814f543172c4590105cde759465d0
+R008-BF006 .dev-flow/R008/evidence/R008-BF006.md delivery=170a264acf05efa6b936b2bbf42d0123cef79a9a
+R008-BF007 .dev-flow/R008/evidence/R008-BF007.md delivery=741131c5a52eb9e3d9b1cf44bebee06cf5db3cf6
+R008-BF014 .dev-flow/R008/evidence/R008-BF014.md delivery=92e096f3a476286731a6aa675a7e757e40b12796
+R008-BF026 .dev-flow/R008/evidence/R008-BF026.md delivery=5aef50ddee3fbf3a701b9de2004bff12553f2d42
+R008-BF020 .dev-flow/R008/evidence/R008-BF020.md delivery=99b17d1cceed14ef5adf5088040cd62cfdce21d4
+R008-BF008 .dev-flow/R008/evidence/R008-BF008.md delivery=6baca4537a979ce84ad1921422bdc9f2299cb790
+R008-BF009 .dev-flow/R008/evidence/R008-BF009.md delivery=7805de8e2e3d4f159d82a5f620d7b81bfb150770
+R008-BF010 .dev-flow/R008/evidence/R008-BF010.md delivery=a7dc5e1ee613c9048791ff30df08833198d7c492
+R008-BF023 .dev-flow/R008/evidence/R008-BF023.md delivery=fcf8b90b4fc75a03de73c1bce1dcab0584b6cc7b
+R008-BF024 .dev-flow/R008/evidence/R008-BF024.md delivery=d5e5ba5e318fcce274c754e9f47cc52e742cde00
+R008-BF027 .dev-flow/R008/evidence/R008-BF027.md delivery=a97f828cccb0471ead70fa4b93c94e8aeb7685db
+R008-BF011 .dev-flow/R008/evidence/R008-BF011.md delivery=f01f61587063a738a0b1c7ee358a86e6d75ef3b9
+R008-BF028 .dev-flow/R008/evidence/R008-BF028.md delivery=3536fcd9069acff0e906afed006b1777018c8ad3
+R008-BF012 .dev-flow/R008/evidence/R008-BF012.md delivery=5ca8a8f2b4dcb90701f6a04814b0838743da87b8
+R008-BF013 .dev-flow/R008/evidence/R008-BF013.md delivery=1ed511735976a375af1f0cb904decac33070736c
+R008-BF015 .dev-flow/R008/evidence/R008-BF015.md delivery=0805753934955158093d98d4cf1cac0615ddf71a
+R008-BF021 .dev-flow/R008/evidence/R008-BF021.md delivery=79c691d66dc759a38517d053e30249a9ac64478d
+R008-BF022 .dev-flow/R008/evidence/R008-BF022.md delivery=80f334551141d5b56beda6caeb1900be670d5004
+R008-BF025 .dev-flow/R008/evidence/R008-BF025.md delivery=3def37d7f52c5fa3771ed97e2ccbcf4a44a63c80
+R008-BF016 .dev-flow/R008/evidence/R008-BF016.md delivery=abb705c1fc0863ac4b1d1f7ca622ffce5c6ec7a2
+R008-BF017 .dev-flow/R008/evidence/R008-BF017.md delivery=699ab99b65acb95910d878671202f81b9c936a27
+R008: 28/28 verified
+R009 archive=44dd2494479ce1dc3fd4d99ad58a67b658043752 completed_at=2026-12-04T11:15:00+08:00 list=.dev-flow/R009/dynamic-page-capabilities-tasks.md
+R009-BF001 .dev-flow/R009/evidence/R009-BF001.md delivery=143275b412bfc3cafe00a7e717887b635ddea0fa
+R009-BF002 .dev-flow/R009/evidence/R009-BF002.md delivery=f33a7d9f1e48cdc5c21efed988b8a2f5bed54575
+R009-BF003 .dev-flow/R009/evidence/R009-BF003.md delivery=ad8dfd8ddbaf99d479dea9a181044e5b8f6389ed
+R009-BF004 .dev-flow/R009/evidence/R009-BF004.md delivery=85a4b6db018e4b1314abd5690ca4da40d2754a09
+R009-BF005 .dev-flow/R009/evidence/R009-BF005.md delivery=2918a47c78605f9a81aa573237b9ca11fb1cb6fc
+R009-BF006 .dev-flow/R009/evidence/R009-BF006.md delivery=95e07fe2bc584abca27c980c05d81a27c38d774f
+R009-BF007 .dev-flow/R009/evidence/R009-BF007.md delivery=85e66885f1786ff13eb80845acf1c9785a8bc355
+R009-BF012 .dev-flow/R009/evidence/R009-BF012.md delivery=74a2bd826cad65b7ddac77edee5e669952c2be27
+R009-BF008 .dev-flow/R009/evidence/R009-BF008.md delivery=1de5f96d074ec117649a7ccf41b3851829ae2cce
+R009-BF009 .dev-flow/R009/evidence/R009-BF009.md delivery=32fdc28ad48f6956bd6021766530490c3f847ff9
+R009-BF013 .dev-flow/R009/evidence/R009-BF013.md delivery=ca24ffa9fa8b5c504d5adda4c313a2a876eedbd1
+R009-BF010 .dev-flow/R009/evidence/R009-BF010.md delivery=066a81f6be9eeaafdb388e17a192c09814e2b2b8
+R009-BF014 .dev-flow/R009/evidence/R009-BF014.md delivery=9f7da325b9bf4869edeebe99b9323840505c6657
+R009-BF011 .dev-flow/R009/evidence/R009-BF011.md delivery=ffefc8ffd4bb2e50aa86317a59327ee3caeb4c8d
+R009: 14/14 verified
+flutter_debug_control_plane/pubspec.yaml: verified android, ios, macos, windows, linux registrations
+R009: 14/14 verified
+R009: missing report .dev-flow/R009/evidence/R009-BF001.md
+[负测] R009: expected rejection confirmed
+R009: .dev-flow/R009/evidence/R009-BF001.md: evaluate_status: expected 'pass', got 'fail'
+[负测] R009: expected rejection confirmed
+R999: expected one archive registration in .dev-flow/config.json, got 0
+[负测] R999: expected rejection confirmed
+```

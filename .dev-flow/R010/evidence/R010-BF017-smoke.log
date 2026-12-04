@@ -1,0 +1,7 @@
+Resolving dependencies...
+Because flutter_debug_control_plane depends on debug_control_plane ^0.5.3 which doesn't match any versions, version solving failed.
+
+
+You can try the following suggestion to make the pubspec resolve:
+* Consider downgrading your constraint on debug_control_plane: flutter pub add debug_control_plane:^0.5.2
+Failed to update packages.
