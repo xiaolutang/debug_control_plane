@@ -1,5 +1,5 @@
 name: flutter_debug_control_plane
-description: "Flutter bridge for the debug_control_plane Kotlin core (Android only). MethodChannel bridge: Dart Capability -> native ControlPlane."
+description: "Flutter bridge for the debug_control_plane Kotlin core. MethodChannel bridge: Dart Capability -> native ControlPlane."
 version: 0.5.3
 repository: https://github.com/xiaolutang/debug_control_plane
 # 版本对齐策略:本包与 kotlin 核心(JitPack com.github.xiaolutang:
@@ -27,4 +27,14 @@ flutter:
     platforms:
       android:
         package: com.pantas.debug.controlplane.flutter
+        pluginClass: DebugControlPlaneFlutterPlugin
+      ios:
+        pluginClass: DebugControlPlaneFlutterPlugin
+        sharedDarwinSource: true
+      macos:
+        pluginClass: DebugControlPlaneFlutterPlugin
+        sharedDarwinSource: true
+      windows:
+        pluginClass: DebugControlPlaneFlutterPluginCApi
+      linux:
         pluginClass: DebugControlPlaneFlutterPlugin

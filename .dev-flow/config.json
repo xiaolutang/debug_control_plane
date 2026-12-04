@@ -1,7 +1,7 @@
 {
   "version": "3.0",
   "project": "debug_control_plane",
-  "active_rc": null,
+  "active_rc": "R010",
   "default_workflow": {
     "name": "xlfoundry",
     "mode": "user-invoked",
@@ -248,7 +248,7 @@
     {
       "id": "R010",
       "requirement_cycle": "R010",
-      "status": "planned",
+      "status": "active",
       "name": "native-hub-connection",
       "topic": "native-hub-connection",
       "analysis_topic": "native-hub-connection",

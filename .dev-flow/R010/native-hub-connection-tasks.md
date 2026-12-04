@@ -571,7 +571,7 @@ python3 -m unittest ci.test_r010_native_platform
 - 改动理由/上下文：落地各平台构建和真实集成验收入口；不得以未运行的平台测试或其他端 mock 代替。
 
 
-## R010-BF017：flutter_debug_control_plane/pubspec.yaml — 构建共同平台注册及归档前置检查 `⬜ 待处理`
+## R010-BF017：flutter_debug_control_plane/pubspec.yaml — 构建共同平台注册及归档前置检查 `✅ 已完成`
 - 文件: `flutter_debug_control_plane/pubspec.yaml` + `.dev-flow/config.json` + `tools/r010/check-prerequisites.py` + `tools/r010/test_scaffolds.py` + `.dev-flow/R010/test-overrides/R010-BF017/unit-backend.sh`
 - 改动类型: 新建
 - domain: infra
@@ -581,7 +581,7 @@ python3 -m unittest ci.test_r010_native_platform
 - risk_tags: ["cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF401", "FF401"]
 - sourceSlices: ["S01-native", "S02-bridge"]
 - sourceDesigns: [".dev-flow/R010/analysis/2026-11-27--native-hub-connection-design.md", ".dev-flow/R010/analysis/2026-11-27--native-hub-connection-frontend.md"]
