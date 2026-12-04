@@ -1000,7 +1000,7 @@ python3 -m unittest ci.test_r010_native_platform
   ```
 - 改动理由/上下文：验证四平台同版本验收证据；不以任何模拟结果代替真实平台验收。
 
-## R010-BF030：flutter_debug_control_plane/darwin/Classes/HubProtocol.swift — Darwin 原生 v2 codec 与版本错误 `⬜ 待处理`
+## R010-BF030：flutter_debug_control_plane/darwin/Classes/HubProtocol.swift — Darwin 原生 v2 codec 与版本错误 `✅ 已完成`
 - 文件: `flutter_debug_control_plane/darwin/Classes/HubProtocol.swift` + `flutter_debug_control_plane/darwin/Tests/HubProtocolTests.swift` + `flutter_debug_control_plane/darwin/Tests/HubTests.xcodeproj/project.pbxproj` + `flutter_debug_control_plane/darwin/Tests/HubTests.xcodeproj/xcshareddata/xcschemes/HubProtocolTests.xcscheme` + `.dev-flow/R010/test-overrides/R010-BF030/unit-backend.sh`
 - 改动类型: 新建
 - domain: backend
@@ -1010,7 +1010,7 @@ python3 -m unittest ci.test_r010_native_platform
 - risk_tags: ["network", "cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF401", "BF402", "BF403", "BF404", "BF405", "BF406", "BF407"]
 - sourceSlices: ["S01-native", "S02-bridge"]
 - sourceDesigns: [".dev-flow/R010/analysis/2026-11-27--native-hub-connection-design.md", ".dev-flow/R010/analysis/2026-11-27--native-hub-connection-frontend.md"]

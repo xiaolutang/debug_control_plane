@@ -7,21 +7,28 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		18F6F5F4846B9405D7B0D58E /* HubProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE1804B9170EF92EA1012D59 /* HubProtocol.swift */; };
 		1ECE90FCEBDAEFD4E21F3E33 /* SmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 555B9AE1FC39DAD3F6B27293 /* SmokeTests.swift */; };
 		37926220C913D18E1BC800C8 /* SmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 555B9AE1FC39DAD3F6B27293 /* SmokeTests.swift */; };
 		8878C471A7F01FDAD946DA8A /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 55DB70C785C15D9BC4A765C7 /* Cocoa.framework */; };
 		9B044C1813C1AF7ED8FF149C /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 55DB70C785C15D9BC4A765C7 /* Cocoa.framework */; };
 		9F514B7E97427AABE2BBD7D0 /* HubTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C15FD7BF57961CDECF0B7A23 /* HubTransport.swift */; };
+		A3B20E81FF3E36CCCBD616D2 /* HubProtocolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B5DDC5CE2D61F549A1CFD1A /* HubProtocolTests.swift */; };
+		AC72D849A89206AEB91241B0 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3A14996068DBAECE7CF652E3 /* Cocoa.framework */; };
 		FC53ECA5009E371095104049 /* HubRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83C546A283DC7166C5271FF0 /* HubRegistry.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		3A14996068DBAECE7CF652E3 /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.0.sdk/System/Library/Frameworks/Cocoa.framework; sourceTree = DEVELOPER_DIR; };
 		555B9AE1FC39DAD3F6B27293 /* SmokeTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SmokeTests.swift; sourceTree = "<group>"; };
 		55DB70C785C15D9BC4A765C7 /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = System/Library/Frameworks/Cocoa.framework; sourceTree = SDKROOT; };
+		7B5DDC5CE2D61F549A1CFD1A /* HubProtocolTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HubProtocolTests.swift; sourceTree = "<group>"; };
+		7DC4E98693DF45F34AFF39C2 /* HubProtocolTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HubProtocolTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		83C546A283DC7166C5271FF0 /* HubRegistry.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = HubRegistry.swift; path = ../Classes/HubRegistry.swift; sourceTree = "<group>"; };
 		8DB0729CA9B6A89A0CD077C2 /* HubTransportTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HubTransportTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA6E9AB893687E5BDB90450C /* HubRegistryTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HubRegistryTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C15FD7BF57961CDECF0B7A23 /* HubTransport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = HubTransport.swift; path = ../Classes/HubTransport.swift; sourceTree = "<group>"; };
+		CE1804B9170EF92EA1012D59 /* HubProtocol.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = HubProtocol.swift; path = ../Classes/HubProtocol.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -30,6 +37,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				9B044C1813C1AF7ED8FF149C /* Cocoa.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1E28CA328B4BDBCD4EB0370A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AC72D849A89206AEB91241B0 /* Cocoa.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -57,6 +72,7 @@
 			children = (
 				8DB0729CA9B6A89A0CD077C2 /* HubTransportTests.xctest */,
 				AA6E9AB893687E5BDB90450C /* HubRegistryTests.xctest */,
+				7DC4E98693DF45F34AFF39C2 /* HubProtocolTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -69,6 +85,8 @@
 				555B9AE1FC39DAD3F6B27293 /* SmokeTests.swift */,
 				C15FD7BF57961CDECF0B7A23 /* HubTransport.swift */,
 				83C546A283DC7166C5271FF0 /* HubRegistry.swift */,
+				CE1804B9170EF92EA1012D59 /* HubProtocol.swift */,
+				7B5DDC5CE2D61F549A1CFD1A /* HubProtocolTests.swift */,
 			);
 			sourceTree = "<group>";
 		};
@@ -76,6 +94,7 @@
 			isa = PBXGroup;
 			children = (
 				55DB70C785C15D9BC4A765C7 /* Cocoa.framework */,
+				3A14996068DBAECE7CF652E3 /* Cocoa.framework */,
 			);
 			name = "OS X";
 			sourceTree = "<group>";
@@ -83,6 +102,23 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		07FA1FC43BFE5B73312BA44B /* HubProtocolTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D99F6F02CD7CA1A587244FD0 /* Build configuration list for PBXNativeTarget "HubProtocolTests" */;
+			buildPhases = (
+				1A9F9AB0406BB215AAE15C73 /* Sources */,
+				1E28CA328B4BDBCD4EB0370A /* Frameworks */,
+				C9E71047234306D9ADAB29CF /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = HubProtocolTests;
+			productName = HubProtocolTests;
+			productReference = 7DC4E98693DF45F34AFF39C2 /* HubProtocolTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 		A13D8E5FFE49655197765442 /* HubTransportTests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 02369A3C171A8AE1E5B6D50D /* Build configuration list for PBXNativeTarget "HubTransportTests" */;
@@ -143,12 +179,20 @@
 			targets = (
 				A13D8E5FFE49655197765442 /* HubTransportTests */,
 				D416ED7ACF831166CC451769 /* HubRegistryTests */,
+				07FA1FC43BFE5B73312BA44B /* HubProtocolTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		5FDB5E7A7A1E382409F89DF8 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C9E71047234306D9ADAB29CF /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -171,6 +215,15 @@
 			files = (
 				37926220C913D18E1BC800C8 /* SmokeTests.swift in Sources */,
 				FC53ECA5009E371095104049 /* HubRegistry.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1A9F9AB0406BB215AAE15C73 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				18F6F5F4846B9405D7B0D58E /* HubProtocol.swift in Sources */,
+				A3B20E81FF3E36CCCBD616D2 /* HubProtocolTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -339,6 +392,18 @@
 			};
 			name = Release;
 		};
+		7C7C2EDAD75FF5E9D3DDA3C5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 10.15;
+				PRODUCT_BUNDLE_IDENTIFIER = org.debugcontrolplane.HubProtocolTests;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
 		950EE9942B594650E9F49FE8 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -350,6 +415,18 @@
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
+		};
+		BD7CF012F5FBF28B4CD8AD3E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 10.15;
+				PRODUCT_BUNDLE_IDENTIFIER = org.debugcontrolplane.HubProtocolTests;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
 		};
 /* End XCBuildConfiguration section */
 
@@ -377,6 +454,15 @@
 			buildConfigurations = (
 				950EE9942B594650E9F49FE8 /* Release */,
 				07B7637D43524DA0FC2053D8 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D99F6F02CD7CA1A587244FD0 /* Build configuration list for PBXNativeTarget "HubProtocolTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7C7C2EDAD75FF5E9D3DDA3C5 /* Release */,
+				BD7CF012F5FBF28B4CD8AD3E /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
