@@ -1,5 +1,13 @@
 # 项目变更摘要
 
+## 2026-12-04
+
+- 归档 R009 `dynamic-page-capabilities`：动态页面能力协议 v2 链全量落地——页面级动态 capability（进入注册/离开释放/变更合并窗口/epoch 切换防串扰/静默丢失主动查询恢复）+ 中心 hub 动态工具视图实时刷新 + 三端 SDK 对齐 + 真实跨语言互通 e2e + 跨语言新增代码覆盖率检具 + 全量 CI 接入。
+- 14 项任务全 verified commit：BF001-BF003 协议 v2 与跨语言 fixtures 真相源 → BF004-BF006 中心注册/会话/通知动态化 → BF007-BF009 Kotlin/Dart/Flutter 三端 SDK → BF013 回归与收敛 → BF014 四端行覆盖率检具（ci/r009-coverage.sh，0.80 门槛，python 0.95/kotlin 0.98/dart+flutter EMPTY 声明）→ BF010 真实跨语言中心多 MCP 会话故障注入 e2e（ci/r009-dynamic-e2e.sh，4 场景 + 混版象限共 19 子场景，AVD 自举/真机/精确 deferred 三形态）→ BF011 接入现有 CI（ffefc8f）。
+- 全量 CI 守卫升级 12 步形态：新增步骤 [11] r009-dynamic-e2e（run_e2e_step 复用 deferred 协议：exit 77 + stdout 精确 `XLF_DEFERRED:device_required` 留痕放行、不精确 FAIL 透传）与 [12] r009-coverage；E2E 形态报告改数组累积两腿独立；快照守卫终局比对迁至 12 步后（三包 lock 字节 + override 三态不变量运行时实证）。
+- BF011 攻坚留痕（11 次正式尝试全记录于 attempts-disposition）：环境脚本缺口（1）/合同红态（3）/宿主负载 flaky（4）/热节流（5）/冷机（6）/SSE 404 偶发 1 例未复现（8）/AVD qcow2 数据分区累积耗尽顶满 6GB 致 INSTALL_FAILED_INSUFFICIENT_STORAGE（9，擦覆盖层修复实锤：mixed-version 象限 19/19 全过）/run_bounded 孤儿 watchdog sleep 持管道写端挂死 tee 74 分钟（9，编排层改文件直连重定向）/绿态首触断言正则空格笔误（10）；环境级两坑已固化项目 memory。
+- 回流项（记录在案）：R-A GitHub runner 无 python/.venv，步骤 [12] 在 runner 显式红（workflow venv 自举或 PYTHON_BIN 回退，尽快排期）；run_bounded 孤儿 sleep 根治（watchdog 进程组/exec sleep，ci/r009-dynamic-e2e.sh 属 BF010 交付物）。
+- visual-verify 接入状态：R009 全部 14 任务无 domain=ui（协议/中心/SDK/e2e/CI 编排），visual-verify 全部不适用；独立 collector（collectors/flutter/）仍未接入，与 R002-R006 同作后续技术债。
 ## 2026-12-02
 
 - 归档 R008 `central-hub-basic`：中心 hub 基础设施全量落地——Python 真实 WebSocket 中心（websockets，`--port 0` 动态地址 + HUB_READY 协议）+ MCP 会话层（stdio bridge、双会话绑定实例、binding_epoch 竞态防护、动态工具视图实时刷新）+ 三端原生注册（Kotlin JVM driver、Android Flutter plugin 双 applicationId 宿主、registryRevision 状态同步）。

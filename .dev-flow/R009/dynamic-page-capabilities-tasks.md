@@ -7,7 +7,7 @@ taskPackageVersion: "1.8"
 workflow:
   evaluate_provider: direct_subagent
   mode: user-invoked
-status: planned
+status: archived
 analysisManifestPath: ".dev-flow/R009/analysis/manifest.json"
 analysisManifestRevision: 11
 analysisManifestDigest: "a0b8591b346144f88b3d49bce7006dd0a3eaa435239e66c1ffee9885e8fa339c"
