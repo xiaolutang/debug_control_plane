@@ -42,7 +42,7 @@ BF029 只接受四平台各一份结果；验证候选快照和实际 baseline �
 
 ## journey_acceptance
 四个平台各自真实运行 Flutter engine 与原生连接，中心和两个 MCP 会话完成实例选择、页面注册/注销、列表变化与主动重查；多 engine detach、重连、旧调用、混版和资源释放通过。Android 设备其他终端优先。
-## R010-BF001：flutter_debug_control_plane/lib/src/native_control_plane_bridge.dart — 核验跨平台通道契约与稳定错误 `⬜ 待处理`
+## R010-BF001：flutter_debug_control_plane/lib/src/native_control_plane_bridge.dart — 核验跨平台通道契约与稳定错误 `✅ 已完成`
 - 文件: `flutter_debug_control_plane/lib/src/native_control_plane_bridge.dart` + `flutter_debug_control_plane/test/native_hub_bridge_test.dart` + `.dev-flow/R010/test-overrides/R010-BF001/unit-backend.sh`
 - 改动类型: 修改
 - domain: backend
@@ -52,7 +52,7 @@ BF029 只接受四平台各一份结果；验证候选快照和实际 baseline �
 - risk_tags: ["cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF401", "BF405", "FF401", "FF402", "FF403"]
 - sourceSlices: ["S01-native", "S02-bridge"]
 - sourceDesigns: [".dev-flow/R010/analysis/2026-11-27--native-hub-connection-design.md", ".dev-flow/R010/analysis/2026-11-27--native-hub-connection-frontend.md"]

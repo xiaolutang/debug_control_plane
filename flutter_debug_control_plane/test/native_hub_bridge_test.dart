@@ -35,6 +35,20 @@ class _RouteCap extends _Cap {
       ];
 }
 
+class _CommandCap extends _Cap {
+  final calls = <RouteContext>[];
+  @override
+  List<Command> get commands => [
+        Command(
+            method: 'POST',
+            path: const ['apply'],
+            handler: (context) async {
+              calls.add(context);
+              return {'applied': true};
+            })
+      ];
+}
+
 /// Resource handler that parks on a gate until the test releases it — holds
 /// one reverse invoke in flight across a concurrent page close.
 class _GatedCap extends _Cap {
@@ -54,13 +68,12 @@ class _GatedCap extends _Cap {
 }
 
 /// The `capability.invoke.result` frame the bridge filled for [reqId].
-Map<String, Object?> _invokeReply(List<MethodCall> sent, int reqId) =>
-    (sent
-            .lastWhere((c) =>
-                c.method == kMethodCapabilityInvokeResult &&
-                (c.arguments as Map)['reqId'] == reqId)
-            .arguments as Map)
-        .cast<String, Object?>();
+Map<String, Object?> _invokeReply(List<MethodCall> sent, int reqId) => (sent
+        .lastWhere((c) =>
+            c.method == kMethodCapabilityInvokeResult &&
+            (c.arguments as Map)['reqId'] == reqId)
+        .arguments as Map)
+    .cast<String, Object?>();
 
 int _operation = 0;
 Map<String, Object?> _starting(int epoch) => {
@@ -115,17 +128,247 @@ void main() {
     await Future<void>.delayed(Duration.zero);
   }
 
+  Matcher channelError(String code) =>
+      throwsA(isA<PlatformException>().having((e) => e.code, 'code', code));
+
+  tearDown(() {
+    messenger.setMockMethodCallHandler(channel, null);
+    channel.setMethodCallHandler(null);
+  });
+
+  test('missing stop on an idle bridge permits registration and disposal', () async {
+    for (final missing in ['fresh', 'describe', 'start']) {
+      final bridge = NativeControlPlaneBridge()..attach();
+      var available = false;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == kMethodEngineDescribe && (available || missing == 'start')) {
+          return {kEngineEpoch: 7};
+        }
+        if (!available) throw MissingPluginException();
+        if (call.method == kMethodCapabilityRegister) {
+          return {'status': 'committed', 'eventToken': (call.arguments as Map)[kEventToken]};
+        }
+        if (call.method == kMethodCapabilityCloseBegin) return {kCloseId: 'c'};
+        return null;
+      });
+      if (missing != 'fresh') {
+        await expectLater(start(bridge), channelError('unsupported_platform'));
+      }
+      await expectLater(bridge.stopHub(), channelError('unsupported_platform'));
+      await expectLater(bridge.stopHub(), channelError('unsupported_platform'));
+      await bridge.dispose();
+      bridge.attach();
+      await expectLater(bridge.stopHub(), channelError('unsupported_platform'));
+      available = true;
+      final cap = _Cap();
+      await bridge.registerHub(BridgeCapability(cap));
+      await bridge.unregister(cap.id);
+      await bridge.dispose();
+      await cap.eventsController.close();
+    }
+  });
+
+  test('missing stop with a prepared registration retains pending cleanup', () async {
+    final bridge = NativeControlPlaneBridge()..attach();
+    var canStop = false;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == kMethodEngineDescribe) return {kEngineEpoch: 7};
+      if (call.method == kMethodCapabilityRegister) {
+        return {'status': 'committed', 'eventToken': (call.arguments as Map)[kEventToken]};
+      }
+      if (call.method == kMethodPlaneStopHub && !canStop) throw MissingPluginException();
+      return null;
+    });
+    final cap = _Cap();
+    await bridge.registerHub(BridgeCapability(cap));
+    await expectLater(bridge.stopHub(), channelError('unsupported_platform'));
+    await expectLater(bridge.dispose(), throwsStateError);
+    expect(() => bridge.eventBinding(cap.id), throwsStateError);
+    canStop = true;
+    await bridge.stopHub();
+    await bridge.dispose();
+    await cap.eventsController.close();
+  });
+
+  test('missing and invalid engine descriptions prevent registration and start',
+      () async {
+    for (final registerFirst in [true, false]) {
+      for (final epoch in [null, 0, 1.5]) {
+        final calls = <String>[];
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call.method);
+          if (epoch == null) throw MissingPluginException();
+          return {kEngineEpoch: epoch};
+        });
+        final bridge = NativeControlPlaneBridge();
+        final action = registerFirst
+            ? bridge.registerHub(BridgeCapability(_Cap()))
+            : start(bridge);
+        await expectLater(
+            action,
+            epoch == null
+                ? channelError('unsupported_platform')
+                : throwsStateError);
+        expect(calls, [kMethodEngineDescribe]);
+        expect(bridge.lastHubState, isNull);
+        await bridge.dispose();
+      }
+    }
+  });
+
+  test(
+      'invalid config, conflict, missing start and mismatched epoch fail explicitly',
+      () async {
+    final bridge = NativeControlPlaneBridge()..attach();
+    final wrongEngine = _starting(8);
+    var failure = 'hub_config_conflict';
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      if (call.method == kMethodEngineDescribe) return {kEngineEpoch: 7};
+      if (failure == 'epoch') return wrongEngine;
+      if (failure == 'missing') throw MissingPluginException();
+      throw PlatformException(code: failure);
+    });
+    await expectLater(
+        bridge.startHub(
+            hubUrl: Uri.parse('https://localhost/app'),
+            deviceId: 'd',
+            deviceName: 'd',
+            appId: 'a',
+            appName: 'a'),
+        channelError('invalid_arguments'));
+    expect(calls, isEmpty);
+    await expectLater(start(bridge), channelError('hub_config_conflict'));
+    failure = 'missing';
+    await expectLater(start(bridge), channelError('unsupported_platform'));
+    failure = 'epoch';
+    await expectLater(start(bridge), throwsStateError);
+    await deliver(kMethodPlaneHubStateChanged, wrongEngine);
+    expect(bridge.lastHubState, isNull);
+    await bridge.dispose();
+  });
+
+  test(
+      'operation identity and generation fence queries and events across restart',
+      () async {
+    final bridge = NativeControlPlaneBridge()..attach();
+    final seen = <Map<String, Object?>>[];
+    final sub = bridge.hubStates.listen(seen.add);
+    final requests = <String>[];
+    final stops = <Object?>[];
+    var effective = '';
+    var response = <String, Object?>{};
+    Completer<Map<String, Object?>>? delayedQuery;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == kMethodEngineDescribe) return {kEngineEpoch: 7};
+      final args = call.arguments as Map;
+      switch (call.method) {
+        case kMethodPlaneStartHub:
+          final requested = args[kOperationId] as String;
+          expect(requested, isNotEmpty);
+          expect(args, {
+            kHubUrl: 'ws://localhost:8765/app',
+            kDeviceId: 'd',
+            kDeviceName: 'device',
+            kAppId: 'a',
+            kAppName: 'app',
+            kEngineEpoch: 7,
+            kOperationId: requested
+          });
+          requests.add(requested);
+          effective = requests.length == 1 ? requested : 'android-assigned';
+          return {
+            kEngineEpoch: 7,
+            kOperationId: effective,
+            'phase': 'connecting'
+          };
+        case kMethodPlaneHubState:
+          expect(args, {kEngineEpoch: 7, kOperationId: effective});
+          return delayedQuery?.future ?? response;
+        case kMethodPlaneStopHub:
+          stops.add(args[kOperationId]);
+          return null;
+      }
+      throw MissingPluginException();
+    });
+    for (var i = 0; i < 2; i++) {
+      await start(bridge);
+      expect(bridge.lastHubState?['phase'], 'connecting');
+      final current = {
+        kEngineEpoch: 7,
+        kOperationId: effective,
+        'phase': 'online',
+        kGeneration: 5
+      };
+      delayedQuery = Completer<Map<String, Object?>>();
+      final pendingQuery = bridge.hubState();
+      await Future<void>.delayed(Duration.zero);
+      await deliver(kMethodPlaneHubStateChanged, current);
+      delayedQuery.complete({kEngineEpoch: 7, kOperationId: effective, 'phase': 'connecting'});
+      expect(await pendingQuery, current);
+      delayedQuery = null;
+      expect(bridge.lastHubState, current);
+      final stale = [
+        {...current, kEngineEpoch: 6},
+        {
+          kEngineEpoch: 7,
+          kOperationId: i == 1 ? requests.last : 'wrong',
+          'phase': 'connecting'
+        },
+        {...current, kGeneration: 4},
+      ];
+      await Future<void>.delayed(Duration.zero);
+      final count = seen.length;
+      for (final state in stale) {
+        await deliver(kMethodPlaneHubStateChanged, state);
+        response = state;
+        await expectLater(bridge.hubState(), throwsStateError);
+      }
+      expect(seen, hasLength(count));
+      expect(bridge.lastHubState, current);
+      for (final phase in ['offline', 'retrying', 'awaiting_welcome']) {
+        await deliver(kMethodPlaneHubStateChanged,
+            {kEngineEpoch: 7, kOperationId: effective, 'phase': phase});
+        expect(bridge.lastHubState?['phase'], phase);
+      }
+      response = {...current, kGeneration: 4};
+      await expectLater(bridge.hubState(), throwsStateError);
+      response = {...current, kGeneration: 6, 'phase': 'connected'};
+      expect(await bridge.hubState(), response);
+      await deliver(
+          kMethodPlaneHubStateChanged, {...response, 'phase': 'incompatible'});
+      expect(bridge.lastHubState?['phase'], 'incompatible');
+      await bridge.stopHub();
+      expect(stops.last, effective);
+      await deliver(kMethodPlaneHubStateChanged, current);
+      expect(bridge.lastHubState?['phase'], 'stopped');
+    }
+    expect(requests.toSet(), hasLength(2));
+    await bridge.stopHub();
+    expect(bridge.lastHubState?['phase'], 'stopped');
+    await sub.cancel();
+    await bridge.dispose();
+  });
+
   test('start uses native channel and rejects concurrent start', () async {
     final pending = Completer<Object?>();
-    messenger.setMockMethodCallHandler(
-        channel,
-        (call) async =>
-            call.method == kMethodPlaneStartHub ? pending.future : null);
+    var starts = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == kMethodEngineDescribe) return {kEngineEpoch: 7};
+      if (call.method == kMethodPlaneStartHub) {
+        starts++;
+        return pending.future;
+      }
+      return null;
+    });
     final bridge = NativeControlPlaneBridge();
     final first = start(bridge);
-    await expectLater(start(bridge), throwsStateError);
+    await expectLater(start(bridge), channelError('hub_already_started'));
     pending.complete(_starting(7));
     expect(await first, 7);
+    await expectLater(start(bridge), channelError('hub_already_started'));
+    expect(starts, 1);
     await bridge.stop();
     await bridge.dispose();
   });
@@ -136,6 +379,8 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       sent.add(call.method);
       switch (call.method) {
+        case kMethodEngineDescribe:
+          return {kEngineEpoch: 7};
         case kMethodPlaneStartHub:
           return _starting(7);
         case kMethodCapabilityRegister:
@@ -168,6 +413,8 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call);
       switch (call.method) {
+        case kMethodEngineDescribe:
+          return {kEngineEpoch: 7};
         case kMethodPlaneStartHub:
           return _starting(7);
         case kMethodCapabilityCloseBegin:
@@ -210,21 +457,130 @@ void main() {
     await cap.eventsController.close();
   });
 
-  test('stop invalidates a late hub start response', () async {
+  test('stop fences an outstanding start reply after a new start succeeds',
+      () async {
+    final entered = Completer<void>();
     final pending = Completer<Object?>();
-    final sent = <String>[];
+    final current = _starting(7);
     messenger.setMockMethodCallHandler(channel, (call) async {
-      sent.add(call.method);
-      return call.method == kMethodPlaneStartHub ? pending.future : null;
+      if (call.method == kMethodEngineDescribe) return {kEngineEpoch: 7};
+      if (call.method == kMethodPlaneStartHub) {
+        if (entered.isCompleted) return current;
+        entered.complete();
+        return pending.future;
+      }
+      if (call.method == kMethodPlaneHubState) {
+        expect((call.arguments as Map)[kOperationId], current[kOperationId]);
+        return current;
+      }
+      return null;
     });
-    final bridge = NativeControlPlaneBridge();
-    final startResult = start(bridge);
-    final error = expectLater(startResult, throwsStateError);
+    final bridge = NativeControlPlaneBridge()..attach();
+    final seen = <Map<String, Object?>>[];
+    final sub = bridge.hubStates.listen(seen.add);
+    final error = expectLater(start(bridge), throwsStateError);
+    await entered.future;
     await bridge.stop();
-    expect(sent, contains('plane.stopHub'));
-    pending.complete(_starting(7));
+    await start(bridge);
+    final old = _starting(7);
+    pending.complete(old);
     await error;
+    expect(await bridge.hubState(), current);
+    await Future<void>.delayed(Duration.zero);
+    expect(seen, isNot(contains(old)));
+    await sub.cancel();
+    await bridge.stop();
     await bridge.dispose();
+  });
+
+  test(
+      'register before start resolves committed and failed command delivery never replays',
+      () async {
+    final sent = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      sent.add(call);
+      switch (call.method) {
+        case kMethodEngineDescribe:
+          return {kEngineEpoch: 11};
+        case kMethodCapabilityRegister:
+          throw PlatformException(code: 'lost_register_response');
+        case kMethodCapabilityResolveOrAbort:
+          return {'status': 'committed'};
+        case kMethodCapabilityInvokeResult:
+          throw PlatformException(code: 'lost_result');
+        case kMethodCapabilityCloseBegin:
+          return {kCloseId: 'closed'};
+        default:
+          return null;
+      }
+    });
+    final bridge = NativeControlPlaneBridge()..attach();
+    final cap = _CommandCap();
+    final page = CapabilityScope.page(pageId: 'editor');
+    await bridge.registerHub(BridgeCapability(cap), scope: page);
+    final id = bridge.eventBinding('demo', scope: page).registrationId;
+    expect(id, isNotEmpty);
+    expect(sent.map((c) => c.method), [
+      kMethodEngineDescribe,
+      kMethodCapabilityRegister,
+      kMethodCapabilityResolveOrAbort
+    ]);
+    expect((sent[1].arguments as Map)['commands'], [
+      {
+        'method': 'POST',
+        'path': ['apply']
+      }
+    ]);
+    expect(sent[2].arguments, {kRegistrationId: id, kEngineEpoch: 11});
+    final identity = {
+      kEngineEpoch: 11,
+      kRegistrationId: id,
+      kInvocationId: 'invoke-1',
+      'reqId': 88
+    };
+    await expectLater(
+        deliver(kMethodCapabilityInvoke, {
+          ...identity,
+          'scope': 'page',
+          'pageId': 'editor',
+          'capId': 'demo',
+          'routeKind': 'command',
+          'routeIndex': 0,
+          'pathParams': {'id': '7'},
+          'body': {'quantity': 3}
+        }),
+        channelError('lost_result'));
+    expect(cap.calls.single.pathParams, {'id': '7'});
+    expect(cap.calls.single.body, {'quantity': 3});
+    expect(_invokeReply(sent, 88), {
+      ...identity,
+      'result': {'applied': true}
+    });
+    await expectLater(
+        deliver(kMethodCapabilityInvoke, {
+          ...identity,
+          kRegistrationId: 'old',
+          'reqId': 89,
+          'scope': 'page',
+          'pageId': 'editor',
+          'capId': 'demo',
+          'routeKind': 'command',
+          'routeIndex': 0
+        }),
+        channelError('lost_result'));
+    final stale = _invokeReply(sent, 89);
+    expect(stale.containsKey('result'), isFalse);
+    expect(stale['error'], {
+      'statusCode': 410,
+      'code': 'page_capability_gone',
+      'message': 'Registration is unavailable.'
+    });
+    expect(cap.calls, hasLength(1));
+    expect(sent.where((c) => c.method == kMethodCapabilityInvokeResult),
+        hasLength(2));
+    await bridge.unregister('demo', scope: page);
+    await bridge.dispose();
+    await cap.eventsController.close();
   });
 
   test('queued event retains original registration across re-registration',
@@ -234,6 +590,8 @@ void main() {
     var closes = 0;
     messenger.setMockMethodCallHandler(channel, (call) async {
       switch (call.method) {
+        case kMethodEngineDescribe:
+          return {kEngineEpoch: 7};
         case kMethodPlaneStartHub:
           return _starting(7);
         case kMethodCapabilityRegister:
@@ -289,6 +647,8 @@ void main() {
     var code = 'invalid_request';
     messenger.setMockMethodCallHandler(channel, (call) async {
       switch (call.method) {
+        case kMethodEngineDescribe:
+          return {kEngineEpoch: 7};
         case kMethodPlaneStartHub:
           return _starting(7);
         case kMethodCapabilityRegister:
@@ -332,6 +692,7 @@ void main() {
     var resolution = 'indeterminate';
     String? registrationId;
     messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == kMethodEngineDescribe) return {kEngineEpoch: 7};
       if (call.method == kMethodPlaneStartHub) return _starting(7);
       if (call.method == kMethodCapabilityRegister) {
         registrationId = (call.arguments as Map)['registrationId'] as String;
@@ -359,6 +720,8 @@ void main() {
     final pending = Completer<Object?>();
     messenger.setMockMethodCallHandler(channel, (call) async {
       switch (call.method) {
+        case kMethodEngineDescribe:
+          return {kEngineEpoch: 9};
         case kMethodPlaneStartHub:
           return _starting(9);
         case kMethodCapabilityRegister:
@@ -396,6 +759,8 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call);
       switch (call.method) {
+        case kMethodEngineDescribe:
+          return {kEngineEpoch: 5};
         case kMethodPlaneStartHub:
           return _starting(5);
         case kMethodCapabilityRegister:
@@ -470,6 +835,8 @@ void main() {
       messenger.setMockMethodCallHandler(channel, (call) async {
         sent.add(call);
         switch (call.method) {
+          case kMethodEngineDescribe:
+            return {kEngineEpoch: 6};
           case kMethodPlaneStartHub:
             return _starting(6);
           case kMethodCapabilityRegister:
@@ -626,6 +993,8 @@ void main() {
       messenger.setMockMethodCallHandler(channel, (call) async {
         sent.add(call);
         switch (call.method) {
+          case kMethodEngineDescribe:
+            return {kEngineEpoch: 6};
           case kMethodPlaneStartHub:
             return _starting(6);
           case kMethodCapabilityRegister:
@@ -709,6 +1078,8 @@ void main() {
       messenger.setMockMethodCallHandler(channel, (call) async {
         sent.add(call);
         switch (call.method) {
+          case kMethodEngineDescribe:
+            return {kEngineEpoch: 6};
           case kMethodPlaneStartHub:
             return _starting(6);
           case kMethodCapabilityRegister:
@@ -769,6 +1140,8 @@ void main() {
       messenger.setMockMethodCallHandler(channel, (call) async {
         sent.add(call);
         switch (call.method) {
+          case kMethodEngineDescribe:
+            return {kEngineEpoch: 6};
           case kMethodPlaneStartHub:
             return _starting(6);
           case kMethodCapabilityRegister:
@@ -839,6 +1212,8 @@ void main() {
       messenger.setMockMethodCallHandler(channel, (call) async {
         sent.add(call);
         switch (call.method) {
+          case kMethodEngineDescribe:
+            return {kEngineEpoch: 6};
           case kMethodPlaneStartHub:
             return _starting(6);
           case kMethodCapabilityRegister:
@@ -923,6 +1298,8 @@ void main() {
       messenger.setMockMethodCallHandler(channel, (call) async {
         sent.add(call);
         switch (call.method) {
+          case kMethodEngineDescribe:
+            return {kEngineEpoch: 6};
           case kMethodPlaneStartHub:
             return _starting(6);
           case kMethodCapabilityRegister:

@@ -83,6 +83,7 @@ class NativeControlPlaneBridge {
   bool _stoppingHub = false;
   bool _cleanupPending = false;
   String? _operationId;
+  int? _latestGeneration;
   Map<String, Object?>? _hubState;
   final _states = StreamController<Map<String, Object?>>.broadcast();
   final Map<String, _RegisteredCapability> _registrations = {};
@@ -190,6 +191,26 @@ class NativeControlPlaneBridge {
     return uri == null ? null : Uri.parse(uri as String);
   }
 
+  Future<Object?> _invokeHub(String method, [Object? arguments]) async {
+    try {
+      return await _channel.invokeMethod<Object?>(method, arguments);
+    } on MissingPluginException {
+      throw PlatformException(code: 'unsupported_platform', message: method);
+    }
+  }
+
+  Future<int> _describeEngine(int operation) async {
+    final raw = await _invokeHub(kMethodEngineDescribe);
+    final epoch = raw is Map ? raw[kEngineEpoch] : null;
+    if (operation != _hubOperation ||
+        epoch is! int ||
+        epoch < 1 ||
+        (_hubEpoch != null && _hubEpoch != epoch)) {
+      throw StateError('invalid or superseded engine description');
+    }
+    return _hubEpoch = epoch;
+  }
+
   /// Start the independent center connection. Native returns its engine epoch.
   /// This API requires the matching native R008 channel implementation.
   Future<int> startHub(
@@ -199,7 +220,7 @@ class NativeControlPlaneBridge {
       required String appId,
       required String appName}) async {
     if (_hubRunning || _startingHub || _stoppingHub)
-      throw StateError('hub already started');
+      throw PlatformException(code: 'hub_already_started');
     if (!['ws', 'wss'].contains(hubUrl.scheme) ||
         hubUrl.host.isEmpty ||
         hubUrl.path != '/app' ||
@@ -207,15 +228,19 @@ class NativeControlPlaneBridge {
         hubUrl.hasQuery ||
         hubUrl.hasFragment ||
         [deviceId, deviceName, appId, appName].any((v) => v.trim().isEmpty)) {
-      throw ArgumentError('invalid hub configuration');
+      throw PlatformException(
+          code: kErrorCodeInvalidArguments,
+          message: 'Invalid hub configuration.');
     }
     _startingHub = true;
     _hubSelected = true;
     final operation = ++_hubOperation;
     try {
-      final result =
-          await _channel.invokeMethod<dynamic>(kMethodPlaneStartHub, {
-        if (_hubEpoch != null) kEngineEpoch: _hubEpoch,
+      final epoch = _hubEpoch ?? await _describeEngine(operation);
+      if (operation != _hubOperation) throw StateError('hub start superseded');
+      final result = await _invokeHub(kMethodPlaneStartHub, {
+        kEngineEpoch: epoch,
+        kOperationId: _newRegistrationId(),
         kHubUrl: hubUrl.toString(),
         kDeviceId: deviceId,
         kDeviceName: deviceName,
@@ -224,12 +249,10 @@ class NativeControlPlaneBridge {
       });
       if (operation != _hubOperation) throw StateError('hub start superseded');
       final state = _parseHubState(result);
-      final epoch = state[kEngineEpoch] as int;
-      if (state[kOperationId] == null ||
-          (_hubEpoch != null && _hubEpoch != epoch)) {
+      if (state[kOperationId] == null || state[kEngineEpoch] != epoch) {
         throw StateError('invalid hub start identity');
       }
-      _hubEpoch = epoch;
+      _latestGeneration = null;
       _operationId = state[kOperationId] as String;
       _hubRunning = true;
       _publishState(state);
@@ -270,6 +293,10 @@ class NativeControlPlaneBridge {
           'connecting',
           'awaiting_welcome',
           'connected',
+          'online',
+          'offline',
+          'incompatible',
+          'exhausted',
           'retrying',
           'stopping'
         }.contains(phase) ||
@@ -284,23 +311,33 @@ class NativeControlPlaneBridge {
   }
 
   void _publishState(Map<String, Object?> state) {
+    _latestGeneration = state[kGeneration] as int? ?? _latestGeneration;
     _hubState = state;
     _states.add(state);
+  }
+
+  bool _isOlderGeneration(Map<String, Object?> state) {
+    final generation = state[kGeneration] as int?;
+    final latest = _latestGeneration;
+    return generation != null && latest != null && generation < latest;
   }
 
   /// Query the native owner, rejecting responses from superseded operations.
   Future<Map<String, Object?>> hubState() async {
     final operation = _hubOperation;
     final before = _hubState;
-    final state = _parseHubState(
-        await _channel.invokeMethod<Object?>(kMethodPlaneHubState, {
-      if (_hubEpoch != null) kEngineEpoch: _hubEpoch,
+    final epoch = _hubEpoch ?? await _describeEngine(operation);
+    if (operation != _hubOperation) throw StateError('stale hub state');
+    final state = _parseHubState(await _invokeHub(kMethodPlaneHubState, {
+      kEngineEpoch: epoch,
       kOperationId: _operationId,
     }));
     if (operation != _hubOperation ||
         state[kOperationId] != _operationId ||
-        (_hubEpoch != null && state[kEngineEpoch] != _hubEpoch))
+        state[kEngineEpoch] != epoch ||
+        _isOlderGeneration(state)) {
       throw StateError('stale hub state');
+    }
     if (!identical(_hubState, before)) return _hubState!;
     _publishState(state);
     return state;
@@ -318,17 +355,24 @@ class NativeControlPlaneBridge {
   /// Returns the native pending-cleanup report, or null after confirmed drain.
   Future<Map<String, Object?>?> stopHub() async {
     if (_stoppingHub) throw StateError('hub stop in progress');
+    final wasSelected = _hubSelected;
+    final mayHaveLease = _startingHub ||
+        _hubRunning ||
+        _cleanupPending ||
+        _registrations.isNotEmpty ||
+        _closes.isNotEmpty;
     ++_hubOperation;
     _startingHub = false;
     _stoppingHub = true;
     _hubSelected = true;
     _cleanupPending = true;
     try {
-      final result = await _channel.invokeMethod<Object?>(kMethodPlaneStopHub, {
+      final result = await _invokeHub(kMethodPlaneStopHub, {
         if (_hubEpoch != null) kEngineEpoch: _hubEpoch,
         if (_operationId != null) kOperationId: _operationId,
       });
       _hubRunning = false;
+      _latestGeneration = null;
       _operationId = null;
       if (_hubEpoch != null) {
         _publishState(Map.unmodifiable(
@@ -344,6 +388,12 @@ class NativeControlPlaneBridge {
       }
       await _finishStop();
       return null;
+    } on PlatformException catch (error) {
+      if (error.code == 'unsupported_platform' && !mayHaveLease) {
+        _cleanupPending = false;
+        _hubSelected = wasSelected;
+      }
+      rethrow;
     } finally {
       _stoppingHub = false;
     }
@@ -424,19 +474,8 @@ class NativeControlPlaneBridge {
   Future<void> _registerHub(_RegisteredCapability entry) async {
     if (_stoppingHub || _cleanupPending) throw StateError('hub_closing');
     final operation = _hubOperation;
-    if (_hubEpoch == null) {
-      final description = _requiredMap(
-          await _channel.invokeMethod<Object?>(kMethodEngineDescribe),
-          'engine.describe');
-      final epoch = description[kEngineEpoch];
-      if (operation != _hubOperation ||
-          epoch is! int ||
-          epoch < 1 ||
-          (_hubEpoch != null && _hubEpoch != epoch)) {
-        throw StateError('invalid or superseded engine description');
-      }
-      _hubEpoch = epoch;
-    }
+    if (_hubEpoch == null) await _describeEngine(operation);
+    if (operation != _hubOperation) throw StateError('registration superseded');
     if (_caps.containsKey(entry.key))
       throw StateError('Capability already registered: ${entry.key}');
     _caps[entry.key] = entry;
@@ -725,7 +764,8 @@ class NativeControlPlaneBridge {
         if (_hubRunning &&
             !_cleanupPending &&
             state[kEngineEpoch] == _hubEpoch &&
-            state[kOperationId] == _operationId) {
+            state[kOperationId] == _operationId &&
+            !_isOlderGeneration(state)) {
           _publishState(state);
         }
         return null;
