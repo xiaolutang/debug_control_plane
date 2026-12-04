@@ -108,7 +108,7 @@ BF029 只接受四平台各一份结果；验证候选快照和实际 baseline �
   ```
 - 改动理由/上下文：实现 Darwin 原生 WebSocket 与生命周期；不得以未运行的平台测试或其他端 mock 代替。
 
-## R010-BF003：flutter_debug_control_plane/darwin/Classes/HubRegistry.swift — 实现 Darwin 原生注册表与变更水位 `⬜ 待处理`
+## R010-BF003：flutter_debug_control_plane/darwin/Classes/HubRegistry.swift — 实现 Darwin 原生注册表与变更水位 `✅ 已完成`
 - 文件: `flutter_debug_control_plane/darwin/Classes/HubRegistry.swift` + `flutter_debug_control_plane/darwin/Tests/HubRegistryTests.swift` + `.dev-flow/R010/test-overrides/R010-BF003/unit-backend.sh` + `flutter_debug_control_plane/darwin/Tests/HubTests.xcodeproj/project.pbxproj`
 - 改动类型: 新建
 - domain: backend
@@ -118,7 +118,7 @@ BF029 只接受四平台各一份结果；验证候选快照和实际 baseline �
 - risk_tags: ["cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF406", "FF401", "FF402", "FF403", "BF407", "BF408", "BF409"]
 - sourceSlices: ["S01-native", "S02-bridge"]
 - sourceDesigns: [".dev-flow/R010/analysis/2026-11-27--native-hub-connection-design.md", ".dev-flow/R010/analysis/2026-11-27--native-hub-connection-frontend.md"]

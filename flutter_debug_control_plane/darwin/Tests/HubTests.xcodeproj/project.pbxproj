@@ -18,6 +18,7 @@
 		A3B20E81FF3E36CCCBD616D2 /* HubProtocolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B5DDC5CE2D61F549A1CFD1A /* HubProtocolTests.swift */; };
 		AC72D849A89206AEB91241B0 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3A14996068DBAECE7CF652E3 /* Cocoa.framework */; };
 		FC53ECA5009E371095104049 /* HubRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83C546A283DC7166C5271FF0 /* HubRegistry.swift */; };
+		5EB347BAC17843469912410A /* HubRegistryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12290F232EA94AABBAD21188 /* HubRegistryTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -28,6 +29,7 @@
 		7B5DDC5CE2D61F549A1CFD1A /* HubProtocolTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HubProtocolTests.swift; sourceTree = "<group>"; };
 		7DC4E98693DF45F34AFF39C2 /* HubProtocolTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HubProtocolTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		83C546A283DC7166C5271FF0 /* HubRegistry.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = HubRegistry.swift; path = ../Classes/HubRegistry.swift; sourceTree = "<group>"; };
+		12290F232EA94AABBAD21188 /* HubRegistryTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = HubRegistryTests.swift; path = HubRegistryTests.swift; sourceTree = "<group>"; };
 		8DB0729CA9B6A89A0CD077C2 /* HubTransportTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HubTransportTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA6E9AB893687E5BDB90450C /* HubRegistryTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HubRegistryTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C15FD7BF57961CDECF0B7A23 /* HubTransport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = HubTransport.swift; path = ../Classes/HubTransport.swift; sourceTree = "<group>"; };
@@ -88,6 +90,7 @@
 				555B9AE1FC39DAD3F6B27293 /* SmokeTests.swift */,
 				C15FD7BF57961CDECF0B7A23 /* HubTransport.swift */,
 				83C546A283DC7166C5271FF0 /* HubRegistry.swift */,
+				12290F232EA94AABBAD21188 /* HubRegistryTests.swift */,
 				CE1804B9170EF92EA1012D59 /* HubProtocol.swift */,
 				7B5DDC5CE2D61F549A1CFD1A /* HubProtocolTests.swift */,
 				30BB5B4FDE292FAF35290427 /* HubTransportTests.swift */,
@@ -219,6 +222,7 @@
 			files = (
 				37926220C913D18E1BC800C8 /* SmokeTests.swift in Sources */,
 				FC53ECA5009E371095104049 /* HubRegistry.swift in Sources */,
+				5EB347BAC17843469912410A /* HubRegistryTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
