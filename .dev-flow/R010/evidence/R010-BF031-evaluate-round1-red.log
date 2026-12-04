@@ -1,0 +1,88 @@
+---
+type: test-log
+task_id: R010-BF031
+layer: unit
+domain: backend
+run_at: 2026-12-04T10:41:19Z
+status: fail
+exit_code: 65
+deferred_reason: 
+---
+
+# Test Log: R010-BF031 (unit.backend)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.unit.backend
+
+## Test Command Source
+- path: .dev-flow/R010/test-overrides/R010-BF031/unit-backend.sh
+- command: bash .dev-flow/R010/test-overrides/R010-BF031/unit-backend.sh
+
+## Setup
+- command: python -m pip install -e './python[test]'
+- exit: 0
+
+## Test
+- command: bash .dev-flow/R010/test-overrides/R010-BF031/unit-backend.sh
+- exit: 65
+- passed: unknown
+- failed: 51247
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+Test Case '-[HubDispatcherTests.HubDispatcherTests testAvailabilityAndEachDialPermitStateReads]' passed (0.003 seconds).
+Test Case '-[HubDispatcherTests.HubDispatcherTests testExpiredAppSelectorHasProtocolErrorBody]' started.
+Test Case '-[HubDispatcherTests.HubDispatcherTests testExpiredAppSelectorHasProtocolErrorBody]' passed (0.002 seconds).
+Test Case '-[HubDispatcherTests.HubDispatcherTests testFoundationSocketWithProductionHub]' started.
+2026-12-04 18:41:32.613559+0800 xctest[86409:170598796] [Default] Connection 1: received failure notification
+2026-12-04 18:41:32.614227+0800 xctest[86409:170598796] [connection] nw_flow_add_write_request [C1 127.0.0.1:51247 failed socket-flow (satisfied (Path is satisfied), viable, interface: lo0)] cannot accept write requests
+2026-12-04 18:41:32.614261+0800 xctest[86409:170598796] [connection] nw_write_request_report [C1] Send failed with error "Socket is not connected"
+2026-12-04 18:41:33.710090+0800 xctest[86409:170598796] [Default] Connection 2: received failure notification
+2026-12-04 18:41:33.710139+0800 xctest[86409:170598796] [connection] nw_flow_add_write_request [C2 127.0.0.1:51247 failed socket-flow (satisfied (Path is satisfied), viable, interface: lo0)] cannot accept write requests
+2026-12-04 18:41:33.710153+0800 xctest[86409:170598796] [connection] nw_write_request_report [C2] Send failed with error "Socket is not connected"
+Darwin live instance=4ea96a62e5cf44d5be1ad43566b9c076 generations=1,2 revisions=2,3 native requestIds=["3", "4", "7", "8"]
+Test Case '-[HubDispatcherTests.HubDispatcherTests testFoundationSocketWithProductionHub]' passed (3.335 seconds).
+Test Case '-[HubDispatcherTests.HubDispatcherTests testLateHandlerCannotWriteToReplacementSocket]' started.
+Test Case '-[HubDispatcherTests.HubDispatcherTests testLateHandlerCannotWriteToReplacementSocket]' passed (0.011 seconds).
+Test Case '-[HubDispatcherTests.HubDispatcherTests testRejectedEnvelopesNeverReachRegisteredHandler]' started.
+Test Case '-[HubDispatcherTests.HubDispatcherTests testRejectedEnvelopesNeverReachRegisteredHandler]' passed (0.010 seconds).
+Test Case '-[HubDispatcherTests.HubDispatcherTests testRoutesSelectorsLeasesAndReverseCompletions]' started.
+Test Case '-[HubDispatcherTests.HubDispatcherTests testRoutesSelectorsLeasesAndReverseCompletions]' passed (0.034 seconds).
+Test Case '-[HubDispatcherTests.HubDispatcherTests testScopeReplacementBetweenRouteResolutionAndLease]' started.
+/Users/tangxiaolu/project/debug_control_plane/flutter_debug_control_plane/darwin/Tests/HubDispatcherTests.swift:403: error: -[HubDispatcherTests.HubDispatcherTests testScopeReplacementBetweenRouteResolutionAndLease] : XCTAssertEqual failed: ("Optional(410)") is not equal to ("Optional(409)")
+/Users/tangxiaolu/project/debug_control_plane/flutter_debug_control_plane/darwin/Tests/HubDispatcherTests.swift:405: error: -[HubDispatcherTests.HubDispatcherTests testScopeReplacementBetweenRouteResolutionAndLease] : XCTAssertEqual failed: ("Optional("page_capability_gone")") is not equal to ("Optional("capability_scope_expired")")
+/Users/tangxiaolu/project/debug_control_plane/flutter_debug_control_plane/darwin/Tests/HubDispatcherTests.swift:406: error: -[HubDispatcherTests.HubDispatcherTests testScopeReplacementBetweenRouteResolutionAndLease] : XCTAssertEqual failed: ("Optional("Page capability is no longer available. Refresh /hello before invoking tools.")") is not equal to ("Optional("Capability scope mirror expired. Refresh /hello before invoking tools.")")
+Test Case '-[HubDispatcherTests.HubDispatcherTests testScopeReplacementBetweenRouteResolutionAndLease]' failed (0.616 seconds).
+Test Case '-[HubDispatcherTests.HubDispatcherTests testSnapshotAndActualWriteBarriersAcrossReusedGeneration]' started.
+Darwin write barriers generation=1 revisions=2(snapshot),3,4; reused generation=1 revisions=4(snapshot),5,6,7(failed)
+Test Case '-[HubDispatcherTests.HubDispatcherTests testSnapshotAndActualWriteBarriersAcrossReusedGeneration]' passed (0.003 seconds).
+Test Case '-[HubDispatcherTests.HubDispatcherTests testStopDuringInstallReleasesSessionAndRegistryObserver]' started.
+Test Case '-[HubDispatcherTests.HubDispatcherTests testStopDuringInstallReleasesSessionAndRegistryObserver]' passed (0.002 seconds).
+Test Case '-[HubDispatcherTests.HubDispatcherTests testStopStartWhileDialPendingDiscardsOldPeer]' started.
+Test Case '-[HubDispatcherTests.HubDispatcherTests testStopStartWhileDialPendingDiscardsOldPeer]' passed (0.001 seconds).
+Test Case '-[HubDispatcherTests.HubDispatcherTests testSubscriptionRegistrationAckFilteringOverflowAndCleanup]' started.
+Test Case '-[HubDispatcherTests.HubDispatcherTests testSubscriptionRegistrationAckFilteringOverflowAndCleanup]' passed (0.002 seconds).
+Test Case '-[HubDispatcherTests.HubDispatcherTests testTransportCompletionCanStopFromAnotherQueue]' started.
+Test Case '-[HubDispatcherTests.HubDispatcherTests testTransportCompletionCanStopFromAnotherQueue]' passed (0.001 seconds).
+Test Suite 'HubDispatcherTests' failed at 2026-12-04 18:41:34.491.
+	 Executed 12 tests, with 3 failures (0 unexpected) in 4.020 (4.024) seconds
+Test Suite 'HubDispatcherTests.xctest' failed at 2026-12-04 18:41:34.492.
+	 Executed 12 tests, with 3 failures (0 unexpected) in 4.020 (4.024) seconds
+Test Suite 'All tests' failed at 2026-12-04 18:41:34.492.
+	 Executed 12 tests, with 3 failures (0 unexpected) in 4.020 (4.024) seconds
+2026-12-04 18:41:47.625 xcodebuild[86271:170598103] [MT] IDETestOperationsObserverDebug: 18.408 elapsed -- Testing started completed.
+2026-12-04 18:41:47.625 xcodebuild[86271:170598103] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-04 18:41:47.625 xcodebuild[86271:170598103] [MT] IDETestOperationsObserverDebug: 18.408 sec, +18.408 sec -- end
+
+Test session results, code coverage, and logs:
+	/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-dispatch.jmw7InP9/HubDispatcherTests.xcresult
+
+** TEST FAILED **
+
+Testing started
+```
