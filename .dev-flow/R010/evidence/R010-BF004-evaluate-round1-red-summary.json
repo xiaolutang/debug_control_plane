@@ -1,0 +1,63 @@
+{
+  "devicesAndConfigurations" : [
+    {
+      "device" : {
+        "architecture" : "arm64",
+        "deviceId" : "97F124A7-7AB7-453D-AA8B-CDB141D9BFC8",
+        "deviceName" : "iPhone 17 Pro",
+        "modelName" : "iPhone 17 Pro",
+        "osBuildNumber" : "23D8133",
+        "osVersion" : "26.3.1",
+        "platform" : "iOS Simulator"
+      },
+      "expectedFailures" : 0,
+      "failedTests" : 1,
+      "passedTests" : 17,
+      "skippedTests" : 0,
+      "testPlanConfiguration" : {
+        "configurationId" : "1",
+        "configurationName" : "Test Scheme Action"
+      }
+    }
+  ],
+  "environmentDescription" : "HubPluginTests · Built with macOS 15.6.1",
+  "expectedFailures" : 0,
+  "failedTests" : 1,
+  "finishTime" : 1796399747.976,
+  "passedTests" : 17,
+  "result" : "Failed",
+  "skippedTests" : 0,
+  "startTime" : 1796399707.188,
+  "statistics" : [
+
+  ],
+  "testFailures" : [
+    {
+      "failureText" : "XCTAssertEqual failed: (\"Optional(\"connected\")\") is not equal to (\"Optional(\"incompatible\")\")",
+      "targetName" : "HubPluginTests",
+      "testIdentifier" : 12,
+      "testIdentifierString" : "HubPluginTests/testGenerationBoundsAcrossFlutterCodec()",
+      "testIdentifierURL" : "test://com.apple.xcode/HubPluginTests/HubPluginTests/HubPluginTests/testGenerationBoundsAcrossFlutterCodec",
+      "testName" : "testGenerationBoundsAcrossFlutterCodec()"
+    }
+  ],
+  "title" : "Test - HubPluginTests",
+  "topInsights" : [
+    {
+      "category" : "Common Failures",
+      "impact" : "100% of failures",
+      "text" : "4 runs of 1 test failed with XCTAssertEqual failed: (\"nil\") is not equal to (\"Optional(\"hub_generation_out_of_range\")\")"
+    },
+    {
+      "category" : "Common Failures",
+      "impact" : "100% of failures",
+      "text" : "4 runs of 1 test failed with XCTAssertEqual failed: (\"Optional(\"connected\")\") is not equal to (\"Optional(\"incompatible\")\")"
+    },
+    {
+      "category" : "Common Failures",
+      "impact" : "100% of failures",
+      "text" : "2 runs of 1 test failed with XCTAssertNil failed: \"-9223372036854775808\""
+    }
+  ],
+  "totalTestCount" : 18
+}

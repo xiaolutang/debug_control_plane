@@ -1,0 +1,15 @@
+/tmp/r010-bf004-host-visibility.swift:3:70: error: 'epoch' is inaccessible due to 'internal' protection level
+1 | import HubPluginTests
+2 | func confirmAfterIsolateTermination(_ plugin: DebugControlPlaneFlutterPlugin) {
+3 |     plugin.confirmExecutionEnvironmentTerminated(engineEpoch: plugin.epoch)
+  |                                                                      `- error: 'epoch' is inaccessible due to 'internal' protection level
+4 | }
+5 | 
+
+/Users/tangxiaolu/project/debug_control_plane/flutter_debug_control_plane/darwin/Classes/DebugControlPlaneFlutterPlugin.swift:124:19: note: 'epoch' declared here
+122 |         if serviceOwned && !mayManage {
+123 |             guard serviceConfiguration == requested, let dispatcher,
+124 |                   dispatcher.transport.state != .stopped else { throw ChannelFailure("hub_service_ownership_required") }
+    |                   `- note: 'epoch' declared here
+125 |         }
+126 |         users.insert(epoch)

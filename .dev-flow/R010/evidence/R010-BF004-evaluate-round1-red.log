@@ -1,0 +1,49 @@
+---
+type: test-log
+task_id: R010-BF004
+layer: unit
+domain: backend
+run_at: 2026-12-04T15:55:05Z
+status: fail
+exit_code: 65
+deferred_reason: 
+---
+
+# Test Log: R010-BF004 (unit.backend)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.unit.backend
+
+## Test Command Source
+- path: .dev-flow/R010/test-overrides/R010-BF004/unit-backend.sh
+- command: bash .dev-flow/R010/test-overrides/R010-BF004/unit-backend.sh
+
+## Setup
+- command: python -m pip install -e './python[test]'
+- exit: 0
+
+## Test
+- command: bash .dev-flow/R010/test-overrides/R010-BF004/unit-backend.sh
+- exit: 65
+- passed: unknown
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+26.2
+xcodebuild test -project flutter_debug_control_plane/ios/Tests/HubPluginTests.xcodeproj -scheme HubPluginTests -destination platform=iOS Simulator,id=97F124A7-7AB7-453D-AA8B-CDB141D9BFC8 -resultBundlePath /var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T//r010-ios-plugin.Cclc6bvl/HubPluginTests.xcresult
+Writing result bundle at path:
+	/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-ios-plugin.Cclc6bvl/HubPluginTests.xcresult
+
+2026-12-04 23:55:47.955 xcodebuild[38172:170884785] [MT] IDETestOperationsObserverDebug: 34.755 elapsed -- Testing started completed.
+2026-12-04 23:55:47.955 xcodebuild[38172:170884785] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-04 23:55:47.955 xcodebuild[38172:170884785] [MT] IDETestOperationsObserverDebug: 34.755 sec, +34.755 sec -- end
+** TEST FAILED **
+
+Testing started
+```

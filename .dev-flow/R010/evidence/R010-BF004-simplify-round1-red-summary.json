@@ -1,0 +1,69 @@
+{
+  "devicesAndConfigurations" : [
+    {
+      "device" : {
+        "architecture" : "arm64",
+        "deviceId" : "97F124A7-7AB7-453D-AA8B-CDB141D9BFC8",
+        "deviceName" : "iPhone 17 Pro",
+        "modelName" : "iPhone 17 Pro",
+        "osBuildNumber" : "23D8133",
+        "osVersion" : "26.3.1",
+        "platform" : "iOS Simulator"
+      },
+      "expectedFailures" : 0,
+      "failedTests" : 3,
+      "passedTests" : 13,
+      "skippedTests" : 0,
+      "testPlanConfiguration" : {
+        "configurationId" : "1",
+        "configurationName" : "Test Scheme Action"
+      }
+    }
+  ],
+  "environmentDescription" : "HubPluginTests · Built with macOS 15.6.1",
+  "expectedFailures" : 0,
+  "failedTests" : 3,
+  "finishTime" : 1796399154.699,
+  "passedTests" : 13,
+  "result" : "Failed",
+  "skippedTests" : 0,
+  "startTime" : 1796399117.94,
+  "statistics" : [
+
+  ],
+  "testFailures" : [
+    {
+      "failureText" : "XCTAssertTrue failed",
+      "targetName" : "HubPluginTests",
+      "testIdentifier" : 3,
+      "testIdentifierString" : "HubPluginTests/testConcurrentCloseWaitersLeaveWorkersAvailable()",
+      "testIdentifierURL" : "test://com.apple.xcode/HubPluginTests/HubPluginTests/HubPluginTests/testConcurrentCloseWaitersLeaveWorkersAvailable",
+      "testName" : "testConcurrentCloseWaitersLeaveWorkersAvailable()"
+    },
+    {
+      "failureText" : "XCTAssertEqual failed: (\"nil\") is not equal to (\"Optional(\"same\")\")",
+      "targetName" : "HubPluginTests",
+      "testIdentifier" : 5,
+      "testIdentifierString" : "HubPluginTests/testConcurrentJoinUsesExistingConfiguration()",
+      "testIdentifierURL" : "test://com.apple.xcode/HubPluginTests/HubPluginTests/HubPluginTests/testConcurrentJoinUsesExistingConfiguration",
+      "testName" : "testConcurrentJoinUsesExistingConfiguration()"
+    },
+    {
+      "failureText" : "XCTAssertNil failed: \"<FlutterError: 0x6000005860e0>\"",
+      "targetName" : "HubPluginTests",
+      "testIdentifier" : 15,
+      "testIdentifierString" : "HubPluginTests/testStopBeforeDescribeAndRejectStaleEpoch()",
+      "testIdentifierURL" : "test://com.apple.xcode/HubPluginTests/HubPluginTests/HubPluginTests/testStopBeforeDescribeAndRejectStaleEpoch",
+      "testName" : "testStopBeforeDescribeAndRejectStaleEpoch()"
+    }
+  ],
+  "title" : "Test - HubPluginTests",
+  "topInsights" : [
+    {
+      "category" : "Longest Test Runs",
+      "impact" : "55% of duration",
+      "text" : "1 longest test run with outlier durations exceeding 1.17s (three standard deviations)"
+    }
+  ],
+  "totalTestCount" : 16
+}
