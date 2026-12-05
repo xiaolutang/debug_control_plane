@@ -1,0 +1,19 @@
+name: r010_host
+publish_to: none
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  debug_control_plane:
+    path: ../../../dart
+  flutter_debug_control_plane:
+    path: ../../../flutter_debug_control_plane
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+dependency_overrides:
+  debug_control_plane:
+    path: ../../../dart
