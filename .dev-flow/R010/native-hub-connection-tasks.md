@@ -22,8 +22,8 @@ contextMdPaths: [".dev-flow/architecture.md", ".dev-flow/R010/analysis/manifest.
 # R010 原生中心连接任务清单
 
 > 本计划的独立审查和队列登记状态以对应审查报告及 `.dev-flow/config.json` 为准；规划通过不代表实现或平台验收完成。
-前置门：R008、R009 必须实际完成实现、独立验收及交付，核对其归档证据、协议 v2 和 Flutter 通道，再执行 R010；该前置不作为 R010 内任务，避免循环等待。BF401–406、FF401–403 的 Android/中心实现由 R008 承担，BF407–409 的通知链由 R009 承担；本包覆盖其他原生平台和跨平台真实验收，不重复实现中心。入队时 rc_queue[R010].depends_on 必须为 [R008, R009]，激活前核查 archived_requirement_cycles 的两项及其各任务独立验收/归档证据；缺一不可执行。当前两包尚未完成。Web 排除，Dart 不发起中心 socket；无鉴权、多实例与会话隔离、未知副作用不重放。历史草案保存在 evidence 中，不视为执行证据。
-各原生 XCTest override 必须检查真实测试结果包中执行数大于零；缺 SDK、XCTest 目标、目标架构或 simulator 时失败，不把空测试/构建成功记作测试通过。Windows 的 BF019、BF006、BF007、BF008、BF032、BF033 均固定 Ninja 单配置 Debug，使用同一个任务专用 build/r010-ninja-debug，先配置再构建，CTest 启用 --no-tests=error；已存在不兼容生成器缓存时不删除用户文件并失败。各任务须提供对应平台真实可执行测试入口或 task override，不能以 Python 后端单测替代平台测试；BF012–BF016 的本机契约测试仅为驱动准备，四平台真实构建与运行由 BF025–BF028 独立执行、BF029 聚合；对应系统、SDK、设备或共享 Android 被占用时保持未完成，不伪造通过。仅停止本任务启动的进程。所有条目均为待处理。
+前置门：R008、R009 必须实际完成实现、独立验收及交付，核对其归档证据、协议 v2 和 Flutter 通道，再执行 R010；该前置不作为 R010 内任务，避免循环等待。BF401–406、FF401–403 的 Android/中心实现由 R008 承担，BF407–409 的通知链由 R009 承担；本包覆盖其他原生平台和跨平台真实验收，不重复实现中心。入队时 rc_queue[R010].depends_on 必须为 [R008, R009]，激活前核查 archived_requirement_cycles 的两项及其各任务独立验收/归档证据；缺一不可执行。R008、R009 已归档。Web 排除，Dart 不发起中心 socket；无鉴权、多实例与会话隔离、未知副作用不重放。历史草案保存在 evidence 中，不视为执行证据。
+各原生 XCTest override 必须检查真实测试结果包中执行数大于零；缺 SDK、XCTest 目标、目标架构或 simulator 时失败，不把空测试/构建成功记作测试通过。Windows 的 BF019、BF006、BF007、BF008、BF032、BF033 均固定 Ninja 单配置 Debug，使用同一个任务专用 build/r010-ninja-debug，先配置再构建，CTest 启用 --no-tests=error；已存在不兼容生成器缓存时不删除用户文件并失败。各任务须提供对应平台真实可执行测试入口或 task override，不能以 Python 后端单测替代平台测试；BF012–BF016 的本机契约测试仅为驱动准备，四平台真实构建与运行由 BF025–BF028 独立执行、BF029 聚合；对应系统、SDK、设备或共享 Android 被占用时保持未完成，不伪造通过。仅停止本任务启动的进程。各任务的执行状态见条目和检查点。
 ## 平台 plugin 装配契约
 
 Flutter 包名为 `flutter_debug_control_plane`。Apple 使用 `pubspec.yaml` 两平台均为 `pluginClass: DebugControlPlaneFlutterPlugin` 和 `sharedDarwinSource: true`，同一 `darwin/flutter_debug_control_plane.podspec` 的 `s.name = flutter_debug_control_plane`、`s.source_files = 'Classes/**/*'`，分别声明 Flutter / FlutterMacOS 依赖、iOS 13 和 macOS 10.15 部署目标。共享传输、codec、registry、dispatcher 与按 `#if os(iOS)` / `#if os(macOS)` 区分的插件入口均位于 `darwin/Classes/`，确保 CocoaPods 实际包含源码；不得让 iOS/macOS podspec 引用目录外的 darwin 文件，也不只靠 XCTest 通过证明打包。用临时生成的两个真实 Flutter host 分别执行依赖解析、`pod install`（或平台约定的 CocoaPods 集成）、验证编译输入与插件注册和设备运行，冻结 Flutter SDK 版本及生成 host 源摘要。
@@ -739,12 +739,12 @@ python3 -m unittest ci.test_r010_native_platform
   ```
 - 改动理由/上下文：为后续平台实现提供可用的前置构建和验证。
 
-## R010-BF022：flutter_debug_control_plane/integration_test/support/shared_engine_fixture.dart — 创建各平台真实双 engine 测试宿主 `⬜ 待处理`
-- 文件: `flutter_debug_control_plane/integration_test/support/shared_engine_fixture.dart` + `flutter_debug_control_plane/ios/Tests/SharedEngineHost.swift` + `flutter_debug_control_plane/macos/Tests/SharedEngineHost.swift` + `flutter_debug_control_plane/windows/test/shared_engine_host.cpp` + `flutter_debug_control_plane/linux/test/shared_engine_host.cc` + `tools/r010/shared_engine_harness_test.py` + `.dev-flow/R010/test-overrides/R010-BF022/unit-backend.sh`
+## R010-BF022：flutter_debug_control_plane/windows/test/shared_engine_host.cpp — 补齐 Windows、Linux 双 engine 宿主骨架并核对四端协议 `⬜ 待处理`
+- 文件: `flutter_debug_control_plane/windows/test/shared_engine_host.cpp` + `flutter_debug_control_plane/linux/test/shared_engine_host.cc` + `tools/r010/shared_engine_harness_test.py` + `.dev-flow/R010/test-overrides/R010-BF022/unit-backend.sh`
 - 改动类型: 新建
 - domain: infra
 - task_layer: foundation
-- depends_on: ["R010-BF018", "R010-BF019", "R010-BF020"]
+- depends_on: ["R010-BF019", "R010-BF020", "R010-BF036", "R010-BF037"]
 - priority: 4
 - risk_tags: ["cross_stack"]
 - smoke_required: true
@@ -754,18 +754,18 @@ python3 -m unittest ci.test_r010_native_platform
 - sourceSlices: ["S01-native", "S02-bridge"]
 - sourceDesigns: [".dev-flow/R010/analysis/2026-11-27--native-hub-connection-design.md", ".dev-flow/R010/analysis/2026-11-27--native-hub-connection-frontend.md"]
 - sourceTests: [".dev-flow/R010/analysis/2026-11-27--native-hub-connection-test.md"]
-- acceptance_criteria: ["创建各平台宿主源码骨架和命令协议；无需提前运行真实插件或 handler。BF014 在平台实现完成后装配真实双 engine、故障注入和确认屏障，未知结果不伪称释放。"]
+- acceptance_criteria: ["按 BF036 的共用命令协议创建 Windows 和 Linux 宿主骨架，消费 BF036/BF037 的 Apple 成果，验证四端命令及回复一致；无需提前运行真实插件或 handler。BF014 在平台实现完成后装配真实双 engine、故障注入和确认屏障，未知结果不伪称释放。"]
 - test_tasks:
   - type: unit
     layer: unit
     domain: backend
     description: "python3 -m unittest tools.r010.shared_engine_harness_test"
-    scenarios: ["创建各平台宿主源码骨架和命令协议；无需提前运行真实插件或 handler。BF014 在平台实现完成后装配真实双 engine、故障注入和确认屏障，未知结果不伪称释放。"]
+    scenarios: ["按 BF036 的共用命令协议创建 Windows 和 Linux 宿主骨架，消费 BF036/BF037 的 Apple 成果，验证四端命令及回复一致；无需提前运行真实插件或 handler。BF014 在平台实现完成后装配真实双 engine、故障注入和确认屏障，未知结果不伪称释放。"]
 - contract_refs: []
 - decision_refs: ["DEC-R010-01", "DEC-R010-02", "DEC-R010-03", "DEC-R010-04"]
 - blocked_files: []
 - 测试入口: `.dev-flow/R010/test-overrides/R010-BF022/unit-backend.sh` 运行 `python3 -m unittest tools.r010.shared_engine_harness_test`，环境不具备必须失败而非跳过。
-- 具体改动点: BF022.1 创建各平台宿主源码骨架和命令协议；无需提前运行真实插件或 handler。BF014 在平台实现完成后装配真实双 engine、故障注入和确认屏障，未知结果不伪称释放。；BF022.2 创建并执行所列测试和 override。
+- 具体改动点: BF022.1 按 BF036 的共用命令协议创建 Windows 和 Linux 宿主骨架，消费 BF036/BF037 的 Apple 成果，验证四端命令及回复一致；无需提前运行真实插件或 handler。BF014 在平台实现完成后装配真实双 engine、故障注入和确认屏障，未知结果不伪称释放。；BF022.2 创建并执行所列测试和 override。
 - 关键代码片段：
   ```text
   python3 -m unittest tools.r010.shared_engine_harness_test
@@ -1201,3 +1201,69 @@ python3 -m unittest ci.test_r010_native_platform
   cmake -S flutter_debug_control_plane/linux -B flutter_debug_control_plane/linux/build -DBUILD_TESTING=ON && cmake --build flutter_debug_control_plane/linux/build && ctest --test-dir flutter_debug_control_plane/linux/build --no-tests=error -R hub_dispatcher --output-on-failure
   ```
 - 改动理由/上下文：Linux 原生 dispatch、订阅及变化 outbox；无鉴权，不得以旧版 Dart socket 替代原生实现。
+
+## R010-BF036：flutter_debug_control_plane/ios/Tests/SharedEngineHost.swift — iOS 双 engine 测试宿主与命令验证 `⬜ 待处理`
+- 文件: `flutter_debug_control_plane/integration_test/support/shared_engine_fixture.dart` + `flutter_debug_control_plane/ios/Tests/SharedEngineHost.swift` + `flutter_debug_control_plane/ios/Tests/SharedEngineHostTests.swift` + `flutter_debug_control_plane/ios/Tests/HubPluginTests.xcodeproj/project.pbxproj` + `.dev-flow/R010/test-overrides/R010-BF036/unit-backend.sh`
+- 改动类型: 新建 / 修改（已有 XCTest 工程）
+- domain: infra
+- task_layer: foundation
+- depends_on: ["R010-BF004", "R010-BF021"]
+- priority: 4
+- risk_tags: ["cross_stack"]
+- smoke_required: true
+- mode: negotiated
+- status: pending
+- sourceCapabilities: ["BF401", "FF401", "FF402", "FF403"]
+- sourceSlices: ["S01-native", "S02-bridge"]
+- sourceDesigns: [".dev-flow/R010/analysis/2026-11-27--native-hub-connection-design.md", ".dev-flow/R010/analysis/2026-11-27--native-hub-connection-frontend.md"]
+- sourceTests: [".dev-flow/R010/analysis/2026-11-27--native-hub-connection-test.md"]
+- acceptance_criteria: ["定义可复用的 Dart 双 engine 宿主命令与回复类型，覆盖按 A/B 标识寻址、创建、分离、确认终止和错误回复。在 iOS 实现测试宿主命令入口，可注入创建、分离和终止确认操作；两实例状态隔离，重复创建、未知标识和错序确认有可观察结果。分离 A 后 B 仍可操作，确认必须对应已分离的原 attachment，旧确认不得作用于同名新实例。", "真实平台 SDK 编译宿主源码。通过注入替身验证命令和生命周期；BF014 接入真实 engine，BF025/BF026 在冻结基线上验证真实链路。"]
+- test_tasks:
+  - type: unit
+    layer: unit
+    domain: backend
+    description: "bash .dev-flow/R010/test-overrides/R010-BF036/unit-backend.sh"
+    scenarios: ["A、B 创建和单独分离", "过期或未知身份、重复创建、错序命令", "分离后保留原实例至匹配确认", "Dart 和 Swift 命令/回复往返"]
+- contract_refs: []
+- decision_refs: ["DEC-R010-01", "DEC-R010-02", "DEC-R010-03", "DEC-R010-04"]
+- blocked_files: []
+- 测试入口: `bash .dev-flow/R010/test-overrides/R010-BF036/unit-backend.sh` 驱动实际 Dart 编解码与 iOS Simulator XCTest，检查本次 xcresult 中指定用例均已执行、失败和跳过均为零；缺目标 SDK 或模拟器时失败。override 可在临时目录准备输入，使两侧处理同一组消息。
+- 具体改动点: 定义可复用的 Dart 双 engine 宿主命令与回复类型，覆盖按 A/B 标识寻址、创建、分离、确认终止和错误回复。在 iOS 实现测试宿主命令入口，可注入创建、分离和终止确认操作；两实例状态隔离，重复创建、未知标识和错序确认有可观察结果。分离 A 后 B 仍可操作，确认必须对应已分离的原 attachment，旧确认不得作用于同名新实例。 将宿主与专用用例加入已有 HubPluginTests target，保留既有测试。该宿主只进入测试工程。
+- 关键代码片段：
+  ```text
+  create(A) → detach(A, attachment) → confirmTerminated(A, attachment)
+  ```
+- 改动理由/上下文：从 BF022 提前交付 iOS 宿主骨架。BF022 仍负责四端一致性，BF024–BF029 的候选冻结与联合验收沿用原计划。
+
+## R010-BF037：flutter_debug_control_plane/macos/Tests/SharedEngineHost.swift — macOS 双 engine 测试宿主与命令验证 `⬜ 待处理`
+- 文件: `flutter_debug_control_plane/macos/Tests/SharedEngineHost.swift` + `flutter_debug_control_plane/macos/Tests/SharedEngineHostTests.swift` + `flutter_debug_control_plane/macos/Tests/HubPluginTests.xcodeproj/project.pbxproj` + `.dev-flow/R010/test-overrides/R010-BF037/unit-backend.sh`
+- 改动类型: 新建 / 修改（已有 XCTest 工程）
+- domain: infra
+- task_layer: foundation
+- depends_on: ["R010-BF005", "R010-BF036"]
+- priority: 4
+- risk_tags: ["cross_stack"]
+- smoke_required: true
+- mode: negotiated
+- status: pending
+- sourceCapabilities: ["BF401", "FF401", "FF402", "FF403"]
+- sourceSlices: ["S01-native", "S02-bridge"]
+- sourceDesigns: [".dev-flow/R010/analysis/2026-11-27--native-hub-connection-design.md", ".dev-flow/R010/analysis/2026-11-27--native-hub-connection-frontend.md"]
+- sourceTests: [".dev-flow/R010/analysis/2026-11-27--native-hub-connection-test.md"]
+- acceptance_criteria: ["消费 BF036 的 Dart 命令与回复类型，验证同一组正反例。在 macOS 实现测试宿主命令入口，可注入创建、分离和终止确认操作；两实例状态隔离，重复创建、未知标识和错序确认有可观察结果。分离 A 后 B 仍可操作，确认必须对应已分离的原 attachment，旧确认不得作用于同名新实例。", "真实平台 SDK 编译宿主源码。通过注入替身验证命令和生命周期；BF014 接入真实 engine，BF025/BF026 在冻结基线上验证真实链路。"]
+- test_tasks:
+  - type: unit
+    layer: unit
+    domain: backend
+    description: "bash .dev-flow/R010/test-overrides/R010-BF037/unit-backend.sh"
+    scenarios: ["A、B 创建和单独分离", "过期或未知身份、重复创建、错序命令", "分离后保留原实例至匹配确认", "Dart 和 Swift 命令/回复往返"]
+- contract_refs: []
+- decision_refs: ["DEC-R010-01", "DEC-R010-02", "DEC-R010-03", "DEC-R010-04"]
+- blocked_files: []
+- 测试入口: `bash .dev-flow/R010/test-overrides/R010-BF037/unit-backend.sh` 驱动实际 Dart 编解码与 macOS XCTest，检查本次 xcresult 中指定用例均已执行、失败和跳过均为零；缺 macOS SDK 或无法在 macOS 宿主执行时失败。override 可在临时目录准备输入，使两侧处理同一组消息。
+- 具体改动点: 消费 BF036 的 Dart 命令与回复类型，验证同一组正反例。在 macOS 实现测试宿主命令入口，可注入创建、分离和终止确认操作；两实例状态隔离，重复创建、未知标识和错序确认有可观察结果。分离 A 后 B 仍可操作，确认必须对应已分离的原 attachment，旧确认不得作用于同名新实例。 将宿主与专用用例加入已有 HubPluginTests target，保留既有测试。该宿主只进入测试工程。
+- 关键代码片段：
+  ```text
+  create(A) → detach(A, attachment) → confirmTerminated(A, attachment)
+  ```
+- 改动理由/上下文：从 BF022 提前交付 macOS 宿主骨架。BF022 仍负责四端一致性，BF024–BF029 的候选冻结与联合验收沿用原计划。
