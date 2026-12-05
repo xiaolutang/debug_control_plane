@@ -32,7 +32,9 @@ Windows 的 pubspec 为 `pluginClass: DebugControlPlaneFlutterPluginCApi`；公�
 
 ## 跨平台验收快照与证据契约
 
-BF004/005/008/011 只验证各自原生组件与 registrar/channel 替身，真实双 engine、回复丢失、旧 token、动态通知及网络链路只在 BF025–BF028 实际运行验收。BF013/BF014 创建真实集成测试程序与宿主，但该两项自身仅验证脚本和驱动契约；不得把其本机替身测试记作各平台端到端通过。BF023 先交付并测试冻结、平台执行、证据校验程序及 BF024–BF029 的 task override；BF024 在 BF023 实际提交后冻结该 HEAD。冻结快照记录 `baseline_commit`、完整 git tree OID、源代码投影 SHA-256、四平台 driver 和 BF025–BF029 override 的精确 SHA-256；基线中的版本和测试入口均必须已提交。源代码投影对 baseline commit 的 `git ls-tree -r -z --full-tree` 排序条目（mode/type/object/path，保留 NUL 与路径原字节）哈希，排除 `.dev-flow/` 运行态元数据；另外在基线中显式哈希 `.dev-flow/R010/test-overrides/R010-BF025..BF029/integration-backend.sh`，不得排除或忽略其他源代码。source 投影文件和五个 override 的工作区、index 必须分别与 baseline 完全相同，存在未跟踪且会参与构建/测试的文件时阻断；允许 `.dev-flow` 下与目标无关的现有用户文件，不清理或覆盖。冻结记录为 `.dev-flow/R010/platform-results/candidate.json`，它属于运行证据，不进入源代码投影，避免自引用。若代码/协议/依赖/测试或列出的 override 任一变化，旧快照和全部结果作废，重新冻结并在四平台重跑；仅任务状态、日志和证据提交推进 HEAD 不使相同投影失效。baseline commit 必须可达且能在接收环境读取，不能只用分支名、工作区或未验证的字符串。实际运行时会消费的仓库外符号链接目标和构建配置必须逐项登记其解析后内容 SHA-256、逻辑名称和来源版本；各平台复核预期值，缺失或漂移失败，不能仅哈希指向目标的链接字符串。SDK/工具链按平台分别记录实际版本与程序摘要。
+BF004/005/008/011 只验证各自原生组件与 registrar/channel 替身，BF038–BF040 在 Mac 上实跑 Apple 开发联调，BF025–BF028 在冻结后的同一候选版本上独立运行全部场景。BF013/BF014 创建真实集成测试程序与宿主，但该两项自身仅验证脚本和驱动契约；不得把其本机替身测试记作各平台端到端通过。BF023 先交付并测试冻结、平台执行、证据校验程序及 BF024–BF029 的 task override；BF024 在 BF023 实际提交后冻结该 HEAD。冻结快照记录 `baseline_commit`、完整 git tree OID、源代码投影 SHA-256、四平台 driver 和 BF025–BF029 override 的精确 SHA-256；基线中的版本和测试入口均必须已提交。源代码投影对 baseline commit 的 `git ls-tree -r -z --full-tree` 排序条目（mode/type/object/path，保留 NUL 与路径原字节）哈希，排除 `.dev-flow/` 运行态元数据；另外在基线中显式哈希 `.dev-flow/R010/test-overrides/R010-BF025..BF029/integration-backend.sh`，不得排除或忽略其他源代码。source 投影文件和五个 override 的工作区、index 必须分别与 baseline 完全相同，存在未跟踪且会参与构建/测试的文件时阻断；允许 `.dev-flow` 下与目标无关的现有用户文件，不清理或覆盖。冻结记录为 `.dev-flow/R010/platform-results/candidate.json`，它属于运行证据，不进入源代码投影，避免自引用。若代码/协议/依赖/测试或列出的 override 任一变化，旧快照和全部结果作废，重新冻结并在四平台重跑；仅任务状态、日志和证据提交推进 HEAD 不使相同投影失效。baseline commit 必须可达且能在接收环境读取，不能只用分支名、工作区或未验证的字符串。实际运行时会消费的仓库外符号链接目标和构建配置必须逐项登记其解析后内容 SHA-256、逻辑名称和来源版本；各平台复核预期值，缺失或漂移失败，不能仅哈希指向目标的链接字符串。SDK/工具链按平台分别记录实际版本与程序摘要。
+
+BF038–BF040 的运行日志归入各自 evidence，并记录源码和构建输入摘要；正式 platform-results 和冻结 receipt 只由 BF024–BF029 产生。
 
 各平台分别执行 BF025–BF028：iOS 的 host 必须是 macOS/Darwin，target 为真实 iOS 设备或 iOS Simulator，记录 Xcode、iOS SDK、目标 runtime/设备 ID 及签名或 simulator 模式；macOS 的 host 为 macOS 且 target 为 macOS；Windows 的 host/target 均为 Windows；Linux 的 host/target 均为 Linux。不可要求 iOS host 是 iOS，也不能把 macOS 桌面进程当 iOS 运行。从同一 baseline 在对应宿主运行 `python3 tools/r010/platform_run.py --platform <ios|macos|windows|linux> --candidate .dev-flow/R010/platform-results/candidate.json --out .dev-flow/R010/platform-results/<platform>`。运行器先校验 baseline、投影、override、宿主 OS 与目标平台/SDK 的合法组合、真实设备/模拟器及无未跟踪构建输入，再执行该平台真实构建、中心+两个 MCP session、页面增删/变化通知和重查、同配置双 engine 与 detach/未确认 handler、混版和断线重连；各平台还须消费 R008/R009 v1/v2 正反例、测试非法帧关闭、双向混版、真实请求/响应和订阅释放，以及注册/快照/发送/确认四个 barrier。Windows 额外校验静默 pending I/O、关闭与迟到回调；Linux 检查 libsoup-3.0 和 context；Apple 校验部署版本边界。每个平台运行器在隔离临时目录用已记录版本的 Flutter SDK 创建当前平台 host，将基线中 `tools/r010/host/` 的 pubspec、入口和 integration_test、以及基线中的对应 SharedEngineHost 源应用到生成 host；不得改写仓库用户文件，并在 receipt 记录生成 host 源清单、插件本地依赖解析与构建产物摘要。每项执行都产生固定路径 `build.log`、`integration.log`、`shared-engine.log` 和 `receipt.json`，receipt 记录 schema、host_os、target_platform、target_runtime、target_device_id、baseline_commit/tree、投影及入口哈希、OS/CPU、SDK/Flutter/依赖版本、设备/模拟器身份、命令与 exit code、非零测试数量、逐场景 pass/fail、日志 SHA-256、执行起止时间；必须严格检查 host/target 合法组合（Darwin→iOS、Darwin→macOS、Windows→Windows、Linux→Linux）、成功不允许 skip/null/mock 替代。由运行该平台的真实环境产生并带回四个精确文件；传输后由 aggregator 重新哈希，不接受只靠口述或截图。若 Android 设备被其他终端使用或不能确认空闲，任何涉及 Android 的补充共存测试必须等待，绝不抢占。
 
@@ -411,7 +413,7 @@ BF029 只接受四平台各一份结果；验证候选快照和实际 baseline �
 - 改动类型: 配置
 - domain: infra
 - task_layer: foundation
-- depends_on: ["R010-BF004", "R010-BF005", "R010-BF008", "R010-BF011"]
+- depends_on: ["R010-BF004", "R010-BF005", "R010-BF008", "R010-BF011", "R010-BF040"]
 - priority: 3
 - risk_tags: ["cross_stack"]
 - smoke_required: true
@@ -432,7 +434,7 @@ BF029 只接受四平台各一份结果；验证候选快照和实际 baseline �
 - decision_refs: ["DEC-R010-01", "DEC-R010-02", "DEC-R010-03", "DEC-R010-04"]
 - blocked_files: []
 - 测试入口: `.dev-flow/R010/test-overrides/R010-BF012/unit-backend.sh` 运行 `python3 -m unittest tools.r010.test_platform_config`；对平台声明、依赖和缺失分支做无设备结构测试；BF025–BF028 验证真实平台构建。
-- 具体改动点: BF012.1 完成 pubspec 与 podspec/CMake 中平台入口和依赖检查；BF012.2 实现 check-platform-builds.sh 的目标平台真实构建入口并以 test_platform_config.py 测试参数、错误路径及 OS 不匹配拒绝；本任务不宣称四平台构建通过。 校验 podspec 名称/共享源码和 pubspec、Windows C API/Linux 公开头及 CMake 注册；真实 host 上的生成注册器和自动调用由 BF025–BF028 验收。
+- 具体改动点: Apple 平台复用 BF038/BF040 已跑通的生成宿主与 CocoaPods 构建入口，补齐 Windows/Linux 检查和四平台统一派发。 BF012.1 完成 pubspec 与 podspec/CMake 中平台入口和依赖检查；BF012.2 实现 check-platform-builds.sh 的目标平台真实构建入口并以 test_platform_config.py 测试参数、错误路径及 OS 不匹配拒绝；本任务不宣称四平台构建通过。 校验 podspec 名称/共享源码和 pubspec、Windows C API/Linux 公开头及 CMake 注册；真实 host 上的生成注册器和自动调用由 BF025–BF028 验收。
 - 关键代码片段：
   ```text
 python3 -m unittest tools.r010.test_platform_config
@@ -444,7 +446,7 @@ python3 -m unittest tools.r010.test_platform_config
 - 改动类型: 新建
 - domain: integration
 - task_layer: foundation
-- depends_on: ["R010-BF012", "R010-BF021"]
+- depends_on: ["R010-BF012", "R010-BF021", "R010-BF038"]
 - priority: 3
 - risk_tags: ["cross_stack"]
 - smoke_required: true
@@ -465,7 +467,7 @@ python3 -m unittest tools.r010.test_platform_config
 - decision_refs: ["DEC-R010-01", "DEC-R010-02", "DEC-R010-03", "DEC-R010-04"]
 - blocked_files: []
 - 测试入口: `.dev-flow/R010/test-overrides/R010-BF013/integration-backend.sh` 运行 `python3 -m unittest tools.r010.test_native_driver`；用独立测试子进程验证驱动契约和清理，真实 socket/engine 验收由 BF025–BF028 承担。
-- 具体改动点: BF013.1 实现真实中心、两个 MCP 会话、页面注册/注销、持续变化、旧事件 token、混版和故障注入驱动；BF013.2 添加入参、错误处理及仅清理自身进程的契约测试；不能将替身测试报告为真实链路通过。
+- 具体改动点: 复用 BF038 的宿主 pubspec、Dart 入口和中心/会话驱动，扩充其余动态变化、恢复和混版场景。 BF013.1 实现真实中心、两个 MCP 会话、页面注册/注销、持续变化、旧事件 token、混版和故障注入驱动；BF013.2 添加入参、错误处理及仅清理自身进程的契约测试；不能将替身测试报告为真实链路通过。
 - 关键代码片段：
   ```text
 python3 -m unittest tools.r010.test_native_driver
@@ -477,7 +479,7 @@ python3 -m unittest tools.r010.test_native_driver
 - 改动类型: 新建
 - domain: integration
 - task_layer: foundation
-- depends_on: ["R010-BF012", "R010-BF022"]
+- depends_on: ["R010-BF012", "R010-BF022", "R010-BF039", "R010-BF040"]
 - priority: 3
 - risk_tags: ["cross_stack"]
 - smoke_required: true
@@ -498,7 +500,7 @@ python3 -m unittest tools.r010.test_native_driver
 - decision_refs: ["DEC-R010-01", "DEC-R010-02", "DEC-R010-03", "DEC-R010-04"]
 - blocked_files: []
 - 测试入口: `.dev-flow/R010/test-overrides/R010-BF014/integration-backend.sh` 运行 `python3 -m unittest tools.r010.test_shared_engine_driver`；测试控制协议和进程清理，不把替身记作双 engine 真实验收。
-- 具体改动点: BF014.1 基于 BF022 宿主骨架实现每平台真实双 engine 创建、分离、注册丢回复、旧 token、在途调用及结果未知注入；BF014.2 添加驱动控制协议测试，目标平台实际验证延后至 BF025–BF028。
+- 具体改动点: Apple 端复用已交付的真实 engine 装配和基础生命周期场景，补齐故障屏障与 Windows/Linux 接入。 BF014.1 基于 BF022 宿主骨架实现每平台真实双 engine 创建、分离、注册丢回复、旧 token、在途调用及结果未知注入；BF014.2 添加驱动控制协议测试，目标平台实际验证延后至 BF025–BF028。
 - 关键代码片段：
   ```text
 python3 -m unittest tools.r010.test_shared_engine_driver
@@ -1267,3 +1269,102 @@ python3 -m unittest ci.test_r010_native_platform
   create(A) → detach(A, attachment) → confirmTerminated(A, attachment)
   ```
 - 改动理由/上下文：从 BF022 提前交付 macOS 宿主骨架。BF022 仍负责四端一致性，BF024–BF029 的候选冻结与联合验收沿用原计划。
+
+## R010-BF038：tools/r010/apple_host_run.py — macOS 生成宿主与真实中心、双会话联调 `⬜ 待处理`
+- 文件: `tools/r010/apple_host_run.py` + `tools/r010/native_platform_harness.py` + `tools/r010/host/pubspec.yaml` + `tools/r010/host/lib/main.dart` + `tools/r010/host/integration_test/native_platform_hub_test.dart` + `.dev-flow/R010/test-overrides/R010-BF038/integration-backend.sh`
+- 改动类型: 新建 / 修改
+- domain: integration
+- task_layer: foundation
+- depends_on: ["R010-BF005", "R010-BF021"]
+- priority: 3
+- risk_tags: ["cross_stack", "network"]
+- smoke_required: true
+- mode: negotiated
+- status: pending
+- sourceCapabilities: ["BF401", "BF402", "BF403", "FF401", "FF402", "FF403", "BF407", "BF408", "BF409"]
+- sourceSlices: ["S01-native", "S02-bridge"]
+- sourceDesigns: [".dev-flow/R010/analysis/2026-11-27--native-hub-connection-design.md", ".dev-flow/R010/analysis/2026-11-27--native-hub-connection-frontend.md"]
+- sourceTests: [".dev-flow/R010/analysis/2026-11-27--native-hub-connection-test.md"]
+- acceptance_criteria: ["在隔离临时目录由本机 Flutter SDK 生成宿主、解析到当前仓库插件并编译生成注册器。记录 SDK、host/target、目标标识、输入摘要、进程退出码、命名场景和实际观察值；仅清理本次创建的资源。", "启动动态端口的本机真实中心和两个独立 MCP 会话，用真实 Flutter 页面登记测试能力；两个会话分别选择同一 instance，验证可发现、调用结果、页面退出后的通知及主动重查。按请求和会话身份比对结果，并验证释放。"]
+- test_tasks:
+  - type: integration
+    layer: integration
+    domain: backend
+    description: "python3 tools/r010/apple_host_run.py --platform macos --scenario page"
+    scenarios: ["真实生成注册器和插件解析", "两个 MCP 会话发现与调用", "注销通知与主动重查", "超时及异常回收"]
+- contract_refs: []
+- decision_refs: ["DEC-R010-01", "DEC-R010-02", "DEC-R010-03", "DEC-R010-04"]
+- blocked_files: []
+- 测试入口: `bash .dev-flow/R010/test-overrides/R010-BF038/integration-backend.sh` 执行 `python3 tools/r010/apple_host_run.py --platform macos --scenario page`。缺目标、零实际场景、超时、跳过或断言失败均非零退出。
+- 具体改动点: 在 BF021 的协调器上接入本地中心及会话；将测试页面和命名场景入口保存在可复制的 host 模板。对 macOS debug 宿主在临时工程配置必需的网络客户端 entitlement。运行器留存实际构建和场景输出。
+- 关键代码片段：
+  ```sh
+  python3 tools/r010/apple_host_run.py --platform macos --scenario page
+  ```
+- 改动理由/上下文：提前交付可由 Apple 宿主独立验证的装配与驱动，供 BF012–BF014 复用。最终四平台收据仍使用 BF024 冻结版本。
+
+## R010-BF039：tools/r010/host/macos/SharedEngineRunner.swift — macOS 真实双 FlutterEngine 生命周期联调 `⬜ 待处理`
+- 文件: `tools/r010/host/macos/SharedEngineRunner.swift` + `tools/r010/apple_host_run.py` + `tools/r010/host/lib/main.dart` + `tools/r010/host/integration_test/shared_engine_hub_test.dart` + `.dev-flow/R010/test-overrides/R010-BF039/integration-backend.sh`
+- 改动类型: 新建 / 修改
+- domain: integration
+- task_layer: foundation
+- depends_on: ["R010-BF038", "R010-BF037"]
+- priority: 3
+- risk_tags: ["cross_stack", "network"]
+- smoke_required: true
+- mode: negotiated
+- status: pending
+- sourceCapabilities: ["BF403", "BF405", "BF406", "FF401", "FF402", "FF403"]
+- sourceSlices: ["S01-native", "S02-bridge"]
+- sourceDesigns: [".dev-flow/R010/analysis/2026-11-27--native-hub-connection-design.md", ".dev-flow/R010/analysis/2026-11-27--native-hub-connection-frontend.md"]
+- sourceTests: [".dev-flow/R010/analysis/2026-11-27--native-hub-connection-test.md"]
+- acceptance_criteria: ["在隔离临时目录由本机 Flutter SDK 生成宿主、解析到当前仓库插件并编译生成注册器。记录 SDK、host/target、目标标识、输入摘要、进程退出码、命名场景和实际观察值；仅清理本次创建的资源。", "同一宿主进程内创建两个真实 FlutterEngine，分别运行 Dart 入口并使用各自生成注册器。同配置只建立一条原生中心连接，两个 attachment 的 epoch 不同；A 分离后旧选择器不可用，B 仍可经中心调用，B 退出后最后引用释放。通过宿主退出顺序和中心日志核对原 attachment，独立确认执行结束后才能确认终止。"]
+- test_tasks:
+  - type: integration
+    layer: integration
+    domain: backend
+    description: "python3 tools/r010/apple_host_run.py --platform macos --scenario shared-engine"
+    scenarios: ["生成宿主编入真实适配器", "两个不同 epoch 与一个中心连接", "旧 selector 失效与 B 继续服务", "最后引用释放"]
+- contract_refs: []
+- decision_refs: ["DEC-R010-01", "DEC-R010-02", "DEC-R010-03", "DEC-R010-04"]
+- blocked_files: []
+- 测试入口: `bash .dev-flow/R010/test-overrides/R010-BF039/integration-backend.sh` 执行 `python3 tools/r010/apple_host_run.py --platform macos --scenario shared-engine`。缺目标、零实际场景、超时、跳过或断言失败均非零退出。
+- 具体改动点: 把 BF037 宿主状态机源码及 macOS 真实操作适配器装配到临时工程；逐实例提前持有发布对象，通道关闭前调用 beginDetach，独立确认原执行环境结束后才调用对应确认。保留真实调用返回值和中心登记/断开记录。
+- 关键代码片段：
+  ```sh
+  python3 tools/r010/apple_host_run.py --platform macos --scenario shared-engine
+  ```
+- 改动理由/上下文：提前交付可由 Apple 宿主独立验证的装配与驱动，供 BF012–BF014 复用。最终四平台收据仍使用 BF024 冻结版本。
+
+## R010-BF040：tools/r010/host/ios/SharedEngineRunner.swift — iOS Simulator 真实宿主页面和双 FlutterEngine 联调 `⬜ 待处理`
+- 文件: `tools/r010/host/ios/SharedEngineRunner.swift` + `tools/r010/apple_host_run.py` + `tools/r010/host/lib/main.dart` + `tools/r010/host/integration_test/native_platform_hub_test.dart` + `tools/r010/host/integration_test/shared_engine_hub_test.dart` + `.dev-flow/R010/test-overrides/R010-BF040/integration-backend.sh`
+- 改动类型: 新建 / 修改
+- domain: integration
+- task_layer: foundation
+- depends_on: ["R010-BF036", "R010-BF039"]
+- priority: 3
+- risk_tags: ["cross_stack", "network"]
+- smoke_required: true
+- mode: negotiated
+- status: pending
+- sourceCapabilities: ["BF401", "BF402", "BF403", "BF405", "BF406", "FF401", "FF402", "FF403", "BF407", "BF408", "BF409"]
+- sourceSlices: ["S01-native", "S02-bridge"]
+- sourceDesigns: [".dev-flow/R010/analysis/2026-11-27--native-hub-connection-design.md", ".dev-flow/R010/analysis/2026-11-27--native-hub-connection-frontend.md"]
+- sourceTests: [".dev-flow/R010/analysis/2026-11-27--native-hub-connection-test.md"]
+- acceptance_criteria: ["在隔离临时目录由本机 Flutter SDK 生成宿主、解析到当前仓库插件并编译生成注册器。记录 SDK、host/target、目标标识、输入摘要、进程退出码、命名场景和实际观察值；仅清理本次创建的资源。", "启动动态端口的本机真实中心和两个独立 MCP 会话，用真实 Flutter 页面登记测试能力；两个会话分别选择同一 instance，验证可发现、调用结果、页面退出后的通知及主动重查。按请求和会话身份比对结果，并验证释放。", "同一宿主进程内创建两个真实 FlutterEngine，分别运行 Dart 入口并使用各自生成注册器。同配置只建立一条原生中心连接，两个 attachment 的 epoch 不同；A 分离后旧选择器不可用，B 仍可经中心调用，B 退出后最后引用释放。通过宿主退出顺序和中心日志核对原 attachment，独立确认执行结束后才能确认终止。"]
+- test_tasks:
+  - type: integration
+    layer: integration
+    domain: backend
+    description: "python3 tools/r010/apple_host_run.py --platform ios --scenario all"
+    scenarios: ["真实 iOS 模拟器目标与注册器", "同组页面及双会话场景", "同进程双 engine 分离与释放"]
+- contract_refs: []
+- decision_refs: ["DEC-R010-01", "DEC-R010-02", "DEC-R010-03", "DEC-R010-04"]
+- blocked_files: []
+- 测试入口: `bash .dev-flow/R010/test-overrides/R010-BF040/integration-backend.sh` 执行 `python3 tools/r010/apple_host_run.py --platform ios --scenario all`。缺目标、零实际场景、超时、跳过或断言失败均非零退出。
+- 具体改动点: 复用两个 Dart 场景、BF036 状态机和协调器；生成并构建 iOS 宿主，在单一已选 iOS Simulator 安装运行，记录 UDID、OS、Xcode 和实际 app 构建信息；两个场景均须成功，Mac 桌面执行结果不得计入。
+- 关键代码片段：
+  ```sh
+  python3 tools/r010/apple_host_run.py --platform ios --scenario all
+  ```
+- 改动理由/上下文：提前交付可由 Apple 宿主独立验证的装配与驱动，供 BF012–BF014 复用。最终四平台收据仍使用 BF024 冻结版本。

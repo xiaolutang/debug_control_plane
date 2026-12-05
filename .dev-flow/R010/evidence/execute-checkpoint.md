@@ -1,12 +1,12 @@
 ---
 type: execute-checkpoint
 requirement_cycle: R010
-updated_at: 2026-12-05T16:16:49+00:00
+updated_at: 2026-12-05T16:23:05+00:00
 updated_by: update-checkpoint.sh
-total_tasks: 37
+total_tasks: 40
 completed: 12
 active_task: none
-next_pending: none
+next_pending: R010-BF038
 blocked_task: R010-BF019
 blocked_reason: task_marked_blocked
 runner_id: none
@@ -16,10 +16,10 @@ runner_id: none
 
 ## 调度状态
 
-- total_tasks: 37
+- total_tasks: 40
 - completed: 12
 - active_task: none
-- next_pending: none
+- next_pending: R010-BF038
 - blocked_task: R010-BF019
 - blocked_reason: task_marked_blocked
 - runner_id: none
@@ -53,8 +53,8 @@ runner_id: none
 - R010-BF033（priority=3, deps=R010-BF006,R010-BF007,R010-BF032, blocked）
 - R010-BF034（priority=3, deps=R010-BF020, blocked）
 - R010-BF035（priority=3, deps=R010-BF009,R010-BF010,R010-BF034, blocked）
-- R010-BF013（priority=3, deps=R010-BF012,R010-BF021, blocked）
-- R010-BF014（priority=3, deps=R010-BF012,R010-BF022, blocked）
+- R010-BF013（priority=3, deps=R010-BF012,R010-BF021,R010-BF038, blocked）
+- R010-BF014（priority=3, deps=R010-BF012,R010-BF022,R010-BF039,R010-BF040, blocked）
 - R010-BF016（priority=3, deps=R010-BF015, blocked）
 - R010-BF023（priority=3, deps=R010-BF016, blocked）
 - R010-BF024（priority=3, deps=R010-BF023, blocked）
@@ -63,8 +63,11 @@ runner_id: none
 - R010-BF027（priority=3, deps=R010-BF024, blocked）
 - R010-BF028（priority=3, deps=R010-BF024, blocked）
 - R010-BF029（priority=3, deps=R010-BF025,R010-BF026,R010-BF027,R010-BF028, blocked）
+- R010-BF038（priority=3, deps=R010-BF005,R010-BF021, ready）
+- R010-BF039（priority=3, deps=R010-BF038,R010-BF037, blocked）
+- R010-BF040（priority=3, deps=R010-BF036,R010-BF039, blocked）
 - R010-BF022（priority=4, deps=R010-BF019,R010-BF020,R010-BF036,R010-BF037, blocked）
-- R010-BF012（priority=3, deps=R010-BF004,R010-BF005,R010-BF008,R010-BF011, blocked）
+- R010-BF012（priority=3, deps=R010-BF004,R010-BF005,R010-BF008,R010-BF011,R010-BF040, blocked）
 - R010-BF015（priority=3, deps=R010-BF013,R010-BF014, blocked）
 
 ## 阻塞任务
