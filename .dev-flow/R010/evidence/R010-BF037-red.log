@@ -1,0 +1,13 @@
+26.2
+xcodebuild test -project flutter_debug_control_plane/macos/Tests/HubPluginTests.xcodeproj -scheme HubPluginTests -destination platform=macOS,arch=arm64 -resultBundlePath /var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T//r010-shared-engine.zA1v0hMZ/r010-macos-plugin.BnAwCLVx/HubPluginTests.xcresult
+Writing result bundle at path:
+	/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine.zA1v0hMZ/r010-macos-plugin.BnAwCLVx/HubPluginTests.xcresult
+
+error: Build input file cannot be found: '/Users/tangxiaolu/project/debug_control_plane/flutter_debug_control_plane/macos/Tests/SharedEngineHost.swift'. Did you forget to declare this file as an output of a script phase or custom build rule which produces it? (in target 'HubPluginTests' from project 'HubPluginTests')
+error: Build input file cannot be found: '/Users/tangxiaolu/project/debug_control_plane/flutter_debug_control_plane/macos/Tests/SharedEngineHost.swift'. Did you forget to declare this file as an output of a script phase or custom build rule which produces it? (in target 'HubPluginTests' from project 'HubPluginTests')
+Testing failed:
+	Build input file cannot be found: '/Users/tangxiaolu/project/debug_control_plane/flutter_debug_control_plane/macos/Tests/SharedEngineHost.swift'. Did you forget to declare this file as an output of a script phase or custom build rule which produces it?
+	Testing cancelled because the build failed.
+
+** TEST FAILED **
+

@@ -1,0 +1,22 @@
+26.2
+xcodebuild test -project flutter_debug_control_plane/macos/Tests/HubPluginTests.xcodeproj -scheme HubPluginTests -destination platform=macOS,arch=arm64 -resultBundlePath /var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T//r010-macos-plugin.8a6QUUt7/HubPluginTests.xcresult
+Writing result bundle at path:
+	/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-macos-plugin.8a6QUUt7/HubPluginTests.xcresult
+
+ld: warning: building for macOS-11.0, but linking with dylib '@rpath/XCTest.framework/Versions/A/XCTest' which was built for newer version 14.0
+ld: warning: building for macOS-11.0, but linking with dylib '@rpath/libXCTestSwiftSupport.dylib' which was built for newer version 14.0
+2026-12-06 00:12:55.066 xcodebuild[31617:173557616] [MT] IDETestOperationsObserverDebug: 2.862 elapsed -- Testing started completed.
+2026-12-06 00:12:55.066 xcodebuild[31617:173557616] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-06 00:12:55.066 xcodebuild[31617:173557616] [MT] IDETestOperationsObserverDebug: 2.862 sec, +2.862 sec -- end
+Testing started
+External host typecheck passed
+My Mac · macOS 15.6.1 · arm64
+HubPluginTests/testDispatcherFailureAndNativeCompletion()
+HubPluginTests/testEpochRegistrationResolutionAndEvents()
+HubPluginTests/testLateWelcomeCannotReviveSupersededOperation()
+HubPluginTests/testPublishedHandleKeepsDetachedLeaseUntilConfirmedTermination()
+HubPluginTests/testSharedOwnerAndServiceLifecycle()
+SharedEngineHostTests/testAttachmentOwnershipAndIndependentOperations()
+SharedEngineHostTests/testCommandReplyWireExchange()
+SmokeTests/testPluginRegistrationEntryPoint()
+8 passed, 0 failed, 0 skipped
