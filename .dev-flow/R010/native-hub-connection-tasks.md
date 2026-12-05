@@ -638,7 +638,7 @@ python3 -m unittest ci.test_r010_native_platform
   ```
 - 改动理由/上下文：为后续平台实现提供可用的前置构建和验证。
 
-## R010-BF019：flutter_debug_control_plane/windows/CMakeLists.txt — 创建 Windows 原生构建与测试骨架 `⏸ 待 Windows 实机`
+## R010-BF019：flutter_debug_control_plane/windows/CMakeLists.txt — 创建 Windows 原生构建与测试骨架 `⛔ 待 Windows 实机`
 - 文件: `flutter_debug_control_plane/windows/CMakeLists.txt` + `flutter_debug_control_plane/windows/test/CMakeLists.txt` + `flutter_debug_control_plane/windows/test/smoke_test.cpp` + `flutter_debug_control_plane/windows/debug_control_plane_flutter_plugin.h` + `flutter_debug_control_plane/windows/debug_control_plane_flutter_plugin.cpp` + `flutter_debug_control_plane/windows/hub_transport.h` + `flutter_debug_control_plane/windows/hub_transport.cpp` + `flutter_debug_control_plane/windows/hub_registry.h` + `flutter_debug_control_plane/windows/hub_registry.cpp` + `tools/r010/setup-windows-tests.sh` + `.dev-flow/R010/test-overrides/R010-BF019/unit-backend.sh` + `flutter_debug_control_plane/windows/include/flutter_debug_control_plane/debug_control_plane_flutter_plugin_c_api.h` + `flutter_debug_control_plane/windows/debug_control_plane_flutter_plugin_c_api.cpp`
 - 改动类型: 新建
 - domain: infra
@@ -648,7 +648,7 @@ python3 -m unittest ci.test_r010_native_platform
 - risk_tags: ["cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: blocked
 - resume_hint: 用户安排其他平台优先；换到 Windows 后从原生 CTest 恢复，已实现文件和证据见 R010-BF019.md。
 - sourceCapabilities: ["BF401", "FF401"]
 - sourceSlices: ["S01-native", "S02-bridge"]
@@ -672,7 +672,7 @@ python3 -m unittest ci.test_r010_native_platform
   ```
 - 改动理由/上下文：为后续平台实现提供可用的前置构建和验证。
 
-## R010-BF020：flutter_debug_control_plane/linux/CMakeLists.txt — 创建 Linux 原生构建与测试骨架 `⏸ 待 Linux 环境`
+## R010-BF020：flutter_debug_control_plane/linux/CMakeLists.txt — 创建 Linux 原生构建与测试骨架 `⛔ 待 Linux 环境`
 - 文件: `flutter_debug_control_plane/linux/CMakeLists.txt` + `flutter_debug_control_plane/linux/test/CMakeLists.txt` + `flutter_debug_control_plane/linux/test/smoke_test.cc` + `flutter_debug_control_plane/linux/debug_control_plane_flutter_plugin.h` + `flutter_debug_control_plane/linux/debug_control_plane_flutter_plugin.cc` + `flutter_debug_control_plane/linux/hub_transport.h` + `flutter_debug_control_plane/linux/hub_transport.cc` + `flutter_debug_control_plane/linux/hub_registry.h` + `flutter_debug_control_plane/linux/hub_registry.cc` + `tools/r010/setup-linux-tests.sh` + `.dev-flow/R010/test-overrides/R010-BF020/unit-backend.sh` + `flutter_debug_control_plane/linux/include/flutter_debug_control_plane/debug_control_plane_flutter_plugin.h` + `flutter_debug_control_plane/linux/debug_control_plane_flutter_plugin_private.h`
 - 改动类型: 新建
 - domain: infra
@@ -682,7 +682,7 @@ python3 -m unittest ci.test_r010_native_platform
 - risk_tags: ["cross_stack"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: blocked
 - resume_hint: 用户指定 Linux 与 Windows 一同后置；已完成合同协商，恢复时从实现开始。
 - sourceCapabilities: ["BF401", "FF401"]
 - sourceSlices: ["S01-native", "S02-bridge"]
