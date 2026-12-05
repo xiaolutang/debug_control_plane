@@ -1,0 +1,27 @@
+import hashlib
+from pathlib import Path
+import signal
+from unittest.mock import Mock, patch
+
+from tools.r010 import native_platform_harness as harness
+
+print("coordinator sha256:", hashlib.sha256(Path(harness.__file__).read_bytes()).hexdigest())
+for description, effects, clock, expected in [
+    ("group disappeared on probe", [None, ProcessLookupError()], [0, 1],
+     [signal.SIGTERM, 0]),
+    ("group survived deadline", [None, None, None], [0, 1, 3],
+     [signal.SIGTERM, 0, signal.SIGKILL]),
+]:
+    child = Mock(pid=42)
+    with patch.object(harness.os, "killpg", side_effect=effects) as send, \
+         patch.object(harness.time, "monotonic", side_effect=clock), \
+         patch.object(harness.time, "sleep"):
+        harness.NativePlatformHarness._stop(child, group=True)
+    assert [call.args for call in send.call_args_list] == [(42, sig) for sig in expected]
+    child.wait.assert_called_once_with(timeout=5)
+    print(description, "signals:", expected, "reap:", child.wait.call_args, "PASS")
+coordinator sha256: 00dc25734504b22caddc498bcb5b136f7d5bcd1087bba2a5ba477250cf5ee3d7
+owned group 42 exit=<Mock name='mock.returncode' id='4387169888'>
+group disappeared on probe signals: [<Signals.SIGTERM: 15>, 0] reap: call(timeout=5) PASS
+owned group 42 exit=<Mock name='mock.returncode' id='4387172576'>
+group survived deadline signals: [<Signals.SIGTERM: 15>, 0, <Signals.SIGKILL: 9>] reap: call(timeout=5) PASS

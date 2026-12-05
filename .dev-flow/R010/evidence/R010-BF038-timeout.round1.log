@@ -1,0 +1,135 @@
+scenario=page host=macOS-15.6.1-arm64-arm-64bit-Mach-O target=macos/arm64 tmp=/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-page-1nwbchk6
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', '--version')
+Flutter 3.44.4 • channel stable • https://github.com/flutter/flutter.git
+Framework • revision ad70ec4617 (5 months ago) • 2026-06-24 11:07:06 -0700
+Engine • hash 700aebeca4c0e610f109a3979ee3e71b69d666bc (revision a10d8ac38d) (5 months ago) • 2026-06-23 23:09:55.000Z
+Tools • Dart 3.12.2 • DevTools 2.57.0
+command=('xcodebuild', '-version')
+Xcode 26.3
+Build version 17C529
+command=('xcrun', '--sdk', 'macosx', '--show-sdk-version')
+26.2
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', 'create', '--platforms=macos', '--no-pub', '/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-page-1nwbchk6/r010_host')
+Creating project ../../../../../../../var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-page-1nwbchk6/r010_host...
+Wrote 39 files.
+
+All done!
+You can find general documentation for Flutter at: https://docs.flutter.dev/
+Detailed API documentation is available at: https://api.flutter.dev/
+If you prefer video documentation, consider: https://www.youtube.com/c/flutterdev
+
+In order to run your application, type:
+
+  $ cd ../../../../../../../var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-page-1nwbchk6/r010_host
+  $ flutter run
+
+Your application code is in ../../../../../../../var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-page-1nwbchk6/r010_host/lib/main.dart.
+
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', 'pub', 'get', '--offline')
+Resolving dependencies...
+Downloading packages...
++ async 2.13.1
++ boolean_selector 2.1.2
+* characters 1.4.1 (was 1.4.1) (from direct dependency to transitive dependency)
++ clock 1.1.2
+* collection 1.19.1 (was 1.19.1) (from direct dependency to transitive dependency)
+! debug_control_plane 0.5.3 from path /Users/tangxiaolu/project/debug_control_plane/dart (overridden)
++ fake_async 1.3.3
++ file 7.0.1
++ flutter 0.0.0 from sdk flutter
++ flutter_debug_control_plane 0.5.3 from path /Users/tangxiaolu/project/debug_control_plane/flutter_debug_control_plane
++ flutter_driver 0.0.0 from sdk flutter
++ flutter_test 0.0.0 from sdk flutter
++ fuchsia_remote_debug_protocol 0.0.0 from sdk flutter
++ integration_test 0.0.0 from sdk flutter
++ leak_tracker 11.0.2
++ leak_tracker_flutter_testing 3.0.10
++ leak_tracker_testing 3.0.2
++ matcher 0.12.19 (0.12.20 available)
+* material_color_utilities 0.13.0 (was 0.13.0) (from direct dependency to transitive dependency)
+* meta 1.18.0 (was 1.18.0) (from direct dependency to transitive dependency) (1.19.0 available)
++ path 1.9.1
++ platform 3.2.0
++ process 5.0.6
++ sky_engine 0.0.0 from sdk flutter
++ source_span 1.10.2
++ stack_trace 1.12.1 (1.12.2 available)
++ stream_channel 2.1.4
++ string_scanner 1.4.1
++ sync_http 0.3.1
++ term_glyph 1.2.2
++ test_api 0.7.11 (0.7.15 available)
+* vector_math 2.2.0 (was 2.2.0) (from direct dependency to transitive dependency)
++ vm_service 15.4.0
++ web 1.1.1
++ webdriver 3.2.0
+Changed 34 dependencies!
+4 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+plugin=/Users/tangxiaolu/project/debug_control_plane/flutter_debug_control_plane host_sha256=86a336f8463788bc2fa375adcb54efc329552c21ab931d158e1b8cc22b46c6e5 native_sha256=9189813bc3924c029fba93741b9968ed6eece1cd2bebd63416e937d42a7de12d
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', 'test', '--no-pub', '-d', 'macos', '--reporter=expanded', '--dart-define=R010_HUB_PORT=63781', '--dart-define=R010_CONTROL_PORT=63782', 'integration_test/native_platform_hub_test.dart')
+00:00 +0: loading /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-page-1nwbchk6/r010_host/integration_test/native_platform_hub_test.dart
+The following plugins do not support Swift Package Manager for macos:
+  - flutter_debug_control_plane
+This will become an error in a future version of Flutter. Please contact the plugin maintainers to request Swift Package Manager adoption.
+No tests ran.
+owned group 51967 exit=0
+owned group 51914 exit=0
+owned group 51881 exit=0
+owned group 51879 exit=0
+owned group 51876 exit=0
+owned group 51846 exit=0
+removing owned temporary host /var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-page-1nwbchk6
+Traceback (most recent call last):
+  File "/private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-runner.rPminGfUUP/venv/lib/python3.13/site-packages/anyio/_core/_tasks.py", line 152, in fail_at
+    yield cancel_scope
+  File "/private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-runner.rPminGfUUP/venv/lib/python3.13/site-packages/anyio/_core/_tasks.py", line 179, in fail_after
+    yield scope
+  File "/Users/tangxiaolu/project/debug_control_plane/tools/r010/apple_host_run.py", line 109, in run
+    await asyncio.sleep(0.1)
+  File "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/asyncio/tasks.py", line 718, in sleep
+    return await future
+           ^^^^^^^^^^^^
+asyncio.exceptions.CancelledError: Cancelled via cancel scope 1038609b0; reason: deadline exceeded
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/Users/tangxiaolu/project/debug_control_plane/tools/r010/apple_host_run.py", line 144, in <module>
+    main()
+    ~~~~^^
+  File "/Users/tangxiaolu/project/debug_control_plane/tools/r010/apple_host_run.py", line 138, in main
+    asyncio.run(run(Path(directory)))
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/asyncio/runners.py", line 194, in run
+    return runner.run(main)
+           ~~~~~~~~~~^^^^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/asyncio/base_events.py", line 721, in run_until_complete
+    return future.result()
+           ~~~~~~~~~~~~~^^
+  File "/Users/tangxiaolu/project/debug_control_plane/tools/r010/apple_host_run.py", line 105, in run
+    with anyio.fail_after(float(os.getenv("R010_HOST_TIMEOUT", "480"))):
+         ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/contextlib.py", line 162, in __exit__
+    self.gen.throw(value)
+    ~~~~~~~~~~~~~~^^^^^^^
+  File "/private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-runner.rPminGfUUP/venv/lib/python3.13/site-packages/anyio/_core/_tasks.py", line 178, in fail_after
+    with fail_at(deadline, shield=shield, reason=reason) as scope:
+         ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/contextlib.py", line 162, in __exit__
+    self.gen.throw(value)
+    ~~~~~~~~~~~~~~^^^^^^^
+  File "/private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-runner.rPminGfUUP/venv/lib/python3.13/site-packages/anyio/_core/_tasks.py", line 155, in fail_at
+    raise TimeoutError(reason) if reason else TimeoutError
+TimeoutError
+observed runner exit=1
+after timeout: tmp removed /var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-page-1nwbchk6
+after timeout: group 51967 absent
+after timeout: group 51914 absent
+after timeout: group 51881 absent
+after timeout: group 51879 absent
+after timeout: group 51876 absent
+after timeout: group 51846 absent

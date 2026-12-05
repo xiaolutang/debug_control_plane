@@ -1,0 +1,9 @@
+test_android_never_operates_if_idle_cannot_be_confirmed (tools.r010.native_platform_harness_test.NativePlatformHarnessTest.test_android_never_operates_if_idle_cannot_be_confirmed) ... ok
+test_android_waits_for_confirmed_idle (tools.r010.native_platform_harness_test.NativePlatformHarnessTest.test_android_waits_for_confirmed_idle) ... ok
+test_launch_failure_reaps_already_started_child (tools.r010.native_platform_harness_test.NativePlatformHarnessTest.test_launch_failure_reaps_already_started_child) ... ok
+test_normal_exit_reaps_owned_children_and_preserves_external (tools.r010.native_platform_harness_test.NativePlatformHarnessTest.test_normal_exit_reaps_owned_children_and_preserves_external) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.019s
+
+OK

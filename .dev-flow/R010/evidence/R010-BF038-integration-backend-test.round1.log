@@ -1,0 +1,88 @@
+---
+type: test-log
+task_id: R010-BF038
+layer: integration
+domain: backend
+run_at: 2026-12-05T16:32:48Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R010-BF038 (integration.backend)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.integration.backend
+
+## Test Command Source
+- path: .dev-flow/R010/test-overrides/R010-BF038/integration-backend.sh
+- command: bash .dev-flow/R010/test-overrides/R010-BF038/integration-backend.sh
+
+## Setup
+- command: python -m pip install -e './python[test]'
+- exit: 0
+
+## Test
+- command: bash .dev-flow/R010/test-overrides/R010-BF038/integration-backend.sh
+- exit: 0
+- passed: all
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+* material_color_utilities 0.13.0 (was 0.13.0) (from direct dependency to transitive dependency)
+* meta 1.18.0 (was 1.18.0) (from direct dependency to transitive dependency) (1.19.0 available)
++ path 1.9.1
++ platform 3.2.0
++ process 5.0.6
++ sky_engine 0.0.0 from sdk flutter
++ source_span 1.10.2
++ stack_trace 1.12.1 (1.12.2 available)
++ stream_channel 2.1.4
++ string_scanner 1.4.1
++ sync_http 0.3.1
++ term_glyph 1.2.2
++ test_api 0.7.11 (0.7.15 available)
+* vector_math 2.2.0 (was 2.2.0) (from direct dependency to transitive dependency)
++ vm_service 15.4.0
++ web 1.1.1
++ webdriver 3.2.0
+Changed 34 dependencies!
+4 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+owned group 53696 exit=0
+plugin=/Users/tangxiaolu/project/debug_control_plane/flutter_debug_control_plane host_sha256=86a336f8463788bc2fa375adcb54efc329552c21ab931d158e1b8cc22b46c6e5 native_sha256=9189813bc3924c029fba93741b9968ed6eece1cd2bebd63416e937d42a7de12d
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', 'test', '--no-pub', '-d', 'macos', '--reporter=expanded', '--dart-define=R010_HUB_PORT=64587', '--dart-define=R010_CONTROL_PORT=64588', 'integration_test/native_platform_hub_test.dart')
+00:00 +0: loading /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-page-m4rz168k/r010_host/integration_test/native_platform_hub_test.dart
+The following plugins do not support Swift Package Manager for macos:
+  - flutter_debug_control_plane
+This will become an error in a future version of Flutter. Please contact the plugin maintainers to request Swift Package Manager adoption.
+Running pod install...                                             522ms
+Building macOS application...                                   
+ld: warning: search path '/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.ghCNtD/Metal.xctoolchain/usr/lib/swift/macosx' not found
+ld: warning: search path '/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.ghCNtD/Metal.xctoolchain/usr/lib/swift/macosx' not found
+ld: warning: search path '/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.ghCNtD/Metal.xctoolchain/usr/lib/swift/macosx' not found
+ld: warning: search path '/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.ghCNtD/Metal.xctoolchain/usr/lib/swift/macosx' not found
+warning: Run script build phase 'Run Script' will be run during every build because it does not specify any outputs. To address this issue, either add output dependencies to the script phase, or configure it to run in every build by unchecking "Based on dependency analysis" in the script phase. (in target 'Flutter Assemble' from project 'Runner')
+✓ Built build/macos/Build/Products/Debug/r010_host.app
+Failed to foreground app; open returned 1
+00:00 +0: page
+session=A selected=73aba08d5ca541fe9a77fbdd370c7aff epoch=1
+session=B selected=73aba08d5ca541fe9a77fbdd370c7aff epoch=1
+session=A revision=1 request=A-aab98941aafe43d49f74c743c9a8a7f2 response={'instance_id': '73aba08d5ca541fe9a77fbdd370c7aff', 'binding_epoch': 1, 'result': {'ticket': 'A-aab98941aafe43d49f74c743c9a8a7f2', 'page': 'fixture'}}
+session=B revision=1 request=B-bc4ae8e8013c4ef6abb995f8917f2491 response={'instance_id': '73aba08d5ca541fe9a77fbdd370c7aff', 'binding_epoch': 1, 'result': {'ticket': 'B-bc4ae8e8013c4ef6abb995f8917f2491', 'page': 'fixture'}}
+session=A exit notification; tools=['list_instances', 'select_instance', 'list_capabilities', 'invoke_command', 'read_resource', 'get_state', 'subscribe_events'] capabilities=[]
+session=B exit notification; tools=['list_instances', 'select_instance', 'list_capabilities', 'invoke_command', 'read_resource', 'get_state', 'subscribe_events'] capabilities=[]
+both MCP sessions released
+00:02 +1: (tearDownAll)
+00:02 +1: All tests passed!
+registrar_sha256=12e1d25d03f529efea521136e70492c399436103ee8b8a4178ad169980ca8d17 executable_sha256=f9337db537f878dcc8dda3c48b495e8d36f9c0d42579896eb3db1ac913a3ab4c host_exit=0
+page passed; native instance offline; loopback servers closed
+owned group 53741 exit=0
+removing owned temporary host /var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-page-m4rz168k
+```
