@@ -1,12 +1,20 @@
+import 'dart:developer' as developer;
+import 'dart:isolate';
+
 import 'package:debug_control_plane/debug_control_plane.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_debug_control_plane/flutter_debug_control_plane.dart';
 
 const hubPort = int.fromEnvironment('R010_HUB_PORT');
 
 class PageEcho implements Capability {
+  PageEcho({this.engine, this.epoch});
+  final String? engine;
+  final int? epoch;
+
   @override
-  String get id => 'r010.echo';
+  String get id => engine == null ? 'r010.echo' : 'r010.echo.$engine';
   @override
   List<Resource> get resources => [
     Resource(
@@ -14,7 +22,9 @@ class PageEcho implements Capability {
       path: ['echo', '{ticket}'],
       handler: (context) async => {
         'ticket': context.pathParams['ticket'],
-        'page': 'fixture',
+        if (engine == null) 'page': 'fixture',
+        if (engine != null) 'engine': engine,
+        if (engine != null) 'epoch': epoch,
       },
     ),
   ];
@@ -26,16 +36,32 @@ class PageEcho implements Capability {
   Map<String, Object?> state() => {};
 }
 
+Future<int> startFixtureHub(NativeControlPlaneBridge bridge) => bridge.startHub(
+  hubUrl: Uri.parse('ws://127.0.0.1:$hubPort/app'),
+  deviceId: 'r010-macos',
+  deviceName: 'R010 test host',
+  appId: 'r010.host',
+  appName: 'R010 test',
+);
+
+Future<void> runSharedEngine(String label) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final bridge = NativeControlPlaneBridge()..attach();
+  final epoch = await startFixtureHub(bridge);
+  await bridge.registerHub(
+    BridgeCapability(PageEcho(engine: label, epoch: epoch)),
+  );
+  await const MethodChannel('r010/worker').invokeMethod<void>('ready', {
+    'label': label,
+    'epoch': epoch,
+    'isolate': developer.Service.getIsolateId(Isolate.current),
+  });
+}
+
 Future<NativeControlPlaneBridge> startHost() async {
   WidgetsFlutterBinding.ensureInitialized();
   final bridge = NativeControlPlaneBridge()..attach();
-  await bridge.startHub(
-    hubUrl: Uri.parse('ws://127.0.0.1:$hubPort/app'),
-    deviceId: 'r010-macos',
-    deviceName: 'R010 test host',
-    appId: 'r010.host',
-    appName: 'R010 test',
-  );
+  await startFixtureHub(bridge);
   runApp(
     MaterialApp(
       home: Builder(
