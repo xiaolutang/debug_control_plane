@@ -1,0 +1,88 @@
+---
+type: test-log
+task_id: R010-BF039
+layer: integration
+domain: backend
+run_at: 2026-12-06T01:31:45Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R010-BF039 (integration.backend)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.integration.backend
+
+## Test Command Source
+- path: .dev-flow/R010/test-overrides/R010-BF039/integration-backend.sh
+- command: bash .dev-flow/R010/test-overrides/R010-BF039/integration-backend.sh
+
+## Setup
+- command: python -m pip install -e './python[test]'
+- exit: 0
+
+## Test
+- command: bash .dev-flow/R010/test-overrides/R010-BF039/integration-backend.sh
+- exit: 0
+- passed: unknown
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
++ sync_http 0.3.1
++ term_glyph 1.2.2
++ test_api 0.7.11 (0.7.15 available)
+* vector_math 2.2.0 (was 2.2.0) (from direct dependency to transitive dependency)
++ vm_service 15.4.0
++ web 1.1.1
++ webdriver 3.2.0
+Changed 34 dependencies!
+4 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+owned group 1668 exit=0
+plugin=/Users/tangxiaolu/project/debug_control_plane/flutter_debug_control_plane host_sha256=13b8ea5ff54c9e42fbb328eaade1598956f5c60ee5bb258532c72264a2a799b3 native_sha256=9189813bc3924c029fba93741b9968ed6eece1cd2bebd63416e937d42a7de12d
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', 'build', 'macos', '--debug', '--no-pub', '--dart-define=R010_HUB_PORT=55917', '--dart-define=R010_CONTROL_PORT=55918', '--target=integration_test/shared_engine_hub_test.dart')
+The following plugins do not support Swift Package Manager for macos:
+  - flutter_debug_control_plane
+This will become an error in a future version of Flutter. Please contact the plugin maintainers to request Swift Package Manager adoption.
+Running pod install...                                             528ms
+Building macOS application...                                   
+ld: warning: search path '/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.ghCNtD/Metal.xctoolchain/usr/lib/swift/macosx' not found
+ld: warning: search path '/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.ghCNtD/Metal.xctoolchain/usr/lib/swift/macosx' not found
+ld: warning: search path '/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.ghCNtD/Metal.xctoolchain/usr/lib/swift/macosx' not found
+ld: warning: search path '/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.ghCNtD/Metal.xctoolchain/usr/lib/swift/macosx' not found
+warning: Run script build phase 'Run Script' will be run during every build because it does not specify any outputs. To address this issue, either add output dependencies to the script phase, or configure it to run in every build by unchecking "Based on dependency analysis" in the script phase. (in target 'Flutter Assemble' from project 'Runner')
+✓ Built build/macos/Build/Products/Debug/r010_host.app
+owned group 1727 exit=0
+executable=/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-r4fmll6k/r010_host/build/macos/Build/Products/Debug/r010_host.app/Contents/MacOS/r010_host
+2026-12-06 09:32:13.679 r010_host[2412:174948263] Running with merged UI and platform thread. Experimental.
+flutter: The Dart VM service is listening on http://127.0.0.1:56174/UOI6puinoRE=/
+2026-12-06 09:32:13.968 r010_host[2412:174948263] Running with merged UI and platform thread. Experimental.
+native_connection=544181f1-6df7-456d-ac0e-9030eb2d95ed ordinal=1
+2026-12-06 09:32:14.102 r010_host[2412:174948263] shared-engine pid=2412 attachment=A/1 epoch=2 isolate=isolates/4511348909177755 stage=registered
+2026-12-06 09:32:14.114 r010_host[2412:174948263] Running with merged UI and platform thread. Experimental.
+2026-12-06 09:32:14.239 r010_host[2412:174948263] shared-engine pid=2412 attachment=B/1 epoch=3 isolate=isolates/2179540195467707 stage=registered
+host observation {'stage': 'registered', 'pid': 2412, 'attachments': {'A': {'attachment': 1, 'label': 'A', 'epoch': 2, 'isolate': 'isolates/4511348909177755'}, 'B': {'isolate': 'isolates/2179540195467707', 'epoch': 3, 'attachment': 1, 'label': 'B'}}}
+selector={'X-DCP-Capability-Id': 'r010.echo.A', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '1'} ticket=c3328fca42774e60b873badd55e941d1 response={'requestId': '4', 'status': 200, 'hubProtocol': 2, 'instanceId': '6b1faa2ab79b4ee489c96a3411884a7d', 'generation': 1, 'body': {'ticket': 'c3328fca42774e60b873badd55e941d1', 'engine': 'A', 'epoch': 2}, 'type': 'response'}
+selector={'X-DCP-Capability-Id': 'r010.echo.B', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '2'} ticket=89f740e67abc48298461c5fdc5a54e7c response={'requestId': '5', 'status': 200, 'hubProtocol': 2, 'instanceId': '6b1faa2ab79b4ee489c96a3411884a7d', 'generation': 1, 'body': {'ticket': '89f740e67abc48298461c5fdc5a54e7c', 'engine': 'B', 'epoch': 3}, 'type': 'response'}
+2026-12-06 09:32:14.260 r010_host[2412:174948263] shared-engine pid=2412 attachment=A/1 epoch=2 isolate=isolates/4511348909177755 stage=beginDetach
+flutter: VM IsolateExit observed by surviving test isolate: {attachment: 1, label: A, epoch: 2, isolate: isolates/4511348909177755} pid=2412
+2026-12-06 09:32:14.263 r010_host[2412:174948263] shared-engine pid=2412 attachment=A/1 epoch=2 isolate=isolates/4511348909177755 stage=confirmed
+host observation {'stage': 'confirmed-A', 'pid': 2412, 'attachments': {'A': {'attachment': 1, 'label': 'A', 'epoch': 2, 'isolate': 'isolates/4511348909177755'}, 'B': {'isolate': 'isolates/2179540195467707', 'epoch': 3, 'attachment': 1, 'label': 'B'}}}
+selector={'X-DCP-Capability-Id': 'r010.echo.A', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '1'} ticket=21f2f5939d5d42059d18257b3988457e response={'type': 'response', 'status': 409, 'instanceId': '6b1faa2ab79b4ee489c96a3411884a7d', 'generation': 1, 'requestId': '7', 'hubProtocol': 2, 'body': {'code': 'capability_scope_expired', 'ok': False, 'message': 'Capability scope mirror expired. Refresh /hello before invoking tools.'}}
+selector={'X-DCP-Capability-Id': 'r010.echo.B', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '2'} ticket=5ea1dc1231e54f4b88acb4224b7671af response={'instanceId': '6b1faa2ab79b4ee489c96a3411884a7d', 'hubProtocol': 2, 'generation': 1, 'body': {'epoch': 3, 'ticket': '5ea1dc1231e54f4b88acb4224b7671af', 'engine': 'B'}, 'status': 200, 'type': 'response', 'requestId': '8'}
+2026-12-06 09:32:14.266 r010_host[2412:174948263] shared-engine pid=2412 attachment=B/1 epoch=3 isolate=isolates/2179540195467707 stage=beginDetach
+flutter: VM IsolateExit observed by surviving test isolate: {isolate: isolates/2179540195467707, epoch: 3, attachment: 1, label: B} pid=2412
+2026-12-06 09:32:14.268 r010_host[2412:174948263] shared-engine pid=2412 attachment=B/1 epoch=3 isolate=isolates/2179540195467707 stage=confirmed
+host observation {'stage': 'confirmed-B', 'pid': 2412, 'attachments': {'A': {'attachment': 1, 'label': 'A', 'epoch': 2, 'isolate': 'isolates/4511348909177755'}, 'B': {'isolate': 'isolates/2179540195467707', 'epoch': 3, 'attachment': 1, 'label': 'B'}}}
+native_connections=1 instance=6b1faa2ab79b4ee489c96a3411884a7d generation=1 disconnected before host exit pid=2412
+registrar_sha256=12e1d25d03f529efea521136e70492c399436103ee8b8a4178ad169980ca8d17 executable_sha256=e032bd0d158286e73f5d5db826a218ee57f73753ce051fc88615294ff6ea8156 host_exit=0
+shared-engine passed; native instance offline; loopback servers closed
+removing owned temporary host /var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-r4fmll6k
+```

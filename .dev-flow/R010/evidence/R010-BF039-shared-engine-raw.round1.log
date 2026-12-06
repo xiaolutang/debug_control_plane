@@ -1,0 +1,113 @@
+scenario=shared-engine host=macOS-15.6.1-arm64-arm-64bit-Mach-O target=macos/arm64 tmp=/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-r4fmll6k
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', '--version')
+Flutter 3.44.4 • channel stable • https://github.com/flutter/flutter.git
+Framework • revision ad70ec4617 (5 months ago) • 2026-06-24 11:07:06 -0700
+Engine • hash 700aebeca4c0e610f109a3979ee3e71b69d666bc (revision a10d8ac38d) (5 months ago) • 2026-06-23 23:09:55.000Z
+Tools • Dart 3.12.2 • DevTools 2.57.0
+owned group 1602 exit=0
+command=('xcodebuild', '-version')
+Xcode 26.3
+Build version 17C529
+owned group 1632 exit=0
+command=('xcrun', '--sdk', 'macosx', '--show-sdk-version')
+26.2
+owned group 1634 exit=0
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', 'create', '--platforms=macos', '--no-pub', '/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-r4fmll6k/r010_host')
+Creating project ../../../../../../../var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-r4fmll6k/r010_host...
+Wrote 39 files.
+
+All done!
+You can find general documentation for Flutter at: https://docs.flutter.dev/
+Detailed API documentation is available at: https://api.flutter.dev/
+If you prefer video documentation, consider: https://www.youtube.com/c/flutterdev
+
+In order to run your application, type:
+
+  $ cd ../../../../../../../var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-r4fmll6k/r010_host
+  $ flutter run
+
+Your application code is in ../../../../../../../var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-r4fmll6k/r010_host/lib/main.dart.
+
+owned group 1636 exit=0
+compiled_host_source=fe065d6ef2ec587432c42169bf1290d27ada61d4d65057275593ebfc0baba6a5 BF037_state_machine=eed2a91d10d8ce4caba449ad053cccfc2da62da1d32a4a991006409e9cec63bc
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', 'pub', 'get', '--offline')
+Resolving dependencies...
+Downloading packages...
++ async 2.13.1
++ boolean_selector 2.1.2
+* characters 1.4.1 (was 1.4.1) (from direct dependency to transitive dependency)
++ clock 1.1.2
+* collection 1.19.1 (was 1.19.1) (from direct dependency to transitive dependency)
+! debug_control_plane 0.5.3 from path /Users/tangxiaolu/project/debug_control_plane/dart (overridden)
++ fake_async 1.3.3
++ file 7.0.1
++ flutter 0.0.0 from sdk flutter
++ flutter_debug_control_plane 0.5.3 from path /Users/tangxiaolu/project/debug_control_plane/flutter_debug_control_plane
++ flutter_driver 0.0.0 from sdk flutter
++ flutter_test 0.0.0 from sdk flutter
++ fuchsia_remote_debug_protocol 0.0.0 from sdk flutter
++ integration_test 0.0.0 from sdk flutter
++ leak_tracker 11.0.2
++ leak_tracker_flutter_testing 3.0.10
++ leak_tracker_testing 3.0.2
++ matcher 0.12.19 (0.12.20 available)
+* material_color_utilities 0.13.0 (was 0.13.0) (from direct dependency to transitive dependency)
+* meta 1.18.0 (was 1.18.0) (from direct dependency to transitive dependency) (1.19.0 available)
++ path 1.9.1
++ platform 3.2.0
++ process 5.0.6
++ sky_engine 0.0.0 from sdk flutter
++ source_span 1.10.2
++ stack_trace 1.12.1 (1.12.2 available)
++ stream_channel 2.1.4
++ string_scanner 1.4.1
++ sync_http 0.3.1
++ term_glyph 1.2.2
++ test_api 0.7.11 (0.7.15 available)
+* vector_math 2.2.0 (was 2.2.0) (from direct dependency to transitive dependency)
++ vm_service 15.4.0
++ web 1.1.1
++ webdriver 3.2.0
+Changed 34 dependencies!
+4 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+owned group 1668 exit=0
+plugin=/Users/tangxiaolu/project/debug_control_plane/flutter_debug_control_plane host_sha256=13b8ea5ff54c9e42fbb328eaade1598956f5c60ee5bb258532c72264a2a799b3 native_sha256=9189813bc3924c029fba93741b9968ed6eece1cd2bebd63416e937d42a7de12d
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', 'build', 'macos', '--debug', '--no-pub', '--dart-define=R010_HUB_PORT=55917', '--dart-define=R010_CONTROL_PORT=55918', '--target=integration_test/shared_engine_hub_test.dart')
+The following plugins do not support Swift Package Manager for macos:
+  - flutter_debug_control_plane
+This will become an error in a future version of Flutter. Please contact the plugin maintainers to request Swift Package Manager adoption.
+Running pod install...                                             528ms
+Building macOS application...                                   
+ld: warning: search path '/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.ghCNtD/Metal.xctoolchain/usr/lib/swift/macosx' not found
+ld: warning: search path '/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.ghCNtD/Metal.xctoolchain/usr/lib/swift/macosx' not found
+ld: warning: search path '/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.ghCNtD/Metal.xctoolchain/usr/lib/swift/macosx' not found
+ld: warning: search path '/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.ghCNtD/Metal.xctoolchain/usr/lib/swift/macosx' not found
+warning: Run script build phase 'Run Script' will be run during every build because it does not specify any outputs. To address this issue, either add output dependencies to the script phase, or configure it to run in every build by unchecking "Based on dependency analysis" in the script phase. (in target 'Flutter Assemble' from project 'Runner')
+✓ Built build/macos/Build/Products/Debug/r010_host.app
+owned group 1727 exit=0
+executable=/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-r4fmll6k/r010_host/build/macos/Build/Products/Debug/r010_host.app/Contents/MacOS/r010_host
+2026-12-06 09:32:13.679 r010_host[2412:174948263] Running with merged UI and platform thread. Experimental.
+flutter: The Dart VM service is listening on http://127.0.0.1:56174/UOI6puinoRE=/
+2026-12-06 09:32:13.968 r010_host[2412:174948263] Running with merged UI and platform thread. Experimental.
+native_connection=544181f1-6df7-456d-ac0e-9030eb2d95ed ordinal=1
+2026-12-06 09:32:14.102 r010_host[2412:174948263] shared-engine pid=2412 attachment=A/1 epoch=2 isolate=isolates/4511348909177755 stage=registered
+2026-12-06 09:32:14.114 r010_host[2412:174948263] Running with merged UI and platform thread. Experimental.
+2026-12-06 09:32:14.239 r010_host[2412:174948263] shared-engine pid=2412 attachment=B/1 epoch=3 isolate=isolates/2179540195467707 stage=registered
+host observation {'stage': 'registered', 'pid': 2412, 'attachments': {'A': {'attachment': 1, 'label': 'A', 'epoch': 2, 'isolate': 'isolates/4511348909177755'}, 'B': {'isolate': 'isolates/2179540195467707', 'epoch': 3, 'attachment': 1, 'label': 'B'}}}
+selector={'X-DCP-Capability-Id': 'r010.echo.A', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '1'} ticket=c3328fca42774e60b873badd55e941d1 response={'requestId': '4', 'status': 200, 'hubProtocol': 2, 'instanceId': '6b1faa2ab79b4ee489c96a3411884a7d', 'generation': 1, 'body': {'ticket': 'c3328fca42774e60b873badd55e941d1', 'engine': 'A', 'epoch': 2}, 'type': 'response'}
+selector={'X-DCP-Capability-Id': 'r010.echo.B', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '2'} ticket=89f740e67abc48298461c5fdc5a54e7c response={'requestId': '5', 'status': 200, 'hubProtocol': 2, 'instanceId': '6b1faa2ab79b4ee489c96a3411884a7d', 'generation': 1, 'body': {'ticket': '89f740e67abc48298461c5fdc5a54e7c', 'engine': 'B', 'epoch': 3}, 'type': 'response'}
+2026-12-06 09:32:14.260 r010_host[2412:174948263] shared-engine pid=2412 attachment=A/1 epoch=2 isolate=isolates/4511348909177755 stage=beginDetach
+flutter: VM IsolateExit observed by surviving test isolate: {attachment: 1, label: A, epoch: 2, isolate: isolates/4511348909177755} pid=2412
+2026-12-06 09:32:14.263 r010_host[2412:174948263] shared-engine pid=2412 attachment=A/1 epoch=2 isolate=isolates/4511348909177755 stage=confirmed
+host observation {'stage': 'confirmed-A', 'pid': 2412, 'attachments': {'A': {'attachment': 1, 'label': 'A', 'epoch': 2, 'isolate': 'isolates/4511348909177755'}, 'B': {'isolate': 'isolates/2179540195467707', 'epoch': 3, 'attachment': 1, 'label': 'B'}}}
+selector={'X-DCP-Capability-Id': 'r010.echo.A', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '1'} ticket=21f2f5939d5d42059d18257b3988457e response={'type': 'response', 'status': 409, 'instanceId': '6b1faa2ab79b4ee489c96a3411884a7d', 'generation': 1, 'requestId': '7', 'hubProtocol': 2, 'body': {'code': 'capability_scope_expired', 'ok': False, 'message': 'Capability scope mirror expired. Refresh /hello before invoking tools.'}}
+selector={'X-DCP-Capability-Id': 'r010.echo.B', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '2'} ticket=5ea1dc1231e54f4b88acb4224b7671af response={'instanceId': '6b1faa2ab79b4ee489c96a3411884a7d', 'hubProtocol': 2, 'generation': 1, 'body': {'epoch': 3, 'ticket': '5ea1dc1231e54f4b88acb4224b7671af', 'engine': 'B'}, 'status': 200, 'type': 'response', 'requestId': '8'}
+2026-12-06 09:32:14.266 r010_host[2412:174948263] shared-engine pid=2412 attachment=B/1 epoch=3 isolate=isolates/2179540195467707 stage=beginDetach
+flutter: VM IsolateExit observed by surviving test isolate: {isolate: isolates/2179540195467707, epoch: 3, attachment: 1, label: B} pid=2412
+2026-12-06 09:32:14.268 r010_host[2412:174948263] shared-engine pid=2412 attachment=B/1 epoch=3 isolate=isolates/2179540195467707 stage=confirmed
+host observation {'stage': 'confirmed-B', 'pid': 2412, 'attachments': {'A': {'attachment': 1, 'label': 'A', 'epoch': 2, 'isolate': 'isolates/4511348909177755'}, 'B': {'isolate': 'isolates/2179540195467707', 'epoch': 3, 'attachment': 1, 'label': 'B'}}}
+native_connections=1 instance=6b1faa2ab79b4ee489c96a3411884a7d generation=1 disconnected before host exit pid=2412
+registrar_sha256=12e1d25d03f529efea521136e70492c399436103ee8b8a4178ad169980ca8d17 executable_sha256=e032bd0d158286e73f5d5db826a218ee57f73753ce051fc88615294ff6ea8156 host_exit=0
+shared-engine passed; native instance offline; loopback servers closed
+removing owned temporary host /var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-r4fmll6k
