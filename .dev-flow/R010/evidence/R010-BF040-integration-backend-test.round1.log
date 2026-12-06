@@ -1,0 +1,88 @@
+---
+type: test-log
+task_id: R010-BF040
+layer: integration
+domain: backend
+run_at: 2026-12-06T15:36:39Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R010-BF040 (integration.backend)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.integration.backend
+
+## Test Command Source
+- path: .dev-flow/R010/test-overrides/R010-BF040/integration-backend.sh
+- command: bash .dev-flow/R010/test-overrides/R010-BF040/integration-backend.sh
+
+## Setup
+- command: python -m pip install -e './python[test]'
+- exit: 0
+
+## Test
+- command: bash .dev-flow/R010/test-overrides/R010-BF040/integration-backend.sh
+- exit: 0
+- passed: 2
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', 'build', 'ios', '--simulator', '--debug', '--no-pub', '--dart-define=R010_HUB_PORT=50739', '--dart-define=R010_CONTROL_PORT=50740', '--target=integration_test/shared_engine_hub_test.dart')
+Building dev.r010.run48978ede661f4601ad098caf32477f3a.r010Host for simulator (ios)...
+The following plugins do not support Swift Package Manager for ios:
+  - flutter_debug_control_plane
+This will become an error in a future version of Flutter. Please contact the plugin maintainers to request Swift Package Manager adoption.
+Warning: Missing build name (CFBundleShortVersionString).
+Warning: Missing build number (CFBundleVersion).
+Action Required: You must set a build name and number in the pubspec.yaml file version field before submitting to the App Store.
+Running pod install...                                             726ms
+Running Xcode build...                                          
+Xcode build done.                                           23.0s
+✓ Built build/ios/iphonesimulator/Runner.app
+owned group 55134 exit=0
+simctl=('install', '97F124A7-7AB7-453D-AA8B-CDB141D9BFC8', '/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-8dm1phm1/r010_host/build/ios/iphonesimulator/Runner.app')
+command=('xcrun', 'simctl', 'launch', '--console', '97F124A7-7AB7-453D-AA8B-CDB141D9BFC8', 'dev.r010.run48978ede661f4601ad098caf32477f3a.r010Host')
+2026-12-06 23:38:38.649 Runner[56406:176984212] Warning: Unable to create restoration in progress marker file
+2026-12-06 23:38:39.326 Runner[56406:176984212] shared-engine pid=56406 attachment=A/1 epoch=2 isolate=isolates/8902906377931295 stage=registered
+native_connection=62552d1e-86cf-4e71-970b-da0a8cce6222 ordinal=1
+2026-12-06 23:38:39.509 Runner[56406:176984212] shared-engine pid=56406 attachment=B/1 epoch=3 isolate=isolates/1135583990800591 stage=registered
+simctl=('spawn', '97F124A7-7AB7-453D-AA8B-CDB141D9BFC8', 'launchctl', 'list')
+simulator launch job=56406	0	UIKitApplication:dev.r010.run48978ede661f4601ad098caf32477f3a.r010Host[9157][rb-legacy] simctl_pid=56402
+host observation {'stage': 'registered', 'pid': 56406, 'attachments': {'A': {'attachment': 1, 'label': 'A', 'isolate': 'isolates/8902906377931295', 'epoch': 2}, 'B': {'epoch': 3, 'label': 'B', 'isolate': 'isolates/1135583990800591', 'attachment': 1}}}
+selector={'X-DCP-Capability-Id': 'r010.echo.A', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '1'} ticket=dcb3d123019f4bdea7cd67d2dc531e6e response={'type': 'response', 'body': {'ticket': 'dcb3d123019f4bdea7cd67d2dc531e6e', 'engine': 'A', 'epoch': 2}, 'requestId': '4', 'instanceId': '208f06e939b94850b72ff34fa6619f7a', 'generation': 1, 'hubProtocol': 2, 'status': 200}
+selector={'X-DCP-Capability-Id': 'r010.echo.B', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '2'} ticket=560895f6e7ae43fda83882258aab25d1 response={'requestId': '5', 'generation': 1, 'hubProtocol': 2, 'body': {'epoch': 3, 'engine': 'B', 'ticket': '560895f6e7ae43fda83882258aab25d1'}, 'status': 200, 'type': 'response', 'instanceId': '208f06e939b94850b72ff34fa6619f7a'}
+2026-12-06 23:38:39.819 Runner[56406:176984212] shared-engine pid=56406 attachment=A/1 epoch=2 isolate=isolates/8902906377931295 stage=beginDetach
+2026-12-06 23:38:40.125 Runner[56406:176984212] shared-engine pid=56406 attachment=A/2 epoch=4 isolate=isolates/7817488522101307 stage=registered
+2026-12-06 23:38:40.130 Runner[56406:176984212] shared-engine pid=56406 attachment=A/1 epoch=2 isolate=isolates/8902906377931295 stage=confirmed
+host observation {'stage': 'confirmed-A', 'pid': 56406, 'attachments': {'A': {'attachment': 1, 'label': 'A', 'isolate': 'isolates/8902906377931295', 'epoch': 2}, 'B': {'epoch': 3, 'label': 'B', 'isolate': 'isolates/1135583990800591', 'attachment': 1}, 'A2': {'label': 'A', 'epoch': 4, 'attachment': 2, 'isolate': 'isolates/7817488522101307'}}}
+selector={'X-DCP-Capability-Id': 'r010.echo.A', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '1'} ticket=a45afd65f6c040dc85317f8abaaeeb57 response={'status': 409, 'instanceId': '208f06e939b94850b72ff34fa6619f7a', 'requestId': '8', 'type': 'response', 'body': {'ok': False, 'message': 'Capability scope mirror expired. Refresh /hello before invoking tools.', 'code': 'capability_scope_expired'}, 'hubProtocol': 2, 'generation': 1}
+selector={'X-DCP-Capability-Id': 'r010.echo.B', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '2'} ticket=d12a2c518a9c47a5a3f68ec72b1cced3 response={'instanceId': '208f06e939b94850b72ff34fa6619f7a', 'status': 200, 'body': {'ticket': 'd12a2c518a9c47a5a3f68ec72b1cced3', 'epoch': 3, 'engine': 'B'}, 'hubProtocol': 2, 'type': 'response', 'requestId': '9', 'generation': 1}
+selector={'X-DCP-Capability-Id': 'r010.echo.A', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '4'} ticket=e502e6aa0f33409d900727c5fe151138 response={'instanceId': '208f06e939b94850b72ff34fa6619f7a', 'status': 200, 'body': {'ticket': 'e502e6aa0f33409d900727c5fe151138', 'epoch': 4, 'engine': 'A'}, 'hubProtocol': 2, 'type': 'response', 'requestId': '11', 'generation': 1}
+2026-12-06 23:38:40.139 Runner[56406:176984212] shared-engine pid=56406 attachment=A/2 epoch=4 isolate=isolates/7817488522101307 stage=beginDetach
+2026-12-06 23:38:40.174 Runner[56406:176984212] shared-engine pid=56406 attachment=A/2 epoch=4 isolate=isolates/7817488522101307 stage=confirmed
+host observation {'stage': 'confirmed-A2', 'pid': 56406, 'attachments': {'A': {'attachment': 1, 'label': 'A', 'isolate': 'isolates/8902906377931295', 'epoch': 2}, 'B': {'epoch': 3, 'label': 'B', 'isolate': 'isolates/1135583990800591', 'attachment': 1}, 'A2': {'label': 'A', 'epoch': 4, 'attachment': 2, 'isolate': 'isolates/7817488522101307'}}}
+selector={'X-DCP-Capability-Id': 'r010.echo.A', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '4'} ticket=2e4f6dd5e345438d94b5a2347b43f897 response={'instanceId': '208f06e939b94850b72ff34fa6619f7a', 'requestId': '13', 'status': 409, 'type': 'response', 'hubProtocol': 2, 'generation': 1, 'body': {'ok': False, 'message': 'Capability scope mirror expired. Refresh /hello before invoking tools.', 'code': 'capability_scope_expired'}}
+selector={'X-DCP-Capability-Id': 'r010.echo.B', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '2'} ticket=823327ebebec4eea90bd63613bd9388c response={'type': 'response', 'requestId': '14', 'status': 200, 'instanceId': '208f06e939b94850b72ff34fa6619f7a', 'generation': 1, 'body': {'ticket': '823327ebebec4eea90bd63613bd9388c', 'engine': 'B', 'epoch': 3}, 'hubProtocol': 2}
+2026-12-06 23:38:40.177 Runner[56406:176984212] shared-engine pid=56406 attachment=B/1 epoch=3 isolate=isolates/1135583990800591 stage=beginDetach
+2026-12-06 23:38:40.355 Runner[56406:176984212] shared-engine pid=56406 attachment=B/1 epoch=3 isolate=isolates/1135583990800591 stage=confirmed
+host observation {'stage': 'confirmed-B', 'pid': 56406, 'attachments': {'A': {'attachment': 1, 'label': 'A', 'isolate': 'isolates/8902906377931295', 'epoch': 2}, 'B': {'epoch': 3, 'label': 'B', 'isolate': 'isolates/1135583990800591', 'attachment': 1}, 'A2': {'label': 'A', 'epoch': 4, 'attachment': 2, 'isolate': 'isolates/7817488522101307'}}}
+native_connections=1 instance=208f06e939b94850b72ff34fa6619f7a generation=1 disconnected before host exit pid=56406
+dev.r010.run48978ede661f4601ad098caf32477f3a.r010Host: 56406
+bundle=dev.r010.run48978ede661f4601ad098caf32477f3a.r010Host sdk=iphonesimulator26.2 target=97F124A7-7AB7-453D-AA8B-CDB141D9BFC8 executable=/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-8dm1phm1/r010_host/build/ios/iphonesimulator/Runner.app/Runner
+registrar_sha256=080a683f6d0d98c47d75da907ffcf20050d6b3271efe079a06c7c6518d435853 executable_sha256=cc928e2149197611e1a34edbf73cb2fa1cf2d3cdd6a983bb2f948bca649fed1b host_exit=0
+shared-engine passed; native instance offline; loopback servers closed
+owned group 56402 exit=0
+simctl=('listapps', '97F124A7-7AB7-453D-AA8B-CDB141D9BFC8')
+simctl=('uninstall', '97F124A7-7AB7-453D-AA8B-CDB141D9BFC8', 'dev.r010.run48978ede661f4601ad098caf32477f3a.r010Host')
+removing owned temporary host /var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-8dm1phm1
+simctl=('shutdown', '97F124A7-7AB7-453D-AA8B-CDB141D9BFC8')
+ios all: 2 passed
+```

@@ -1,0 +1,234 @@
+simctl=('list', 'devices', 'available', '-j')
+simulator=iPhone 17 Pro udid=97F124A7-7AB7-453D-AA8B-CDB141D9BFC8 runtime=com.apple.CoreSimulator.SimRuntime.iOS-26-3 initial_state=Shutdown
+simctl=('boot', '97F124A7-7AB7-453D-AA8B-CDB141D9BFC8')
+simctl=('bootstatus', '97F124A7-7AB7-453D-AA8B-CDB141D9BFC8', '-b')
+scenario=page host=macOS-15.6.1-arm64-arm-64bit-Mach-O target=ios/97F124A7-7AB7-453D-AA8B-CDB141D9BFC8 tmp=/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-page-bskm38tb
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', '--version')
+Flutter 3.44.4 • channel stable • https://github.com/flutter/flutter.git
+Framework • revision ad70ec4617 (6 months ago) • 2026-06-24 11:07:06 -0700
+Engine • hash 700aebeca4c0e610f109a3979ee3e71b69d666bc (revision a10d8ac38d) (5 months ago) • 2026-06-23 23:09:55.000Z
+Tools • Dart 3.12.2 • DevTools 2.57.0
+owned group 63490 exit=0
+command=('xcodebuild', '-version')
+Xcode 26.3
+Build version 17C529
+owned group 63531 exit=0
+command=('xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version')
+26.2
+owned group 63540 exit=0
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', 'create', '--platforms=ios', '--no-pub', '--org', 'dev.r010.run75a99e3f5d174d25af92512a27f6725d', '/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-page-bskm38tb/r010_host')
+Developer identity "Apple Development: tinglong yuan (GPTX9R7VCN)" selected for iOS code signing
+Creating project ../../../../../../../var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-page-bskm38tb/r010_host...
+Wrote 52 files.
+
+All done!
+You can find general documentation for Flutter at: https://docs.flutter.dev/
+Detailed API documentation is available at: https://api.flutter.dev/
+If you prefer video documentation, consider: https://www.youtube.com/c/flutterdev
+
+In order to run your application, type:
+
+  $ cd ../../../../../../../var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-page-bskm38tb/r010_host
+  $ flutter run
+
+Your application code is in ../../../../../../../var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-page-bskm38tb/r010_host/lib/main.dart.
+
+owned group 63546 exit=0
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', 'pub', 'get', '--offline')
+Resolving dependencies...
+Downloading packages...
++ async 2.13.1
++ boolean_selector 2.1.2
+* characters 1.4.1 (was 1.4.1) (from direct dependency to transitive dependency)
++ clock 1.1.2
+* collection 1.19.1 (was 1.19.1) (from direct dependency to transitive dependency)
+! debug_control_plane 0.5.3 from path /Users/tangxiaolu/project/debug_control_plane/dart (overridden)
++ fake_async 1.3.3
++ file 7.0.1
++ flutter 0.0.0 from sdk flutter
++ flutter_debug_control_plane 0.5.3 from path /Users/tangxiaolu/project/debug_control_plane/flutter_debug_control_plane
++ flutter_driver 0.0.0 from sdk flutter
++ flutter_test 0.0.0 from sdk flutter
++ fuchsia_remote_debug_protocol 0.0.0 from sdk flutter
++ integration_test 0.0.0 from sdk flutter
++ leak_tracker 11.0.2
++ leak_tracker_flutter_testing 3.0.10
++ leak_tracker_testing 3.0.2
++ matcher 0.12.19 (0.12.20 available)
+* material_color_utilities 0.13.0 (was 0.13.0) (from direct dependency to transitive dependency)
+* meta 1.18.0 (was 1.18.0) (from direct dependency to transitive dependency) (1.19.0 available)
++ path 1.9.1
++ platform 3.2.0
++ process 5.0.6
++ sky_engine 0.0.0 from sdk flutter
++ source_span 1.10.2
++ stack_trace 1.12.1 (1.12.2 available)
++ stream_channel 2.1.4
++ string_scanner 1.4.1
++ sync_http 0.3.1
++ term_glyph 1.2.2
++ test_api 0.7.11 (0.7.15 available)
+* vector_math 2.2.0 (was 2.2.0) (from direct dependency to transitive dependency)
++ vm_service 15.4.0
++ web 1.1.1
++ webdriver 3.2.0
+Changed 34 dependencies!
+4 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+owned group 63613 exit=0
+plugin=/Users/tangxiaolu/project/debug_control_plane/flutter_debug_control_plane host_sha256=a22555b494164e4569429d34701f4629429dcded3f650c5573115733cdf4df81 native_sha256=9189813bc3924c029fba93741b9968ed6eece1cd2bebd63416e937d42a7de12d
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', 'test', '--no-pub', '-d', '97F124A7-7AB7-453D-AA8B-CDB141D9BFC8', '--reporter=expanded', '--dart-define=R010_APPLE_TARGET=ios', '--dart-define=R010_HUB_PORT=56405', '--dart-define=R010_CONTROL_PORT=56406', 'integration_test/native_platform_hub_test.dart')
+00:00 +0: loading /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-page-bskm38tb/r010_host/integration_test/native_platform_hub_test.dart
+The following plugins do not support Swift Package Manager for ios:
+  - flutter_debug_control_plane
+This will become an error in a future version of Flutter. Please contact the plugin maintainers to request Swift Package Manager adoption.
+Warning: Missing build name (CFBundleShortVersionString).
+Warning: Missing build number (CFBundleVersion).
+Action Required: You must set a build name and number in the pubspec.yaml file version field before submitting to the App Store.
+Running pod install...                                             611ms
+Running Xcode build...                                          
+Xcode build done.                                           26.4s
+00:00 +0: page
+page runtime=ios pid=65511
+native_connection=2246541f-e05d-4c0d-a321-5a11e345b796 ordinal=1
+session=A selected=d6682337c0724ee3aa59c037eb6f55eb epoch=1
+session=B selected=d6682337c0724ee3aa59c037eb6f55eb epoch=1
+session=A revision=1 request=A-6bc588e05cce449fa8d995e2c1598948 response={'instance_id': 'd6682337c0724ee3aa59c037eb6f55eb', 'binding_epoch': 1, 'result': {'ticket': 'A-6bc588e05cce449fa8d995e2c1598948', 'page': 'fixture'}}
+session=B revision=1 request=B-1c96f3a8ae7a45c2a12ae6f23b9fc445 response={'instance_id': 'd6682337c0724ee3aa59c037eb6f55eb', 'binding_epoch': 1, 'result': {'ticket': 'B-1c96f3a8ae7a45c2a12ae6f23b9fc445', 'page': 'fixture'}}
+session=A exit notification; tools=['list_instances', 'select_instance', 'list_capabilities', 'invoke_command', 'read_resource', 'get_state', 'subscribe_events'] capabilities=[]
+session=B exit notification; tools=['list_instances', 'select_instance', 'list_capabilities', 'invoke_command', 'read_resource', 'get_state', 'subscribe_events'] capabilities=[]
+both MCP sessions released
+00:02 +1: (tearDownAll)
+00:03 +1: All tests passed!
+bundle=dev.r010.run75a99e3f5d174d25af92512a27f6725d.r010Host sdk=iphonesimulator26.2 target=97F124A7-7AB7-453D-AA8B-CDB141D9BFC8 executable=/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-page-bskm38tb/r010_host/build/ios/iphonesimulator/Runner.app/Runner
+registrar_sha256=080a683f6d0d98c47d75da907ffcf20050d6b3271efe079a06c7c6518d435853 executable_sha256=911e9c569242f3d37c3cfffad2bbe039bd589fed976c59f2dae89b99074afb93 host_exit=0
+page passed; native instance offline; loopback servers closed
+owned group 63683 exit=0
+simctl=('listapps', '97F124A7-7AB7-453D-AA8B-CDB141D9BFC8')
+removing owned temporary host /var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-page-bskm38tb
+scenario=shared-engine host=macOS-15.6.1-arm64-arm-64bit-Mach-O target=ios/97F124A7-7AB7-453D-AA8B-CDB141D9BFC8 tmp=/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-ssbp555o
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', '--version')
+Flutter 3.44.4 • channel stable • https://github.com/flutter/flutter.git
+Framework • revision ad70ec4617 (6 months ago) • 2026-06-24 11:07:06 -0700
+Engine • hash 700aebeca4c0e610f109a3979ee3e71b69d666bc (revision a10d8ac38d) (5 months ago) • 2026-06-23 23:09:55.000Z
+Tools • Dart 3.12.2 • DevTools 2.57.0
+owned group 65598 exit=0
+command=('xcodebuild', '-version')
+Xcode 26.3
+Build version 17C529
+owned group 65627 exit=0
+command=('xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version')
+26.2
+owned group 65630 exit=0
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', 'create', '--platforms=ios', '--no-pub', '--org', 'dev.r010.runf62d92dc79294de19c71f9be1c5115e8', '/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-ssbp555o/r010_host')
+Developer identity "Apple Development: tinglong yuan (GPTX9R7VCN)" selected for iOS code signing
+Creating project ../../../../../../../var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-ssbp555o/r010_host...
+Wrote 52 files.
+
+All done!
+You can find general documentation for Flutter at: https://docs.flutter.dev/
+Detailed API documentation is available at: https://api.flutter.dev/
+If you prefer video documentation, consider: https://www.youtube.com/c/flutterdev
+
+In order to run your application, type:
+
+  $ cd ../../../../../../../var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-ssbp555o/r010_host
+  $ flutter run
+
+Your application code is in ../../../../../../../var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-ssbp555o/r010_host/lib/main.dart.
+
+owned group 65632 exit=0
+compiled_host_source=822342bb90acedbbd6a19e4a60ffa908e1d9e02a98d9b451175a42a336bad1e1 state_machine=eed2a91d10d8ce4caba449ad053cccfc2da62da1d32a4a991006409e9cec63bc
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', 'pub', 'get', '--offline')
+Resolving dependencies...
+Downloading packages...
++ async 2.13.1
++ boolean_selector 2.1.2
+* characters 1.4.1 (was 1.4.1) (from direct dependency to transitive dependency)
++ clock 1.1.2
+* collection 1.19.1 (was 1.19.1) (from direct dependency to transitive dependency)
+! debug_control_plane 0.5.3 from path /Users/tangxiaolu/project/debug_control_plane/dart (overridden)
++ fake_async 1.3.3
++ file 7.0.1
++ flutter 0.0.0 from sdk flutter
++ flutter_debug_control_plane 0.5.3 from path /Users/tangxiaolu/project/debug_control_plane/flutter_debug_control_plane
++ flutter_driver 0.0.0 from sdk flutter
++ flutter_test 0.0.0 from sdk flutter
++ fuchsia_remote_debug_protocol 0.0.0 from sdk flutter
++ integration_test 0.0.0 from sdk flutter
++ leak_tracker 11.0.2
++ leak_tracker_flutter_testing 3.0.10
++ leak_tracker_testing 3.0.2
++ matcher 0.12.19 (0.12.20 available)
+* material_color_utilities 0.13.0 (was 0.13.0) (from direct dependency to transitive dependency)
+* meta 1.18.0 (was 1.18.0) (from direct dependency to transitive dependency) (1.19.0 available)
++ path 1.9.1
++ platform 3.2.0
++ process 5.0.6
++ sky_engine 0.0.0 from sdk flutter
++ source_span 1.10.2
++ stack_trace 1.12.1 (1.12.2 available)
++ stream_channel 2.1.4
++ string_scanner 1.4.1
++ sync_http 0.3.1
++ term_glyph 1.2.2
++ test_api 0.7.11 (0.7.15 available)
+* vector_math 2.2.0 (was 2.2.0) (from direct dependency to transitive dependency)
++ vm_service 15.4.0
++ web 1.1.1
++ webdriver 3.2.0
+Changed 34 dependencies!
+4 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+owned group 65686 exit=0
+plugin=/Users/tangxiaolu/project/debug_control_plane/flutter_debug_control_plane host_sha256=a22555b494164e4569429d34701f4629429dcded3f650c5573115733cdf4df81 native_sha256=9189813bc3924c029fba93741b9968ed6eece1cd2bebd63416e937d42a7de12d
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', 'build', 'ios', '--simulator', '--debug', '--no-pub', '--dart-define=R010_APPLE_TARGET=ios', '--dart-define=R010_HUB_PORT=57361', '--dart-define=R010_CONTROL_PORT=57362', '--target=integration_test/shared_engine_hub_test.dart')
+Building dev.r010.runf62d92dc79294de19c71f9be1c5115e8.r010Host for simulator (ios)...
+The following plugins do not support Swift Package Manager for ios:
+  - flutter_debug_control_plane
+This will become an error in a future version of Flutter. Please contact the plugin maintainers to request Swift Package Manager adoption.
+Warning: Missing build name (CFBundleShortVersionString).
+Warning: Missing build number (CFBundleVersion).
+Action Required: You must set a build name and number in the pubspec.yaml file version field before submitting to the App Store.
+Running pod install...                                             583ms
+Running Xcode build...                                          
+Xcode build done.                                           16.5s
+✓ Built build/ios/iphonesimulator/Runner.app
+owned group 65744 exit=0
+simctl=('install', '97F124A7-7AB7-453D-AA8B-CDB141D9BFC8', '/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-ssbp555o/r010_host/build/ios/iphonesimulator/Runner.app')
+command=('xcrun', 'simctl', 'launch', '--console', '97F124A7-7AB7-453D-AA8B-CDB141D9BFC8', 'dev.r010.runf62d92dc79294de19c71f9be1c5115e8.r010Host')
+2026-12-06 23:47:44.686 Runner[66557:177023419] Warning: Unable to create restoration in progress marker file
+native_connection=a19fe7d9-0d19-48e4-a7d0-a3cac7115e13 ordinal=1
+2026-12-06 23:47:45.338 Runner[66557:177023419] shared-engine pid=66557 attachment=A/1 epoch=2 isolate=isolates/2859692131156623 stage=registered
+2026-12-06 23:47:45.510 Runner[66557:177023419] shared-engine pid=66557 attachment=B/1 epoch=3 isolate=isolates/2702365213338343 stage=registered
+simctl=('spawn', '97F124A7-7AB7-453D-AA8B-CDB141D9BFC8', 'launchctl', 'list')
+simulator launch job=66557	0	UIKitApplication:dev.r010.runf62d92dc79294de19c71f9be1c5115e8.r010Host[c9ca][rb-legacy] simctl_pid=66549
+host observation {'stage': 'registered', 'pid': 66557, 'attachments': {'A': {'label': 'A', 'epoch': 2, 'attachment': 1, 'isolate': 'isolates/2859692131156623'}, 'B': {'attachment': 1, 'label': 'B', 'epoch': 3, 'isolate': 'isolates/2702365213338343'}}}
+selector={'X-DCP-Capability-Id': 'r010.echo.A', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '1'} ticket=439e5f668368466cb065c89c0ab3ec9d response={'type': 'response', 'hubProtocol': 2, 'generation': 1, 'status': 200, 'body': {'epoch': 2, 'engine': 'A', 'ticket': '439e5f668368466cb065c89c0ab3ec9d'}, 'requestId': '4', 'instanceId': 'e9a2fd10dff34687bfc6ffaec01e8906'}
+selector={'X-DCP-Capability-Id': 'r010.echo.B', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '2'} ticket=faeaca5368704fccb4461fe44e0ed080 response={'requestId': '5', 'type': 'response', 'hubProtocol': 2, 'generation': 1, 'body': {'ticket': 'faeaca5368704fccb4461fe44e0ed080', 'engine': 'B', 'epoch': 3}, 'status': 200, 'instanceId': 'e9a2fd10dff34687bfc6ffaec01e8906'}
+2026-12-06 23:47:45.827 Runner[66557:177023419] shared-engine pid=66557 attachment=A/1 epoch=2 isolate=isolates/2859692131156623 stage=beginDetach
+2026-12-06 23:47:46.138 Runner[66557:177023419] shared-engine pid=66557 attachment=A/2 epoch=4 isolate=isolates/8365774653637547 stage=registered
+2026-12-06 23:47:46.144 Runner[66557:177023419] shared-engine pid=66557 attachment=A/1 epoch=2 isolate=isolates/2859692131156623 stage=confirmed
+host observation {'stage': 'confirmed-A', 'pid': 66557, 'attachments': {'A': {'label': 'A', 'epoch': 2, 'attachment': 1, 'isolate': 'isolates/2859692131156623'}, 'B': {'attachment': 1, 'label': 'B', 'epoch': 3, 'isolate': 'isolates/2702365213338343'}, 'A2': {'epoch': 4, 'isolate': 'isolates/8365774653637547', 'attachment': 2, 'label': 'A'}}}
+selector={'X-DCP-Capability-Id': 'r010.echo.A', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '1'} ticket=5ba1ba2232ad45b8a49644e6bf59e310 response={'type': 'response', 'status': 409, 'hubProtocol': 2, 'requestId': '8', 'instanceId': 'e9a2fd10dff34687bfc6ffaec01e8906', 'generation': 1, 'body': {'message': 'Capability scope mirror expired. Refresh /hello before invoking tools.', 'ok': False, 'code': 'capability_scope_expired'}}
+selector={'X-DCP-Capability-Id': 'r010.echo.B', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '2'} ticket=e3fbe3817a8742cdaf2e82d84ae7c37a response={'hubProtocol': 2, 'requestId': '9', 'type': 'response', 'body': {'epoch': 3, 'engine': 'B', 'ticket': 'e3fbe3817a8742cdaf2e82d84ae7c37a'}, 'instanceId': 'e9a2fd10dff34687bfc6ffaec01e8906', 'generation': 1, 'status': 200}
+selector={'X-DCP-Capability-Id': 'r010.echo.A', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '4'} ticket=adb0dfc5534e454d8e9b612207786fdb response={'instanceId': 'e9a2fd10dff34687bfc6ffaec01e8906', 'status': 200, 'type': 'response', 'hubProtocol': 2, 'generation': 1, 'body': {'engine': 'A', 'ticket': 'adb0dfc5534e454d8e9b612207786fdb', 'epoch': 4}, 'requestId': '11'}
+2026-12-06 23:47:46.153 Runner[66557:177023419] shared-engine pid=66557 attachment=A/2 epoch=4 isolate=isolates/8365774653637547 stage=beginDetach
+2026-12-06 23:47:46.189 Runner[66557:177023419] shared-engine pid=66557 attachment=A/2 epoch=4 isolate=isolates/8365774653637547 stage=confirmed
+host observation {'stage': 'confirmed-A2', 'pid': 66557, 'attachments': {'A': {'label': 'A', 'epoch': 2, 'attachment': 1, 'isolate': 'isolates/2859692131156623'}, 'B': {'attachment': 1, 'label': 'B', 'epoch': 3, 'isolate': 'isolates/2702365213338343'}, 'A2': {'epoch': 4, 'isolate': 'isolates/8365774653637547', 'attachment': 2, 'label': 'A'}}}
+selector={'X-DCP-Capability-Id': 'r010.echo.A', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '4'} ticket=a4cdaaf133614a648bdffd2f06d1c97d response={'requestId': '13', 'hubProtocol': 2, 'type': 'response', 'generation': 1, 'body': {'ok': False, 'code': 'capability_scope_expired', 'message': 'Capability scope mirror expired. Refresh /hello before invoking tools.'}, 'status': 409, 'instanceId': 'e9a2fd10dff34687bfc6ffaec01e8906'}
+selector={'X-DCP-Capability-Id': 'r010.echo.B', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '2'} ticket=1ac7fc486a774f6ba77d8699edde8c33 response={'generation': 1, 'instanceId': 'e9a2fd10dff34687bfc6ffaec01e8906', 'hubProtocol': 2, 'status': 200, 'body': {'epoch': 3, 'engine': 'B', 'ticket': '1ac7fc486a774f6ba77d8699edde8c33'}, 'type': 'response', 'requestId': '14'}
+2026-12-06 23:47:46.193 Runner[66557:177023419] shared-engine pid=66557 attachment=B/1 epoch=3 isolate=isolates/2702365213338343 stage=beginDetach
+2026-12-06 23:47:46.368 Runner[66557:177023419] shared-engine pid=66557 attachment=B/1 epoch=3 isolate=isolates/2702365213338343 stage=confirmed
+host observation {'stage': 'confirmed-B', 'pid': 66557, 'attachments': {'A': {'label': 'A', 'epoch': 2, 'attachment': 1, 'isolate': 'isolates/2859692131156623'}, 'B': {'attachment': 1, 'label': 'B', 'epoch': 3, 'isolate': 'isolates/2702365213338343'}, 'A2': {'epoch': 4, 'isolate': 'isolates/8365774653637547', 'attachment': 2, 'label': 'A'}}}
+native_connections=1 instance=e9a2fd10dff34687bfc6ffaec01e8906 generation=1 disconnected before host exit pid=66557
+dev.r010.runf62d92dc79294de19c71f9be1c5115e8.r010Host: 66557
+bundle=dev.r010.runf62d92dc79294de19c71f9be1c5115e8.r010Host sdk=iphonesimulator26.2 target=97F124A7-7AB7-453D-AA8B-CDB141D9BFC8 executable=/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-ssbp555o/r010_host/build/ios/iphonesimulator/Runner.app/Runner
+registrar_sha256=080a683f6d0d98c47d75da907ffcf20050d6b3271efe079a06c7c6518d435853 executable_sha256=abeb7df207422853ff04cb2fa23e29bbc47c7804869f8e63ab15bfe4801cbcbb host_exit=0
+shared-engine passed; native instance offline; loopback servers closed
+owned group 66549 exit=0
+simctl=('listapps', '97F124A7-7AB7-453D-AA8B-CDB141D9BFC8')
+simctl=('uninstall', '97F124A7-7AB7-453D-AA8B-CDB141D9BFC8', 'dev.r010.runf62d92dc79294de19c71f9be1c5115e8.r010Host')
+removing owned temporary host /var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-ssbp555o
+simctl=('shutdown', '97F124A7-7AB7-453D-AA8B-CDB141D9BFC8')
+ios all: 2 passed

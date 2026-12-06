@@ -1,0 +1,232 @@
+scenario=page host=macOS-15.6.1-arm64-arm-64bit-Mach-O target=macos/arm64 tmp=/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-page-84v6358b
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', '--version')
+Flutter 3.44.4 • channel stable • https://github.com/flutter/flutter.git
+Framework • revision ad70ec4617 (6 months ago) • 2026-06-24 11:07:06 -0700
+Engine • hash 700aebeca4c0e610f109a3979ee3e71b69d666bc (revision a10d8ac38d) (5 months ago) • 2026-06-23 23:09:55.000Z
+Tools • Dart 3.12.2 • DevTools 2.57.0
+owned group 52168 exit=0
+command=('xcodebuild', '-version')
+Xcode 26.3
+Build version 17C529
+owned group 52493 exit=0
+command=('xcrun', '--sdk', 'macosx', '--show-sdk-version')
+26.2
+owned group 52502 exit=0
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', 'create', '--platforms=macos', '--no-pub', '/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-page-84v6358b/r010_host')
+Creating project ../../../../../../../var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-page-84v6358b/r010_host...
+Wrote 39 files.
+
+All done!
+You can find general documentation for Flutter at: https://docs.flutter.dev/
+Detailed API documentation is available at: https://api.flutter.dev/
+If you prefer video documentation, consider: https://www.youtube.com/c/flutterdev
+
+In order to run your application, type:
+
+  $ cd ../../../../../../../var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-page-84v6358b/r010_host
+  $ flutter run
+
+Your application code is in ../../../../../../../var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-page-84v6358b/r010_host/lib/main.dart.
+
+owned group 52504 exit=0
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', 'pub', 'get', '--offline')
+Resolving dependencies...
+Downloading packages...
++ async 2.13.1
++ boolean_selector 2.1.2
+* characters 1.4.1 (was 1.4.1) (from direct dependency to transitive dependency)
++ clock 1.1.2
+* collection 1.19.1 (was 1.19.1) (from direct dependency to transitive dependency)
+! debug_control_plane 0.5.3 from path /Users/tangxiaolu/project/debug_control_plane/dart (overridden)
++ fake_async 1.3.3
++ file 7.0.1
++ flutter 0.0.0 from sdk flutter
++ flutter_debug_control_plane 0.5.3 from path /Users/tangxiaolu/project/debug_control_plane/flutter_debug_control_plane
++ flutter_driver 0.0.0 from sdk flutter
++ flutter_test 0.0.0 from sdk flutter
++ fuchsia_remote_debug_protocol 0.0.0 from sdk flutter
++ integration_test 0.0.0 from sdk flutter
++ leak_tracker 11.0.2
++ leak_tracker_flutter_testing 3.0.10
++ leak_tracker_testing 3.0.2
++ matcher 0.12.19 (0.12.20 available)
+* material_color_utilities 0.13.0 (was 0.13.0) (from direct dependency to transitive dependency)
+* meta 1.18.0 (was 1.18.0) (from direct dependency to transitive dependency) (1.19.0 available)
++ path 1.9.1
++ platform 3.2.0
++ process 5.0.6
++ sky_engine 0.0.0 from sdk flutter
++ source_span 1.10.2
++ stack_trace 1.12.1 (1.12.2 available)
++ stream_channel 2.1.4
++ string_scanner 1.4.1
++ sync_http 0.3.1
++ term_glyph 1.2.2
++ test_api 0.7.11 (0.7.15 available)
+* vector_math 2.2.0 (was 2.2.0) (from direct dependency to transitive dependency)
++ vm_service 15.4.0
++ web 1.1.1
++ webdriver 3.2.0
+Changed 34 dependencies!
+4 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+owned group 52573 exit=0
+plugin=/Users/tangxiaolu/project/debug_control_plane/flutter_debug_control_plane host_sha256=d7e19f4983266162602f6caa88d76193a11bf4b76124379a316bbaa842f90574 native_sha256=9189813bc3924c029fba93741b9968ed6eece1cd2bebd63416e937d42a7de12d
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', 'test', '--no-pub', '-d', 'macos', '--reporter=expanded', '--dart-define=R010_HUB_PORT=49503', '--dart-define=R010_CONTROL_PORT=49504', 'integration_test/native_platform_hub_test.dart')
+00:00 +0: loading /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-page-84v6358b/r010_host/integration_test/native_platform_hub_test.dart
+The following plugins do not support Swift Package Manager for macos:
+  - flutter_debug_control_plane
+This will become an error in a future version of Flutter. Please contact the plugin maintainers to request Swift Package Manager adoption.
+Running pod install...                                             647ms
+Building macOS application...                                   
+ld: warning: search path '/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.ghCNtD/Metal.xctoolchain/usr/lib/swift/macosx' not found
+ld: warning: search path '/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.ghCNtD/Metal.xctoolchain/usr/lib/swift/macosx' not found
+ld: warning: search path '/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.ghCNtD/Metal.xctoolchain/usr/lib/swift/macosx' not found
+ld: warning: search path '/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.ghCNtD/Metal.xctoolchain/usr/lib/swift/macosx' not found
+warning: Run script build phase 'Run Script' will be run during every build because it does not specify any outputs. To address this issue, either add output dependencies to the script phase, or configure it to run in every build by unchecking "Based on dependency analysis" in the script phase. (in target 'Flutter Assemble' from project 'Runner')
+✓ Built build/macos/Build/Products/Debug/r010_host.app
+Failed to foreground app; open returned 1
+00:00 +0: page
+native_connection=a6e78c6c-32b7-425e-a4e6-7858f542d9bc ordinal=1
+session=A selected=5b692c8d655e49bbad89fcc97b10ff7e epoch=1
+session=B selected=5b692c8d655e49bbad89fcc97b10ff7e epoch=1
+session=B revision=1 request=B-85aa58fa012342c2b46fb93908332a56 response={'instance_id': '5b692c8d655e49bbad89fcc97b10ff7e', 'binding_epoch': 1, 'result': {'page': 'fixture', 'ticket': 'B-85aa58fa012342c2b46fb93908332a56'}}
+session=A revision=1 request=A-ba1fa2ac61524ae5af11beb4abec0069 response={'instance_id': '5b692c8d655e49bbad89fcc97b10ff7e', 'binding_epoch': 1, 'result': {'page': 'fixture', 'ticket': 'A-ba1fa2ac61524ae5af11beb4abec0069'}}
+session=A exit notification; tools=['list_instances', 'select_instance', 'list_capabilities', 'invoke_command', 'read_resource', 'get_state', 'subscribe_events'] capabilities=[]
+session=B exit notification; tools=['list_instances', 'select_instance', 'list_capabilities', 'invoke_command', 'read_resource', 'get_state', 'subscribe_events'] capabilities=[]
+both MCP sessions released
+00:02 +1: (tearDownAll)
+00:02 +1: All tests passed!
+registrar_sha256=12e1d25d03f529efea521136e70492c399436103ee8b8a4178ad169980ca8d17 executable_sha256=3a8769801faa2eee32e5cf6d3c37a06d6d30286d445f4978027931c9f149fa82 host_exit=0
+page passed; native instance offline; loopback servers closed
+owned group 52672 exit=0
+removing owned temporary host /var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-page-84v6358b
+scenario=shared-engine host=macOS-15.6.1-arm64-arm-64bit-Mach-O target=macos/arm64 tmp=/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-4m32ev93
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', '--version')
+Flutter 3.44.4 • channel stable • https://github.com/flutter/flutter.git
+Framework • revision ad70ec4617 (6 months ago) • 2026-06-24 11:07:06 -0700
+Engine • hash 700aebeca4c0e610f109a3979ee3e71b69d666bc (revision a10d8ac38d) (5 months ago) • 2026-06-23 23:09:55.000Z
+Tools • Dart 3.12.2 • DevTools 2.57.0
+owned group 54488 exit=0
+command=('xcodebuild', '-version')
+Xcode 26.3
+Build version 17C529
+owned group 54579 exit=0
+command=('xcrun', '--sdk', 'macosx', '--show-sdk-version')
+26.2
+owned group 54582 exit=0
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', 'create', '--platforms=macos', '--no-pub', '/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-4m32ev93/r010_host')
+Creating project ../../../../../../../var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-4m32ev93/r010_host...
+Wrote 39 files.
+
+All done!
+You can find general documentation for Flutter at: https://docs.flutter.dev/
+Detailed API documentation is available at: https://api.flutter.dev/
+If you prefer video documentation, consider: https://www.youtube.com/c/flutterdev
+
+In order to run your application, type:
+
+  $ cd ../../../../../../../var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-4m32ev93/r010_host
+  $ flutter run
+
+Your application code is in ../../../../../../../var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-4m32ev93/r010_host/lib/main.dart.
+
+owned group 54586 exit=0
+compiled_host_source=e3206e8d4df7e3e2a100d87db9b6f78d39eccacf23f690bfe5af12dc5bf044b0 state_machine=eed2a91d10d8ce4caba449ad053cccfc2da62da1d32a4a991006409e9cec63bc
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', 'pub', 'get', '--offline')
+Resolving dependencies...
+Downloading packages...
++ async 2.13.1
++ boolean_selector 2.1.2
+* characters 1.4.1 (was 1.4.1) (from direct dependency to transitive dependency)
++ clock 1.1.2
+* collection 1.19.1 (was 1.19.1) (from direct dependency to transitive dependency)
+! debug_control_plane 0.5.3 from path /Users/tangxiaolu/project/debug_control_plane/dart (overridden)
++ fake_async 1.3.3
++ file 7.0.1
++ flutter 0.0.0 from sdk flutter
++ flutter_debug_control_plane 0.5.3 from path /Users/tangxiaolu/project/debug_control_plane/flutter_debug_control_plane
++ flutter_driver 0.0.0 from sdk flutter
++ flutter_test 0.0.0 from sdk flutter
++ fuchsia_remote_debug_protocol 0.0.0 from sdk flutter
++ integration_test 0.0.0 from sdk flutter
++ leak_tracker 11.0.2
++ leak_tracker_flutter_testing 3.0.10
++ leak_tracker_testing 3.0.2
++ matcher 0.12.19 (0.12.20 available)
+* material_color_utilities 0.13.0 (was 0.13.0) (from direct dependency to transitive dependency)
+* meta 1.18.0 (was 1.18.0) (from direct dependency to transitive dependency) (1.19.0 available)
++ path 1.9.1
++ platform 3.2.0
++ process 5.0.6
++ sky_engine 0.0.0 from sdk flutter
++ source_span 1.10.2
++ stack_trace 1.12.1 (1.12.2 available)
++ stream_channel 2.1.4
++ string_scanner 1.4.1
++ sync_http 0.3.1
++ term_glyph 1.2.2
++ test_api 0.7.11 (0.7.15 available)
+* vector_math 2.2.0 (was 2.2.0) (from direct dependency to transitive dependency)
++ vm_service 15.4.0
++ web 1.1.1
++ webdriver 3.2.0
+Changed 34 dependencies!
+4 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+owned group 54624 exit=0
+plugin=/Users/tangxiaolu/project/debug_control_plane/flutter_debug_control_plane host_sha256=a22555b494164e4569429d34701f4629429dcded3f650c5573115733cdf4df81 native_sha256=9189813bc3924c029fba93741b9968ed6eece1cd2bebd63416e937d42a7de12d
+command=('/Users/tangxiaolu/fvm/versions/stable/bin/flutter', 'build', 'macos', '--debug', '--no-pub', '--dart-define=R010_HUB_PORT=50502', '--dart-define=R010_CONTROL_PORT=50503', '--target=integration_test/shared_engine_hub_test.dart')
+The following plugins do not support Swift Package Manager for macos:
+  - flutter_debug_control_plane
+This will become an error in a future version of Flutter. Please contact the plugin maintainers to request Swift Package Manager adoption.
+Running pod install...                                             823ms
+Building macOS application...                                   
+ld: warning: search path '/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.ghCNtD/Metal.xctoolchain/usr/lib/swift/macosx' not found
+ld: warning: search path '/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.ghCNtD/Metal.xctoolchain/usr/lib/swift/macosx' not found
+ld: warning: search path '/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.ghCNtD/Metal.xctoolchain/usr/lib/swift/macosx' not found
+ld: warning: search path '/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.ghCNtD/Metal.xctoolchain/usr/lib/swift/macosx' not found
+warning: Run script build phase 'Run Script' will be run during every build because it does not specify any outputs. To address this issue, either add output dependencies to the script phase, or configure it to run in every build by unchecking "Based on dependency analysis" in the script phase. (in target 'Flutter Assemble' from project 'Runner')
+✓ Built build/macos/Build/Products/Debug/r010_host.app
+owned group 54681 exit=0
+executable=/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-4m32ev93/r010_host/build/macos/Build/Products/Debug/r010_host.app/Contents/MacOS/r010_host
+2026-12-06 23:38:34.056 r010_host[56233:176982937] Running with merged UI and platform thread. Experimental.
+flutter: The Dart VM service is listening on http://127.0.0.1:51352/tfzyi-TDFG0=/
+flutter: shared-engine runtime=macos pid=56233
+2026-12-06 23:38:34.504 r010_host[56233:176982937] Running with merged UI and platform thread. Experimental.
+native_connection=4b0b21b5-e886-45f5-a8e9-06653f0ff202 ordinal=1
+2026-12-06 23:38:34.646 r010_host[56233:176982937] shared-engine pid=56233 attachment=A/1 epoch=2 isolate=isolates/8730286759212779 stage=registered
+2026-12-06 23:38:34.662 r010_host[56233:176982937] Running with merged UI and platform thread. Experimental.
+2026-12-06 23:38:34.797 r010_host[56233:176982937] shared-engine pid=56233 attachment=B/1 epoch=3 isolate=isolates/838456665287903 stage=registered
+host observation {'stage': 'registered', 'pid': 56233, 'attachments': {'A': {'isolate': 'isolates/8730286759212779', 'label': 'A', 'epoch': 2, 'attachment': 1}, 'B': {'isolate': 'isolates/838456665287903', 'attachment': 1, 'epoch': 3, 'label': 'B'}}}
+selector={'X-DCP-Capability-Id': 'r010.echo.A', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '1'} ticket=d0c66a7587e84041a39a0f5759167f19 response={'type': 'response', 'status': 200, 'body': {'ticket': 'd0c66a7587e84041a39a0f5759167f19', 'engine': 'A', 'epoch': 2}, 'generation': 1, 'requestId': '4', 'hubProtocol': 2, 'instanceId': 'b3e87bcc39504ddba6ff065e0b23ec4f'}
+selector={'X-DCP-Capability-Id': 'r010.echo.B', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '2'} ticket=5f119ec9265c486c958896d7e7c368dd response={'type': 'response', 'status': 200, 'body': {'ticket': '5f119ec9265c486c958896d7e7c368dd', 'engine': 'B', 'epoch': 3}, 'generation': 1, 'requestId': '5', 'hubProtocol': 2, 'instanceId': 'b3e87bcc39504ddba6ff065e0b23ec4f'}
+2026-12-06 23:38:34.819 r010_host[56233:176982937] shared-engine pid=56233 attachment=A/1 epoch=2 isolate=isolates/8730286759212779 stage=beginDetach
+flutter: VM event=IsolateExit isolate=isolates/8730286759212779
+flutter: VM IsolateExit observed by surviving test isolate: {isolate: isolates/8730286759212779, label: A, epoch: 2, attachment: 1} pid=56233
+2026-12-06 23:38:34.823 r010_host[56233:176982937] Running with merged UI and platform thread. Experimental.
+2026-12-06 23:38:34.948 r010_host[56233:176982937] shared-engine pid=56233 attachment=A/2 epoch=4 isolate=isolates/5852454945479775 stage=registered
+flutter: Rejected mixed exit proof: {label: A, attachment: 1, epoch: 4, isolate: isolates/5852454945479775}
+flutter: Rejected mixed exit proof: {isolate: isolates/8730286759212779, label: A, epoch: 2, attachment: 2}
+2026-12-06 23:38:34.954 r010_host[56233:176982937] shared-engine pid=56233 attachment=A/1 epoch=2 isolate=isolates/8730286759212779 stage=confirmed
+host observation {'stage': 'confirmed-A', 'pid': 56233, 'attachments': {'A': {'isolate': 'isolates/8730286759212779', 'label': 'A', 'epoch': 2, 'attachment': 1}, 'B': {'isolate': 'isolates/838456665287903', 'attachment': 1, 'epoch': 3, 'label': 'B'}, 'A2': {'label': 'A', 'attachment': 2, 'epoch': 4, 'isolate': 'isolates/5852454945479775'}}}
+selector={'X-DCP-Capability-Id': 'r010.echo.A', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '1'} ticket=9e00792c88124e01b007b59f9c855d1e response={'status': 409, 'type': 'response', 'hubProtocol': 2, 'generation': 1, 'body': {'message': 'Capability scope mirror expired. Refresh /hello before invoking tools.', 'code': 'capability_scope_expired', 'ok': False}, 'requestId': '8', 'instanceId': 'b3e87bcc39504ddba6ff065e0b23ec4f'}
+selector={'X-DCP-Capability-Id': 'r010.echo.B', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '2'} ticket=abf3a8b2b42f4213a2bcca8ad9f560b6 response={'generation': 1, 'status': 200, 'instanceId': 'b3e87bcc39504ddba6ff065e0b23ec4f', 'requestId': '9', 'hubProtocol': 2, 'type': 'response', 'body': {'engine': 'B', 'epoch': 3, 'ticket': 'abf3a8b2b42f4213a2bcca8ad9f560b6'}}
+selector={'X-DCP-Capability-Id': 'r010.echo.A', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '4'} ticket=f3002b1859a7445f8334acb6297a7b10 response={'generation': 1, 'status': 200, 'instanceId': 'b3e87bcc39504ddba6ff065e0b23ec4f', 'requestId': '11', 'hubProtocol': 2, 'type': 'response', 'body': {'engine': 'A', 'epoch': 4, 'ticket': 'f3002b1859a7445f8334acb6297a7b10'}}
+2026-12-06 23:38:34.965 r010_host[56233:176982937] shared-engine pid=56233 attachment=A/2 epoch=4 isolate=isolates/5852454945479775 stage=beginDetach
+flutter: VM event=IsolateExit isolate=isolates/5852454945479775
+flutter: VM IsolateExit observed by surviving test isolate: {label: A, attachment: 2, epoch: 4, isolate: isolates/5852454945479775} pid=56233
+2026-12-06 23:38:34.967 r010_host[56233:176982937] shared-engine pid=56233 attachment=A/2 epoch=4 isolate=isolates/5852454945479775 stage=confirmed
+host observation {'stage': 'confirmed-A2', 'pid': 56233, 'attachments': {'A': {'isolate': 'isolates/8730286759212779', 'label': 'A', 'epoch': 2, 'attachment': 1}, 'B': {'isolate': 'isolates/838456665287903', 'attachment': 1, 'epoch': 3, 'label': 'B'}, 'A2': {'label': 'A', 'attachment': 2, 'epoch': 4, 'isolate': 'isolates/5852454945479775'}}}
+selector={'X-DCP-Capability-Id': 'r010.echo.A', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '4'} ticket=75d42d52079b47dba14aaa106a605d53 response={'status': 409, 'hubProtocol': 2, 'body': {'code': 'capability_scope_expired', 'ok': False, 'message': 'Capability scope mirror expired. Refresh /hello before invoking tools.'}, 'requestId': '13', 'generation': 1, 'instanceId': 'b3e87bcc39504ddba6ff065e0b23ec4f', 'type': 'response'}
+selector={'X-DCP-Capability-Id': 'r010.echo.B', 'X-DCP-Capability-Scope': 'app', 'X-DCP-Scope-Revision': '2'} ticket=17a9ac8c206141a5a608faf159057c6c response={'hubProtocol': 2, 'requestId': '14', 'status': 200, 'body': {'ticket': '17a9ac8c206141a5a608faf159057c6c', 'epoch': 3, 'engine': 'B'}, 'type': 'response', 'generation': 1, 'instanceId': 'b3e87bcc39504ddba6ff065e0b23ec4f'}
+2026-12-06 23:38:34.969 r010_host[56233:176982937] shared-engine pid=56233 attachment=B/1 epoch=3 isolate=isolates/838456665287903 stage=beginDetach
+flutter: VM event=IsolateExit isolate=isolates/838456665287903
+flutter: VM IsolateExit observed by surviving test isolate: {isolate: isolates/838456665287903, attachment: 1, epoch: 3, label: B} pid=56233
+2026-12-06 23:38:34.972 r010_host[56233:176982937] shared-engine pid=56233 attachment=B/1 epoch=3 isolate=isolates/838456665287903 stage=confirmed
+host observation {'stage': 'confirmed-B', 'pid': 56233, 'attachments': {'A': {'isolate': 'isolates/8730286759212779', 'label': 'A', 'epoch': 2, 'attachment': 1}, 'B': {'isolate': 'isolates/838456665287903', 'attachment': 1, 'epoch': 3, 'label': 'B'}, 'A2': {'label': 'A', 'attachment': 2, 'epoch': 4, 'isolate': 'isolates/5852454945479775'}}}
+native_connections=1 instance=b3e87bcc39504ddba6ff065e0b23ec4f generation=1 disconnected before host exit pid=56233
+registrar_sha256=12e1d25d03f529efea521136e70492c399436103ee8b8a4178ad169980ca8d17 executable_sha256=daaacd40a78a874e3d08149474981d96eb106b5d370643405817c0efa1adbaab host_exit=0
+shared-engine passed; native instance offline; loopback servers closed
+removing owned temporary host /var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r010-shared-engine-4m32ev93
+macos all: 2 passed
