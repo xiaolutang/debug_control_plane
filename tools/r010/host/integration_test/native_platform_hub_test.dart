@@ -8,6 +8,7 @@ import 'package:r010_host/main.dart' as host;
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets('page', (tester) async {
+    host.verifyHostPlatform('page');
     const port = int.fromEnvironment('R010_CONTROL_PORT');
     final bridge = await host.startHost();
     addTearDown(() async {

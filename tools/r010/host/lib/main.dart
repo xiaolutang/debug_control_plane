@@ -1,5 +1,6 @@
 import 'dart:developer' as developer;
 import 'dart:isolate';
+import 'dart:io';
 
 import 'package:debug_control_plane/debug_control_plane.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +8,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_debug_control_plane/flutter_debug_control_plane.dart';
 
 const hubPort = int.fromEnvironment('R010_HUB_PORT');
+
+void verifyHostPlatform(String scenario) {
+  const expected = String.fromEnvironment('R010_APPLE_TARGET');
+  if (expected.isNotEmpty && Platform.operatingSystem != expected) {
+    throw StateError('Expected $expected, running on ${Platform.operatingSystem}');
+  }
+  print('$scenario runtime=${Platform.operatingSystem} pid=$pid');
+}
 
 class PageEcho implements Capability {
   PageEcho({this.engine, this.epoch});

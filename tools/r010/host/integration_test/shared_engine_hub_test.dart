@@ -17,6 +17,7 @@ Future<void> engineB() => host.runSharedEngine('B');
 
 Future<void> sharedEngineScenario() async {
   WidgetsFlutterBinding.ensureInitialized();
+  host.verifyHostPlatform('shared-engine');
   const channel = MethodChannel('r010/host');
   const port = int.fromEnvironment('R010_CONTROL_PORT');
   final socket = await WebSocket.connect('ws://127.0.0.1:$port/shared-engine');
@@ -28,7 +29,12 @@ Future<void> sharedEngineScenario() async {
   final exits = <String, Completer<void>>{};
   final subscription = service.onIsolateEvent.listen((event) {
     if (event.kind == EventKind.kIsolateExit) {
-      exits[event.isolate?.id]?.complete();
+      final id = event.isolate?.id;
+      final exit = exits[id];
+      if (exit != null && !exit.isCompleted) {
+        print('VM event=${event.kind} isolate=$id');
+        exit.complete();
+      }
     }
   });
   try {
