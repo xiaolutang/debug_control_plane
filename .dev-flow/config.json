@@ -1,7 +1,7 @@
 {
   "version": "3.0",
   "project": "debug_control_plane",
-  "active_rc": "R011",
+  "active_rc": "R010",
   "default_workflow": {
     "name": "xlfoundry",
     "mode": "user-invoked",
@@ -132,6 +132,13 @@
       "archive_dir": "R009",
       "total_tasks": 14,
       "completed_at": "2026-12-04T11:15:00+08:00"
+    },
+    {
+      "id": "R011",
+      "name": "ohos-native-hub",
+      "archive_dir": "R011",
+      "total_tasks": 3,
+      "completed_at": "2026-12-07T15:09:10+08:00"
     }
   ],
   "rc_queue": [
@@ -248,7 +255,7 @@
     {
       "id": "R010",
       "requirement_cycle": "R010",
-      "status": "planned",
+      "status": "active",
       "name": "native-hub-connection",
       "topic": "native-hub-connection",
       "analysis_topic": "native-hub-connection",
@@ -285,52 +292,6 @@
           "execution_id": "xlf-subagent:R010:plan-review:08",
           "degraded_review": false,
           "degraded_reason": null
-        }
-      }
-    },
-    {
-      "id": "R011",
-      "requirement_cycle": "R011",
-      "status": "active",
-      "name": "ohos-native-hub",
-      "topic": "ohos-native-hub",
-      "analysis_topic": "鸿蒙 Flutter 原生中心连接",
-      "depends_on": [
-        "R008",
-        "R009"
-      ],
-      "workflow": {
-        "mode": "user-invoked",
-        "evaluate_provider": "direct_subagent"
-      },
-      "source": {
-        "tasks": ".dev-flow/R011/ohos-native-hub-tasks.md",
-        "analysis_manifest": ".dev-flow/R011/analysis/manifest.json",
-        "analysis": [
-          ".dev-flow/R011/analysis/S01-native.md",
-          ".dev-flow/R011/analysis/S02-host.md",
-          ".dev-flow/R011/analysis/integration.md"
-        ],
-        "design": [
-          ".dev-flow/R011/analysis/ohos-native-hub-design.md"
-        ],
-        "test": [
-          ".dev-flow/R011/analysis/ohos-native-hub-test.md"
-        ]
-      },
-      "review_evidence": {
-        "type": "plan_review",
-        "verdict": "PASS",
-        "report_path": ".dev-flow/R011/analysis/reviews/plan-02-PASS.md",
-        "manifest_revision": 4,
-        "manifest_digest": "cb8701dab7a9bedff75f4a5d60cdcbe58b756b0136a64edae0bf8dce2229c219",
-        "tasks_digest": "f5f9d3997ed64af67b2d556042a4ccc6503b57e0adbeb0a2f81cad1900f77d8b",
-        "execution_evidence": {
-          "isolation": "independent_context",
-          "provider": "direct",
-          "subagent_role": "xlfoundry-plan-review",
-          "execution_id": "/root/ohos_plan_review:round-2",
-          "degraded_review": false
         }
       }
     }
@@ -403,11 +364,13 @@
         "status": "in-progress",
         "rc_ids": [
           "R008",
-          "R009"
+          "R009",
+          "R011"
         ],
         "completed_rcs": [
           "R008",
-          "R009"
+          "R009",
+          "R011"
         ],
         "released_at": null
       }

@@ -2,7 +2,7 @@
 
 ## 项目定位
 
-`debug_control_plane` 是多产品复用的调试控制平面基础设施，覆盖 Kotlin JVM core、Dart package、Flutter Android plugin，以及目标架构中的 Python 常驻中心与 MCP stdio 薄入口。
+`debug_control_plane` 是多产品复用的调试控制平面基础设施，覆盖 Kotlin JVM core、Dart package、Flutter Android 插件、鸿蒙 Flutter 原生中心插件，以及目标架构中的 Python 常驻中心与 MCP stdio 薄入口。
 
 ## 硬约束
 
@@ -18,7 +18,7 @@
 
 - `kotlin/`：纯 JVM debug plane core，负责 ControlPlane、Transport、Capability、HTTP/SSE、路由、事件总线。
 - `dart/`：Dart 侧 ControlPlane / Transport / Capability 抽象与 HTTP/SSE 实现。
-- `flutter_debug_control_plane/`：Android Flutter plugin，通过 MethodChannel 把 Dart capability 桥到 Kotlin core。
+- `flutter_debug_control_plane/`：Android Flutter 插件通过 MethodChannel 把 Dart capability 桥到 Kotlin core。鸿蒙实现在 `ohos/`，通过 MethodChannel 接入各引擎的 Dart 能力，使用进程共享的 ArkTS owner 维护原生中心 WebSocket。
 - `python/`：目标架构为常驻 hub 管理 App 连接、实例与会话路由，MCP stdio 薄入口连接中心；迁移期仍有设备发现、设备池及 HTTP adapter。
 - `ci/`：跨语言全量守卫、零业务依赖、协议版本和发布前置检查。
 
@@ -35,4 +35,4 @@
 - Dart：`cd dart && fvm flutter test`
 - Flutter plugin：`cd flutter_debug_control_plane && fvm flutter test`
 - Python：`cd python && ${PYTHON_BIN:-python3} -m pytest tests -q --no-header`
-
+- 鸿蒙 Flutter 原生中心、页面双会话和双引擎：`bash .dev-flow/R011/test-overrides/R011-BF003/integration-backend.sh`。需要 OHOS Flutter FVM 版本和在线 HDC 开发目标，环境配置见 [接入指南](../flutter_debug_control_plane/GETTING_STARTED.md)。

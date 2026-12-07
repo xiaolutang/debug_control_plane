@@ -11,6 +11,8 @@ flowchart TD
   PythonMcp[python mcp_plane] --> DeviceDiscovery[python device_discovery]
   PythonMcp --> Hub[python hub 中心]
   Hub <--> KotlinCore
+  FlutterPlugin --> OhosPlugin[OHOS ArkTS plugin]
+  OhosPlugin <--> Hub
   Hub <--> FlutterPlugin
   Hub --> Protocol
   Protocol[PROTOCOL.md + fixtures]
@@ -49,3 +51,4 @@ flowchart TD
 - R006：插件装配授权策略维度（授权=装配时决策非实现细节）——authPolicy 三值装配 API（default/auto/none）+ 宪法授权门分层修订（core 门不变量 / 宿主策略决策权缺省 secured）；两宿主行为完全同构（none 下 /hello 均无 authRequired）。
 - R008：中心 hub 基础设施（28 项 verified）——真实 WebSocket 中心 + MCP 会话绑定（binding_epoch 竞态防护/动态工具视图）+ 三端原生注册（Kotlin driver/Flutter plugin 双 flavor 宿主）+ 授权体系原子删除（BF015/BF019/BF021：R004-R006 的 token 持久化与 authPolicy 装配能力整体移除，过渡期保留通道常量并显式拒绝非空 authPolicy 为 unsupported_auth_policy）+ 跨栈真机 e2e 与全量 CI 纳入（ci-check-all 10 步形态 + 快照守卫）。
 - R009：动态页面能力（14 项 verified）——页面级动态 capability 协议 v2 全链（注册/合并窗口/epoch/重连全同步/静默丢失恢复）+ 中心动态工具视图 + 三端 SDK + 真实互通 e2e（19 子场景三形态）+ 四端覆盖率检具 + 12 步全量 CI 接入。
+- R011 `ohos-native-hub`。BF001 管理鸿蒙插件装配、引擎引用和中心连接，BF002 管理注册、状态、订阅及按引擎分发，BF003 在 arm64 鸿蒙模拟器上验证页面双会话和同进程双引擎。
