@@ -1,0 +1,88 @@
+---
+type: test-log
+task_id: R011-BF001
+layer: integration
+domain: backend
+run_at: 2026-12-07T03:01:03Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R011-BF001 (integration.backend)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.integration.backend
+
+## Test Command Source
+- path: .dev-flow/R011/test-overrides/R011-BF001/integration-backend.sh
+- command: bash .dev-flow/R011/test-overrides/R011-BF001/integration-backend.sh
+
+## Setup
+- command: python -m pip install -e './python[test]'
+- exit: 0
+
+## Test
+- command: bash .dev-flow/R011/test-overrides/R011-BF001/integration-backend.sh
+- exit: 0
+- passed: 8
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+> hvigor [32mBUILD SUCCESSFUL in 5 s 243 ms [39m
+
+29 tasks in total: 26 executed, 3 up-to-date
+Lcom.example.r011_connection/entry@flutter_debug_control_plane/ets/components/plugin/DebugControlPlaneFlutterPlugin;
+Lcom.example.r011_connection/entry@flutter_debug_control_plane/ets/components/plugin/HubOwner;
+host=/private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r011-bf001.nCbxB8s6/r011_connection/build/ohos/hap/entry-default-unsigned.hap registrant=/private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r011-bf001.nCbxB8s6/r011_connection/ohos/entry/src/main/ets/plugins/GeneratedPluginRegistrant.ets plugin=/private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r011-bf001.nCbxB8s6/flutter_debug_control_plane/ohos/build/default/outputs/default/flutter_debug_control_plane.har
+778d1b868a2d82359f2a94eee144654ec9215964c66118185980ddf5069b1798  /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r011-bf001.nCbxB8s6/r011_connection/build/ohos/hap/entry-default-unsigned.hap
+253a7e15dea8367c06c16873bbeef52684eab87d40eabc9f3572cd7bf2023197  /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r011-bf001.nCbxB8s6/flutter_debug_control_plane/ohos/build/default/outputs/default/flutter_debug_control_plane.har
+✔ passive attach, explicit v2 hello, independent engine leases and empty snapshot (1.6205ms)
+✔ recover and fence delayed callbacks even when center reuses generation (0.165417ms)
+✔ peer version rejection and wrong wire version terminate retry (0.103667ms)
+✔ bounded exponential backoff and handshake timeout (0.463ms)
+✔ reject malformed configuration, stale engine, invalid handshake and wrong instance (0.225125ms)
+✔ accept mapped IPv6 and reject malformed hosts before opening a socket (0.11ms)
+✔ duplicate welcome and unknown online frame both close the original socket (0.089875ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 107.548667
+ℹ start of coverage report
+ℹ ------------------------------------------------------------------------------------------
+ℹ file                                      | line % | branch % | funcs % | uncovered lines
+ℹ ------------------------------------------------------------------------------------------
+ℹ ..                                        |        |          |         | 
+ℹ  ..                                       |        |          |         | 
+ℹ   ..                                      |        |          |         | 
+ℹ    ..                                     |        |          |         | 
+ℹ     private                               |        |          |         | 
+ℹ      var                                  |        |          |         | 
+ℹ       folders                             |        |          |         | 
+ℹ        mm                                 |        |          |         | 
+ℹ         kbdfsc9d1kg9lhq1rjjqlcjc0000gn    |        |          |         | 
+ℹ          T                                |        |          |         | 
+ℹ           r011-bf001.nCbxB8s6             |        |          |         | 
+ℹ            HubOwner.mts                   | 100.00 |    98.02 |  100.00 | 
+ℹ ------------------------------------------------------------------------------------------
+ℹ all files                                 | 100.00 |    98.02 |  100.00 | 
+ℹ ------------------------------------------------------------------------------------------
+ℹ end of coverage report
+SF:../../../../private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r011-bf001.nCbxB8s6/HubOwner.mts
+LH:228
+LF:228
+SDK=/Users/tangxiaolu/fvm/versions/ohos/3.41.10-ohos-1.0.1; host=flutter build hap --debug --no-pub --no-codesign (exit 0); plugin=hvigorw assembleHar (exit 0)
+      flutterEngine.getPlugins()?.add(new DebugControlPlaneFlutterPlugin());
+HubOwner.ets verified against /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r011-bf001.nCbxB8s6/HubOwner.mts
+8 passed, 0 failed (1 SDK host/HAR assembly + 7 production lifecycle tests)
+```

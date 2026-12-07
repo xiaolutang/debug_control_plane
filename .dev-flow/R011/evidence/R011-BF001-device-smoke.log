@@ -1,0 +1,13 @@
+    8.6s
+✓ Built build/ohos/hap/entry-default-unsigned.hap.
+create reverse Forwardport result:OK
+
+OHOS online 6d3cf68ab68742f28406e33d121ebaf6 ('r011-arm64-smoke', 'r011.probe') 1
+snapshot 0
+OHOS explicit release observed
+release bundle [Info]App uninstall path: msg:uninstall bundle successfully.
+AppMod finish
+
+release reverse Remove forward ruler success, ruler:tcp:52227 tcp:52227
+
+1 passed
