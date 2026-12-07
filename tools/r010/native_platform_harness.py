@@ -119,7 +119,9 @@ async def fixture_echo(context, args):
     return response["body"]
 
 
-async def page_sessions(hub_port, socket):
+async def page_sessions(
+    hub_port, socket, *, device_id="r010-macos", app_id="r010.host", verify_stale=None
+):
     import anyio
     from mcp.client.session import ClientSession
     from mcp.client.stdio import StdioServerParameters, stdio_client
@@ -145,6 +147,13 @@ async def page_sessions(hub_port, socket):
     async def tool_map(client):
         return {tool.name: tool for tool in (await client.list_tools()).tools}
 
+    async def page_caps(client, epoch):
+        snapshot = await call(client, "list_capabilities", {"binding_epoch": epoch})
+        return [c for c in snapshot["capabilities"] if c["id"] == "r010.echo"]
+
+    concurrent_calls = asyncio.Barrier(2) if verify_stale else None
+    counts = []
+    selectors = []
     await stage("ready")
     async with AsyncExitStack() as sessions:
         clients = []
@@ -167,8 +176,8 @@ async def page_sessions(hub_port, socket):
                 matches = [
                     r
                     for r in rows
-                    if r["device_id"] == "r010-macos"
-                    and r["app_id"] == "r010.host"
+                    if r["device_id"] == device_id
+                    and r["app_id"] == app_id
                     and r["online"]
                 ]
                 if matches:
@@ -182,6 +191,8 @@ async def page_sessions(hub_port, socket):
             ]
             if "r010_echo" in await tool_map(client):
                 raise RuntimeError("page exposed before entry")
+            if verify_stale and await page_caps(client, epoch):
+                raise RuntimeError("page in capability snapshot before entry")
             print(f"session={label} selected={instance} epoch={epoch}", flush=True)
             clients.append((label, client, instance, epoch))
 
@@ -189,14 +200,27 @@ async def page_sessions(hub_port, socket):
             raise RuntimeError("sessions selected different instances")
         for _, client, _, _ in clients:
             client.changed.clear()
+        if verify_stale:
+            await socket.send("count")
+            baseline = int(await socket.recv())
         await socket.send("open")
         await stage("entered")
 
         async def check_echo(label, client, instance, epoch):
             await asyncio.wait_for(client.changed.wait(), 3)
             tool = (await tool_map(client))["r010_echo"]
+            if verify_stale:
+                (cap,) = await page_caps(client, epoch)
+                assert cap["pageId"] == "fixture" and cap["scope"] == "page", cap
+                selectors.append(cap)
+                print(
+                    f"session={label} entered notification tool={tool.name} snapshot={cap}",
+                    flush=True,
+                )
             revision = tool.inputSchema["properties"]["capability_revision"]["const"]
             ticket = f"{label}-{uuid.uuid4().hex}"
+            if concurrent_calls:
+                await concurrent_calls.wait()
             result = await call(
                 client,
                 tool.name,
@@ -211,6 +235,8 @@ async def page_sessions(hub_port, socket):
                 "binding_epoch": epoch,
                 "result": {"ticket": ticket, "page": "fixture"},
             }
+            if verify_stale:
+                counts.append(result["result"].pop("count"))
             if result != expected:
                 raise RuntimeError(
                     f"session {label} expected {expected}, received {result}"
@@ -224,6 +250,10 @@ async def page_sessions(hub_port, socket):
         async with anyio.create_task_group() as calls:
             for client_info in clients:
                 calls.start_soon(check_echo, *client_info)
+        if verify_stale:
+            await socket.send("count")
+            assert sorted(counts) == [baseline + 1, baseline + 2]
+            assert int(await socket.recv()) == baseline + 2
         await socket.send("close")
         await stage("exited")
         for label, client, _, epoch in clients:
@@ -236,6 +266,18 @@ async def page_sessions(hub_port, socket):
                 raise RuntimeError(f"session {label} retained the closed page")
             print(
                 f"session={label} exit notification; tools={list(tools)} capabilities={caps}",
+                flush=True,
+            )
+        if verify_stale:
+            assert selectors[0] == selectors[1]
+            await socket.send("count")
+            before = int(await socket.recv())
+            await verify_stale(instance, selectors[0])
+            await socket.send("count")
+            after = int(await socket.recv())
+            assert before == after == baseline + 2
+            print(
+                f"page counts before={baseline} replies={sorted(counts)} stale={before}->{after}",
                 flush=True,
             )
     print("both MCP sessions released", flush=True)

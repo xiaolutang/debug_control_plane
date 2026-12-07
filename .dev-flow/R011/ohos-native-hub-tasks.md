@@ -90,7 +90,7 @@ Mac 使用指定 FVM 构建独立鸿蒙宿主，HDC 在选定目标启动。插�
   ```
 - 改动理由/上下文: 注册表、页面调用与两阶段关闭。真实设备接入与行为在 BF003 统一核对。
 
-## R011-BF003：tools/r011/run_ohos.py — 设备宿主、双 MCP 与双引擎验收 `⬜ 待处理`
+## R011-BF003：tools/r011/run_ohos.py — 设备宿主、双 MCP 与双引擎验收 `✅ 已完成`
 - 文件: `tools/r011/run_ohos.py` + `tools/r011/host/lib/main.dart` + `tools/r011/host/SharedEngineRunner.ets` + `tools/r011/test_host.py` + `tools/r010/native_platform_harness.py` + `flutter_debug_control_plane/GETTING_STARTED.md` + `.dev-flow/R011/test-overrides/R011-BF003/integration-backend.sh`
 - 改动类型: 新建 / 修改
 - domain: integration
@@ -100,7 +100,7 @@ Mac 使用指定 FVM 构建独立鸿蒙宿主，HDC 在选定目标启动。插�
 - risk_tags: ["cross_stack","network"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF003", "BF001", "BF002"]
 - sourceSlices: ["S01-native", "S02-host"]
 - sourceDesigns: [".dev-flow/R011/analysis/ohos-native-hub-design.md"]
