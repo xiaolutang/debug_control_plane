@@ -1,0 +1,88 @@
+---
+type: test-log
+task_id: R011-BF002
+layer: integration
+domain: backend
+run_at: 2026-12-07T06:04:08Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R011-BF002 (integration.backend)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.integration.backend
+
+## Test Command Source
+- path: .dev-flow/R011/test-overrides/R011-BF002/integration-backend.sh
+- command: bash .dev-flow/R011/test-overrides/R011-BF002/integration-backend.sh
+
+## Setup
+- command: python -m pip install -e './python[test]'
+- exit: 0
+
+## Test
+- command: bash .dev-flow/R011/test-overrides/R011-BF002/integration-backend.sh
+- exit: 0
+- passed: 6
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+ℹ end of coverage report
+SF:../../../../private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r011-bf001.kZ2Zkmdb/HubOwner.mts
+LH:242
+LF:250
+SDK=/Users/tangxiaolu/fvm/versions/ohos/3.41.10-ohos-1.0.1; host=flutter build hap --debug --no-pub --no-codesign (exit 0); plugin=hvigorw assembleHar (exit 0)
+      flutterEngine.getPlugins()?.add(new DebugControlPlaneFlutterPlugin());
+HubOwner.ets verified against /private/var/folders/mm/kbdfsc9d1kg9lhq1rjjqlcjc0000gn/T/r011-bf001.kZ2Zkmdb/HubOwner.mts
+8 passed, 0 failed (1 SDK host/HAR assembly + 7 production lifecycle tests)
+✔ published app/page snapshot, reconcile, token and registration conflicts, declaration route index and channel maps (4.317708ms)
+✔ close hides admission immediately and waits for old lease, reentrant error, idempotent close and page reuse (0.969166ms)
+✔ connection replacement at identical generation fences replies and subscriptions, cleanup can retry (0.874208ms)
+✔ aggregate state and filtered subscriptions use current registrations, teardown rejects late state and token (0.658041ms)
+✔ revision exhaustion closes the actual connection and still permits local cleanup (0.226084ms)
+✔ a selector on GET /state invokes only the declared resource and fences expired and malformed selectors (0.913875ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 107.269666
+ℹ start of coverage report
+ℹ ------------------------------------------------------------------------------------------
+ℹ file                                      | line % | branch % | funcs % | uncovered lines
+ℹ ------------------------------------------------------------------------------------------
+ℹ ..                                        |        |          |         | 
+ℹ  ..                                       |        |          |         | 
+ℹ   ..                                      |        |          |         | 
+ℹ    ..                                     |        |          |         | 
+ℹ     private                               |        |          |         | 
+ℹ      var                                  |        |          |         | 
+ℹ       folders                             |        |          |         | 
+ℹ        mm                                 |        |          |         | 
+ℹ         kbdfsc9d1kg9lhq1rjjqlcjc0000gn    |        |          |         | 
+ℹ          T                                |        |          |         | 
+ℹ           r011-registry.qQYHQhs7          |        |          |         | 
+ℹ            HubDispatcher.mts              |  98.86 |    86.63 |   92.86 | 151-152 342-343
+ℹ            HubRegistry.mts                | 100.00 |    90.38 |   96.30 | 
+ℹ ------------------------------------------------------------------------------------------
+ℹ all files                                 |  99.26 |    88.04 |   94.20 | 
+ℹ ------------------------------------------------------------------------------------------
+ℹ end of coverage report
+SF:flutter_debug_control_plane/ohos/src/main/ets/components/plugin/HubDispatcher.ets
+LH:346
+LF:350
+SF:flutter_debug_control_plane/ohos/src/main/ets/components/plugin/HubRegistry.ets
+LH:189
+LF:189
+6 passed, 0 failed (production registry and dispatcher)
+```

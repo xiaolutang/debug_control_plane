@@ -1,0 +1,13 @@
+OHOS HDC development target 127.0.0.1:5555, debug HAP, independent device probe
+FVM ohos/3.41.10-ohos-1.0.1, build hap --debug --no-pub --no-codesign
+worker A {'pid': 11052, 'epoch': 2, 'isolate': 'isolates/1635073914175983'}
+worker B {'pid': 11052, 'epoch': 3, 'isolate': 'isolates/7920709009039099'}
+owner A stale False response {'type': 'response', 'requestId': '4', 'status': 200, 'body': {'engine': 'A', 'epoch': 2, 'ticket': 'fixed-A'}, 'instanceId': '956bac4c8c934ba68c20ce007016ccc9', 'generation': 1, 'hubProtocol': 2}
+owner B stale False response {'type': 'response', 'requestId': '5', 'status': 200, 'body': {'engine': 'B', 'epoch': 3, 'ticket': 'fixed-B'}, 'instanceId': '956bac4c8c934ba68c20ce007016ccc9', 'generation': 1, 'hubProtocol': 2}
+B after A exit {'engineEpoch': 3, 'operationId': '05e58f0529d3ae7fe75e8879e726286b', 'phase': 'online', 'generation': 1}
+owner A stale True response {'type': 'response', 'requestId': '7', 'status': 409, 'body': {'ok': False, 'code': 'capability_scope_expired', 'message': 'Refresh /hello before invoking tools.'}, 'instanceId': '956bac4c8c934ba68c20ce007016ccc9', 'generation': 1, 'hubProtocol': 2}
+owner B stale False response {'type': 'response', 'requestId': '8', 'status': 200, 'body': {'engine': 'B', 'epoch': 3, 'ticket': 'fixed-B'}, 'instanceId': '956bac4c8c934ba68c20ce007016ccc9', 'generation': 1, 'hubProtocol': 2}
+last native reference released before host exit
+release bundle [Info]App uninstall path: msg:uninstall bundle successfully.
+release reverse Remove forward ruler success, ruler:tcp:60915 tcp:60915
+1 passed
