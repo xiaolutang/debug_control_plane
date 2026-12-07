@@ -1,0 +1,88 @@
+---
+type: test-log
+task_id: R011-BF003
+layer: integration
+domain: backend
+run_at: 2026-12-07T06:55:52Z
+status: pass
+exit_code: 0
+deferred_reason: 
+---
+
+# Test Log: R011-BF003 (integration.backend)
+
+## Config Source
+- file: .dev-flow/config.json
+- path: project_capabilities.tests.integration.backend
+
+## Test Command Source
+- path: .dev-flow/R011/test-overrides/R011-BF003/integration-backend.sh
+- command: bash .dev-flow/R011/test-overrides/R011-BF003/integration-backend.sh
+
+## Setup
+- command: python -m pip install -e './python[test]'
+- exit: 0
+
+## Test
+- command: bash .dev-flow/R011/test-overrides/R011-BF003/integration-backend.sh
+- exit: 0
+- passed: 2
+- failed: 0
+
+## Teardown
+- command: （跳过）
+- exit: N/A
+
+## Raw Output (tail)
+```
+session=A selected=37a6c64e14c64abb91d502cfdd91ec2c epoch=1
+session=B selected=37a6c64e14c64abb91d502cfdd91ec2c epoch=1
+session=A entered notification tool=r010_echo snapshot={'id': 'r010.echo', 'scope': 'page', 'pageId': 'fixture', 'resources': [{'method': 'GET', 'path': ['echo', '{ticket}']}], 'commands': [], 'scopeRevision': 1}
+session=B entered notification tool=r010_echo snapshot={'id': 'r010.echo', 'scope': 'page', 'pageId': 'fixture', 'resources': [{'method': 'GET', 'path': ['echo', '{ticket}']}], 'commands': [], 'scopeRevision': 1}
+session=B revision=1 request=B-c0f24865b4374c669d28b52b959469c0 response={'instance_id': '37a6c64e14c64abb91d502cfdd91ec2c', 'binding_epoch': 1, 'result': {'page': 'fixture', 'ticket': 'B-c0f24865b4374c669d28b52b959469c0'}}
+session=A revision=1 request=A-84a0def8dc274951ad99fa178f440e95 response={'instance_id': '37a6c64e14c64abb91d502cfdd91ec2c', 'binding_epoch': 1, 'result': {'page': 'fixture', 'ticket': 'A-84a0def8dc274951ad99fa178f440e95'}}
+session=A exit notification; tools=['list_instances', 'select_instance', 'list_capabilities', 'invoke_command', 'read_resource', 'get_state', 'subscribe_events'] capabilities=[]
+session=B exit notification; tools=['list_instances', 'select_instance', 'list_capabilities', 'invoke_command', 'read_resource', 'get_state', 'subscribe_events'] capabilities=[]
+old page selector scopeRevision=1 status=410
+page counts before=0 replies=[1, 2] stale=2->2
+both MCP sessions released
+worker={'pid': 23900, 'epoch': 2, 'engine': 'A', 'isolate': 'isolates/7975406619332103'}
+worker={'pid': 23900, 'epoch': 3, 'engine': 'B', 'isolate': 'isolates/5962355115816591'}
+engine=A instance=37a6c64e14c64abb91d502cfdd91ec2c generation=2 response={'count': 1, 'engine': 'A', 'epoch': 2, 'ticket': '7a86cb39c9c6408dacbb816fc15af7e8'}
+engine=B instance=37a6c64e14c64abb91d502cfdd91ec2c generation=2 response={'count': 1, 'engine': 'B', 'epoch': 3, 'ticket': 'adae2226d7444650b0764f79bfc964ac'}
+engine=B instance=37a6c64e14c64abb91d502cfdd91ec2c generation=2 response={'count': 2, 'engine': 'B', 'epoch': 3, 'ticket': 'c2ce6029efcd4299ba178f8eadd364b0'}
+A released stale=409; B remained responsive; last engine released original connection while host alive
+removed package dev.r011.run3880575f76cc4c9e8de732f61bdbb1a6.r011_host
+removed reverse tcp:56677 -> tcp:56677
+removed reverse tcp:56676 -> tcp:56676
+cleanup verified against original target inventory
+device run=1 passed
+owned reverse tcp:56918 -> tcp:56918
+owned reverse tcp:56919 -> tcp:56919
+FVM=ohos/3.41.10-ohos-1.0.1 target=127.0.0.1:5555 bundle=dev.r011.runca0348a5e6f944958bc7f8e53673dc37.r011_host inputs_sha256=cca1668353b152af0e902378f122803dfe5a5ef40b67cca3440a4bfec4636a4b
+Hvigor assembleHap exit=0 HAP=entry-default-unsigned.hap sha256=47e132d1f37f3446f33329a35ae28c4d3cfb661956919fa158e6643504c93fa3 install=hdc unsigned debug
+HDC installation and launch passed
+session=A selected=a778a17e63e445fd99f1f156a6d5e72b epoch=1
+session=B selected=a778a17e63e445fd99f1f156a6d5e72b epoch=1
+session=B entered notification tool=r010_echo snapshot={'id': 'r010.echo', 'scope': 'page', 'pageId': 'fixture', 'resources': [{'method': 'GET', 'path': ['echo', '{ticket}']}], 'commands': [], 'scopeRevision': 1}
+session=A entered notification tool=r010_echo snapshot={'id': 'r010.echo', 'scope': 'page', 'pageId': 'fixture', 'resources': [{'method': 'GET', 'path': ['echo', '{ticket}']}], 'commands': [], 'scopeRevision': 1}
+session=A revision=1 request=A-857da085425d494986c730c3449b83ea response={'instance_id': 'a778a17e63e445fd99f1f156a6d5e72b', 'binding_epoch': 1, 'result': {'page': 'fixture', 'ticket': 'A-857da085425d494986c730c3449b83ea'}}
+session=B revision=1 request=B-c65603b933d449f285c603bce7838309 response={'instance_id': 'a778a17e63e445fd99f1f156a6d5e72b', 'binding_epoch': 1, 'result': {'page': 'fixture', 'ticket': 'B-c65603b933d449f285c603bce7838309'}}
+session=A exit notification; tools=['list_instances', 'select_instance', 'list_capabilities', 'invoke_command', 'read_resource', 'get_state', 'subscribe_events'] capabilities=[]
+session=B exit notification; tools=['list_instances', 'select_instance', 'list_capabilities', 'invoke_command', 'read_resource', 'get_state', 'subscribe_events'] capabilities=[]
+old page selector scopeRevision=1 status=410
+page counts before=0 replies=[1, 2] stale=2->2
+both MCP sessions released
+worker={'pid': 24517, 'epoch': 2, 'engine': 'A', 'isolate': 'isolates/4306541157420651'}
+worker={'pid': 24517, 'epoch': 3, 'engine': 'B', 'isolate': 'isolates/2610426516094527'}
+engine=A instance=a778a17e63e445fd99f1f156a6d5e72b generation=2 response={'count': 1, 'engine': 'A', 'epoch': 2, 'ticket': '2d05bb10b735472f90285e93c21e4600'}
+engine=B instance=a778a17e63e445fd99f1f156a6d5e72b generation=2 response={'count': 1, 'engine': 'B', 'epoch': 3, 'ticket': 'b7eecbba163d4fd3b90da8960ff7819b'}
+engine=B instance=a778a17e63e445fd99f1f156a6d5e72b generation=2 response={'count': 2, 'engine': 'B', 'epoch': 3, 'ticket': '91973f25cc974f7f82fe9132483dc3e2'}
+A released stale=409; B remained responsive; last engine released original connection while host alive
+removed package dev.r011.runca0348a5e6f944958bc7f8e53673dc37.r011_host
+removed reverse tcp:56919 -> tcp:56919
+removed reverse tcp:56918 -> tcp:56918
+cleanup verified against original target inventory
+device run=2 passed
+2 device runs passed elapsed=42.3s exit=0
+```

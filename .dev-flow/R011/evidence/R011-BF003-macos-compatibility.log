@@ -1,0 +1,15 @@
+owned group 65959 exit=0
+owned group 66046 exit=0
+owned group 66052 exit=0
+owned group 66053 exit=0
+owned group 66138 exit=0
+session=A selected=e24d9424257343549eb1699bdee98f01 epoch=1
+session=B selected=e24d9424257343549eb1699bdee98f01 epoch=1
+session=A revision=1 request=A-e5022c2cb4dd4cf581a1e7c8e8023396 response={'instance_id': 'e24d9424257343549eb1699bdee98f01', 'binding_epoch': 1, 'result': {'page': 'fixture', 'ticket': 'A-e5022c2cb4dd4cf581a1e7c8e8023396'}}
+session=B revision=1 request=B-b621b37c70844dd78acf4158e826e5be response={'instance_id': 'e24d9424257343549eb1699bdee98f01', 'binding_epoch': 1, 'result': {'page': 'fixture', 'ticket': 'B-b621b37c70844dd78acf4158e826e5be'}}
+session=A exit notification; tools=['list_instances', 'select_instance', 'list_capabilities', 'invoke_command', 'read_resource', 'get_state', 'subscribe_events'] capabilities=[]
+session=B exit notification; tools=['list_instances', 'select_instance', 'list_capabilities', 'invoke_command', 'read_resource', 'get_state', 'subscribe_events'] capabilities=[]
+both MCP sessions released
+registrar_sha256=12e1d25d03f529efea521136e70492c399436103ee8b8a4178ad169980ca8d17 executable_sha256=199ff05b4adf29047ad7056ee7d3b2d3ddb8f4c382673b399c6d945a32e02de5 host_exit=0
+page passed; native instance offline; loopback servers closed
+owned group 66223 exit=0
