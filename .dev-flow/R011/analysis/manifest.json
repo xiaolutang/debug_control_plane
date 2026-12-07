@@ -1,0 +1,144 @@
+{
+  "schema_version": "1.0",
+  "manifest_revision": 4,
+  "topic": "ohos-native-hub",
+  "requirement_cycle": "R011",
+  "analysis_protocol": "v1",
+  "protocol_application": "standard",
+  "analysis_state": "analyzed",
+  "blocked_reason": null,
+  "blocked_slice": null,
+  "slices": [
+    {
+      "id": "S01-native",
+      "path": ".dev-flow/R011/analysis/S01-native.md",
+      "status": "completed",
+      "revision": 2,
+      "checkpoint": {
+        "completed_sections": [
+          "交互链",
+          "逻辑树",
+          "功能编号",
+          "验收",
+          "SliceSummary"
+        ]
+      },
+      "digest": "b771f2eea0b13d16b23b616a8b4956b940e7b294cdeaf2da1f6e430e7819185d",
+      "evidence": {
+        "execution_id": "/root/ohos_native_analysis",
+        "provider": "direct",
+        "isolation": "independent_context",
+        "skill_loaded": false
+      },
+      "deps": [],
+      "owners": [
+        "SC-PLUGIN",
+        "BF001",
+        "BF002"
+      ],
+      "context_refs": [
+        ".dev-flow/architecture.md",
+        ".dev-flow/R011/analysis/scope-inventory.md",
+        "flutter_debug_control_plane/lib/src/native_control_plane_bridge.dart",
+        ".dev-flow/R010/analysis/S01-native.md"
+      ],
+      "source_analysis_slices": [
+        "S01-native"
+      ]
+    },
+    {
+      "id": "S02-host",
+      "path": ".dev-flow/R011/analysis/S02-host.md",
+      "status": "completed",
+      "revision": 3,
+      "checkpoint": {
+        "completed_sections": [
+          "交互链",
+          "逻辑树",
+          "功能编号",
+          "验收",
+          "SliceSummary"
+        ]
+      },
+      "digest": "97321342be4ea45ab2b09bb9b8030ecab9f7dc14a86b40ebc55ee41e4d5b4c76",
+      "evidence": {
+        "execution_id": "/root/ohos_host_analysis",
+        "provider": "direct",
+        "isolation": "independent_context",
+        "skill_loaded": false
+      },
+      "deps": [
+        "S01-native"
+      ],
+      "owners": [
+        "SC-HOST",
+        "BF003"
+      ],
+      "context_refs": [
+        ".dev-flow/architecture.md",
+        ".dev-flow/R011/analysis/scope-inventory.md",
+        "tools/r010/native_platform_harness.py",
+        "tools/r010/host/lib/main.dart"
+      ],
+      "source_analysis_slices": [
+        "S02-host"
+      ]
+    }
+  ],
+  "integration": {
+    "path": ".dev-flow/R011/analysis/integration.md",
+    "digest": "4fdbb216f5f8b235e5b17eb28f87725fe9b9df573bd3536a2906ed0475ccbb33"
+  },
+  "consumer_refs": {
+    "design_seed": [
+      ".dev-flow/R011/analysis/S01-native.md",
+      ".dev-flow/R011/analysis/S02-host.md",
+      ".dev-flow/R011/analysis/integration.md"
+    ]
+  },
+  "artifact_slots": {
+    "design": [
+      ".dev-flow/R011/analysis/ohos-native-hub-design.md"
+    ],
+    "test": [
+      ".dev-flow/R011/analysis/ohos-native-hub-test.md"
+    ]
+  },
+  "review": {
+    "verdict": "PASS",
+    "manifest_revision": 4,
+    "manifest_digest": "cb8701dab7a9bedff75f4a5d60cdcbe58b756b0136a64edae0bf8dce2229c219",
+    "release_eligible": true,
+    "gate_verdicts": {
+      "index": "PASS",
+      "slice": "PASS",
+      "integration": "PASS"
+    },
+    "execution_evidence": {
+      "execution_id": "/root/ohos_analysis_review:revision-4",
+      "provider": "direct",
+      "isolation": "independent_context",
+      "subagent_role": "xlfoundry-analysis-review",
+      "skill_loaded": false
+    },
+    "degraded": false,
+    "degraded_reason": null,
+    "report_path": ".dev-flow/R011/analysis/reviews/analysis-04-PASS.md"
+  },
+  "bootstrap_legacy": false,
+  "capability_coverage": [
+    {
+      "id": "BF001",
+      "must_plan": true
+    },
+    {
+      "id": "BF002",
+      "must_plan": true
+    },
+    {
+      "id": "BF003",
+      "must_plan": true
+    }
+  ],
+  "manifest_digest": "cb8701dab7a9bedff75f4a5d60cdcbe58b756b0136a64edae0bf8dce2229c219"
+}
