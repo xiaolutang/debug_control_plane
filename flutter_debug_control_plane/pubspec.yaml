@@ -25,6 +25,8 @@ dev_dependencies:
 flutter:
   plugin:
     platforms:
+      ohos:
+        pluginClass: DebugControlPlaneFlutterPlugin
       android:
         package: com.pantas.debug.controlplane.flutter
         pluginClass: DebugControlPlaneFlutterPlugin

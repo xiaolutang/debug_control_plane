@@ -1,0 +1,10 @@
+{
+  "module": {
+    "name": "flutter_debug_control_plane",
+    "type": "har",
+    "deviceTypes": [
+      "default",
+      "tablet"
+    ]
+  }
+}

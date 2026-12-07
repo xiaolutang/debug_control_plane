@@ -1,11 +1,11 @@
 ---
 type: execute-checkpoint
 requirement_cycle: R011
-updated_at: 2026-12-07T01:51:47+00:00
+updated_at: 2026-12-07T01:52:25+00:00
 updated_by: update-checkpoint.sh
 total_tasks: 3
 completed: 0
-active_task: none
+active_task: R011-BF001
 next_pending: R011-BF001
 blocked_task: none
 blocked_reason: none
@@ -18,7 +18,7 @@ runner_id: none
 
 - total_tasks: 3
 - completed: 0
-- active_task: none
+- active_task: R011-BF001
 - next_pending: R011-BF001
 - blocked_task: none
 - blocked_reason: none
@@ -30,7 +30,7 @@ runner_id: none
 
 ## 待执行任务（按优先级）
 
-- R011-BF001（priority=3, deps=无, ready）
+- R011-BF001（priority=3, deps=无, resume）
 - R011-BF002（priority=3, deps=R011-BF001, blocked）
 - R011-BF003（priority=3, deps=R011-BF001,R011-BF002, blocked）
 

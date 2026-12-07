@@ -24,7 +24,7 @@ contextMdPaths: [".dev-flow/architecture.md", ".dev-flow/R011/analysis/manifest.
 ## journey_acceptance
 Mac 使用指定 FVM 构建独立鸿蒙宿主，HDC 在选定目标启动。插件显式连接真实中心，两个 MCP 会话分别完成发现、页面并发回显与退出后撤销；同进程引擎独立释放。正式设备结果由 BF003 汇集。台账区分测试环境、回归代码与真实目标结果。
 
-## R011-BF001：flutter_debug_control_plane/pubspec.yaml — 原生插件装配与中心连接 `⬜ 待处理`
+## R011-BF001：flutter_debug_control_plane/pubspec.yaml — 原生插件装配与中心连接 `✅ 已完成`
 - 文件: `flutter_debug_control_plane/pubspec.yaml` + `flutter_debug_control_plane/ohos/index.ets` + `flutter_debug_control_plane/ohos/oh-package.json5` + `flutter_debug_control_plane/ohos/build-profile.json5` + `flutter_debug_control_plane/ohos/hvigorfile.ts` + `flutter_debug_control_plane/ohos/src/main/module.json5` + `flutter_debug_control_plane/ohos/src/main/ets/components/plugin/DebugControlPlaneFlutterPlugin.ets` + `flutter_debug_control_plane/ohos/src/main/ets/components/plugin/HubOwner.ets` + `flutter_debug_control_plane/ohos/src/main/ets/components/plugin/HubTransport.ets` + `tools/r011/test_connection.mjs` + `.dev-flow/R011/test-overrides/R011-BF001/integration-backend.sh`
 - 改动类型: 新建 / 修改
 - domain: integration
@@ -34,7 +34,7 @@ Mac 使用指定 FVM 构建独立鸿蒙宿主，HDC 在选定目标启动。插�
 - risk_tags: ["cross_stack","network"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF001"]
 - sourceSlices: ["S01-native"]
 - sourceDesigns: [".dev-flow/R011/analysis/ohos-native-hub-design.md"]
