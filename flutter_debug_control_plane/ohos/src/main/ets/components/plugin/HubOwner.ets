@@ -7,6 +7,12 @@ export interface HubSocket {
   close(reason?: string): void
 }
 
+export interface HubFrames {
+  connected(send: (frame: Wire) => void, exhausted: () => void): void
+  disconnected(): void
+  receive(frame: Wire): void
+}
+
 export interface HubRuntime {
   socket(): HubSocket
   later(callback: () => void, delay: number): number
@@ -52,6 +58,7 @@ class Engine {
 }
 
 export class HubOwner {
+  private frames: HubFrames | null
   private runtime: HubRuntime
   private instanceId: string
   private engines: Map<number, Engine> = new Map()
@@ -65,7 +72,8 @@ export class HubOwner {
   private timer: number | null = null
   private delay: number = 250
 
-  constructor(runtime: HubRuntime, instanceId: string) {
+  constructor(runtime: HubRuntime, instanceId: string, frames: HubFrames | null = null) {
+    this.frames = frames
     this.runtime = runtime
     this.instanceId = instanceId
   }
@@ -141,12 +149,15 @@ export class HubOwner {
     const socket = this.current
     this.current = null
     this.generation = null
-    if (socket) socket.close(reason)
+    if (socket) {
+      this.frames?.disconnected()
+      socket.close(reason)
+    }
   }
 
   private lost(reason: string): void {
     this.clearConnection(reason)
-    if (reason === 'protocol_incompatible') {
+    if (reason === 'protocol_incompatible' || reason === 'registry_revision_exhausted') {
       this.publish('incompatible', reason)
       return
     }
@@ -207,10 +218,21 @@ export class HubOwner {
       this.cancelTimer()
       this.generation = generation
       this.delay = 250
-      this.publish('online')
+      this.frames?.connected((out: Wire) => {
+        if (this.current !== socket) return
+        out['instanceId'] = this.instanceId
+        out['generation'] = generation
+        out['hubProtocol'] = 2
+        socket.send(JSON.stringify(out))
+      }, () => { if (this.current === socket) this.lost('registry_revision_exhausted') })
+      if (this.current === socket) this.publish('online')
       return
     }
     if (this.phase !== 'online' || generation !== this.generation) throw new Error('invalid_frame')
+    if (this.frames) {
+      this.frames.receive(frame)
+      return
+    }
     if (frame['type'] === 'snapshot') {
       if (Object.keys(frame).length !== 5 || typeof frame['requestId'] !== 'string' || !frame['requestId']) {
         throw new Error('invalid_frame')

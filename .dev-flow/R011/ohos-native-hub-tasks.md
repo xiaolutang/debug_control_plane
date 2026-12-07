@@ -57,7 +57,7 @@ Mac 使用指定 FVM 构建独立鸿蒙宿主，HDC 在选定目标启动。插�
   ```
 - 改动理由/上下文: 原生插件装配与中心连接。真实设备接入与行为在 BF003 统一核对。
 
-## R011-BF002：flutter_debug_control_plane/ohos/src/main/ets/components/plugin/HubRegistry.ets — 注册表、页面调用与两阶段关闭 `⬜ 待处理`
+## R011-BF002：flutter_debug_control_plane/ohos/src/main/ets/components/plugin/HubRegistry.ets — 注册表、页面调用与两阶段关闭 `✅ 已完成`
 - 文件: `flutter_debug_control_plane/ohos/src/main/ets/components/plugin/HubRegistry.ets` + `flutter_debug_control_plane/ohos/src/main/ets/components/plugin/HubDispatcher.ets` + `flutter_debug_control_plane/ohos/src/main/ets/components/plugin/DebugControlPlaneFlutterPlugin.ets` + `flutter_debug_control_plane/ohos/src/main/ets/components/plugin/HubOwner.ets` + `tools/r011/test_registry.mjs` + `.dev-flow/R011/test-overrides/R011-BF002/integration-backend.sh`
 - 改动类型: 新建 / 修改
 - domain: integration
@@ -67,7 +67,7 @@ Mac 使用指定 FVM 构建独立鸿蒙宿主，HDC 在选定目标启动。插�
 - risk_tags: ["cross_stack","network"]
 - smoke_required: true
 - mode: negotiated
-- status: pending
+- status: completed
 - sourceCapabilities: ["BF002"]
 - sourceSlices: ["S01-native"]
 - sourceDesigns: [".dev-flow/R011/analysis/ohos-native-hub-design.md"]
