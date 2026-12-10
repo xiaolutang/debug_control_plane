@@ -8,17 +8,7 @@ import 'package:debug_control_plane_acceptance_example/src/legacy_http/control_p
 
 import 'fixtures/normalize.dart';
 
-// R025-BF003-1: Dart-side golden fixture assertions.
-//
-// `../../fixtures/` (repo root, relative to the dart package) is the
-// language-agnostic source of truth (PROTOCOL.md's executable projection).
-// The Dart ControlPlane + HttpSseTransport must produce wire output matching
-// the fixtures — content-level for `.json` (parsed-field comparison with
-// `$$unstable:<reason>` normalization) and byte-level for `.bin`.
-//
-// Kotlin mirror: `kotlin/src/test/.../GoldenFixtureTest.kt` (same scenarios,
-// same fixtures). Fixture is the truth: tweaking a fixture field must turn
-// BOTH suites red.
+// Repository contract tests use the shared fixtures and Python discovery sources.
 
 const String _markerPrefix = '\$\$unstable:';
 

@@ -54,13 +54,7 @@ echo
 # [1/5] dart analyze
 # ============================================================================
 echo "=== [1/5] dart analyze(dart package)==="
-if [[ ! -d "$REPO_ROOT/flutter_debug_control_plane" ]]; then
-  echo "FAIL: $REPO_ROOT/flutter_debug_control_plane 不存在" >&2
-  exit 1
-fi
-pushd "$REPO_ROOT/flutter_debug_control_plane" >/dev/null
-fvm flutter analyze --no-fatal-infos lib
-popd >/dev/null
+bash "$REPO_ROOT/ci/r008-local-flutter-test.sh" plugin --exec fvm flutter analyze --no-pub --no-fatal-infos lib
 echo "[1/5] dart analyze OK"
 echo
 
@@ -216,11 +210,10 @@ echo
 # ============================================================================
 echo "=== [5/5] kotlin gradle 依赖白名单(build.gradle.kts 静态扫描)==="
 
-KOTLIN_GRADLE="$REPO_ROOT/flutter_debug_control_plane/android/build.gradle.kts"
-if [[ ! -f "$KOTLIN_GRADLE" ]]; then
-  echo "FAIL: $KOTLIN_GRADLE 不存在" >&2
-  exit 1
-fi
+gradle_files=("$REPO_ROOT/build.gradle.kts" "$REPO_ROOT/flutter_debug_control_plane/android/build.gradle.kts")
+for file in "${gradle_files[@]}"; do
+  [[ -f "$file" ]] || { echo "FAIL: missing $file" >&2; exit 1; }
+done
 
 # 允许的依赖坐标(精确到 group:artifact 并以 `(:|$)` 收尾 — 白名单按
 # slice-2 §6.1 是 artifact 级,前缀放行会让 nanohttpd-evolution /
@@ -239,7 +232,7 @@ while IFS= read -r decl; do
   elif ! printf '%s' "$decl" | grep -qE "$ALLOWED_GRADLE"; then
     ghits+=("$decl (非白名单声明依赖)")
   fi
-done < <(grep -E '(implementation|api|testImplementation|compileOnly)\s*\(' "$KOTLIN_GRADLE" | grep -oE '"[^"]+"' | tr -d '"')
+done < <(grep -hE '(implementation|api|testImplementation|compileOnly)[[:space:]]*\(' "${gradle_files[@]}" | grep -oE '"[^"]+"' | tr -d '"')
 
 if (( $(array_len ghits) > 0 )); then
   echo "FAIL: kotlin 核心含违规 gradle 依赖声明:" >&2

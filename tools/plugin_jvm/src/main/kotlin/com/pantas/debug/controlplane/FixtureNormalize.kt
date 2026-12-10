@@ -14,7 +14,7 @@ import org.json.JSONObject
  * same placeholder before comparing, so environment drift never fails the
  * assertion while shape/type mismatches still do.
  *
- * Companion implementation: `flutter_debug_control_plane/example/test/fixtures/normalize.dart` — the two
+ * Companion implementation: `flutter_debug_control_plane/example/repo_test/fixtures/normalize.dart` — the two
  * MUST stay logically identical (rules below), otherwise cross-language
  * comparison produces false positives.
  *
@@ -79,7 +79,7 @@ object FixtureNormalize {
                 "unknown unstable reason '$reason' (allowed: $UNSTABLE_REASONS)"
             }
             if (a == null) return false
-            // Type guards per reason family (mirrors flutter_debug_control_plane/example/test/fixtures/normalize.dart).
+            // Type guards per reason family (mirrors flutter_debug_control_plane/example/repo_test/fixtures/normalize.dart).
             return when (reason) {
                 "bound-port", "sequence" -> a is Int || a is Long || a is Double || a is Float
                 "request-host", "exception-toString", "adb-serial", "usbmuxd-id" -> a is String

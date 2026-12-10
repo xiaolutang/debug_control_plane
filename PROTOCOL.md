@@ -1,8 +1,8 @@
 # debug_control_plane — 协议契约（语言无关真理源）
 
-> 本文档是 `debug_control_plane` 框架线上协议的**语言无关契约**，是 Kotlin / Dart / Python / 未来 Swift 三端对齐的共同真理源。每条契约都标注了 Dart 现状的源文件 + 行号，一切以代码为准（code-first），Kotlin/native 实现必须字节级或语义级对齐。
+> 本文档是 `debug_control_plane` 框架线上协议的**语言无关契约**，是 Kotlin / Dart / Python / 未来 Swift 三端对齐的共同真理源。各端按黄金样本进行字节级或语义级对齐。
 >
-> 配套产物：`fixtures/` 目录（repo 根，与 `dart/` `python/` `kotlin/` 并列）承载黄金 fixture，供 BF003 跨语言一致性测试做断言输入。fixture 是协议的可执行投影，比任何描述性 schema 都硬。
+> 配套产物：`fixtures/` 目录（仓库根目录）承载黄金 fixture，供 BF003 跨语言一致性测试做断言输入。fixture 是协议的可执行投影，比任何描述性 schema 都硬。
 
 ---
 
@@ -10,7 +10,8 @@
 
 - **框架边界**：本契约覆盖 `ControlPlane` 框架拥有的 baseline 系统路由（`GET /hello`、`GET /state`、`GET /events`）、capability 声明/分发规则、SSE 编码、错误体格式和客户端发现握手。**不**覆盖任何业务 capability 的具体端点语义（如 `/input`、`/profiles/{id}` 的 body 字段）——那些是 capability 自己的 sub-contract，框架只负责路由到 handler。历史上存在的 `POST /auth/*` 授权 bootstrap 路由、Bearer 校验与 `/hello` 授权字段已按 R008 迁移整体移除，当前契约**无任何鉴权面**；移除语义与旧调用方兼容矩阵见 §2。
 - **代码真理源**（Kotlin/native 实现必须对齐这些文件的线线行为）：
-  - Dart：`dart/lib/src/control_plane.dart`、`transport.dart`、`http_codec.dart`、`http_sse_transport.dart`、`capability.dart`、`route_failure.dart`、`debug_event.dart`
+  - Dart HTTP/SSE 实现位于 `flutter_debug_control_plane/example/lib/src/legacy_http/`。能力、事件和路由错误类型位于 `flutter_debug_control_plane/lib/src/`。
+  - 早期 HTTP/SSE 契约中的 Dart 行号引用协议初版提交 `ab34347`。在当前实现中，系统路由见 `ControlPlane.dispatch` 和 `_matchSystemRoute`，握手字段见 `_fullHello`，状态和能力清单见 `_aggregateState` 与 `_aggregateCapabilities`，事件分发见 `_onCapabilityEvent`。
   - Python：`python/debug_control_plane/device_discovery/protocol.py`、`endpoint.py`、`discovery/lan_scan.py`、`discovery/cross_identify.py`、`device_pool.py`
 - **传输基线**：REST + SSE（`HttpSseTransport`）。`Transport` 抽象接口预留 WS/MCP，但**当前线上只有一个实现**，本契约以 REST+SSE 为准。WS/MCP 是未来扩展，不进入当前契约硬约束。
 

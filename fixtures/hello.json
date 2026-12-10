@@ -2,7 +2,7 @@
   "_fixture_meta": {
     "endpoint": "GET /hello",
     "contract_ref": "PROTOCOL.md §1.2",
-    "source_of_truth": "dart/lib/src/control_plane.dart:206-219 _handleHello",
+    "source_of_truth": "flutter_debug_control_plane/example/lib/src/legacy_http/control_plane.dart (_handleHello)",
     "type": "semantic",
     "field_merge_order": "protocolVersion → appMeta → serverInfo → eventsEndpoint/profileRevision → aggregateState → registeredCapabilities",
     "notes": "BF003 归一化时跳过 _ 前缀键（_fixture_meta 不参与线上比对）；appMeta/serverInfo 是环境注入用 $$unstable 标记。capability id/resources path 均为中性占位（零业务依赖），state 键示例用 aKey1/aKey2/aKey3/aKey4"

@@ -27,7 +27,7 @@ import java.net.URL
  * fixtures — content-level for `.json` (parsed-field comparison with
  * `$$unstable:<reason>` normalization) and byte-level for `.bin`.
  *
- * Dart mirror: `flutter_debug_control_plane/example/test/golden_fixture_test.dart` (same scenarios, same
+ * Dart mirror: `flutter_debug_control_plane/example/repo_test/golden_fixture_test.dart` (same scenarios, same
  * fixtures). Fixture is the truth: tweaking a fixture field must turn BOTH
  * suites red.
  */
@@ -391,7 +391,7 @@ class GoldenFixtureTest {
     }
 
     // =========================================================================
-    // Normalizer unit tests (parity contract with flutter_debug_control_plane/example/test/fixtures/normalize.dart)
+    // Normalizer unit tests (parity contract with flutter_debug_control_plane/example/repo_test/fixtures/normalize.dart)
     // =========================================================================
 
     @Test

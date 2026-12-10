@@ -13,7 +13,7 @@
 
 ## `$$unstable:<reason>` 归一化标记
 
-语义级 fixture 中，**值不稳定**的字段（如 `serverHost` 依赖请求 Host 头、`serverPort` 绑定随机端口、`localIps` 依赖机器网卡、`sequence` 单调递增）用 `"$$unstable:<reason>"` 占位符标记。BF003 的归一化工具（`dart/test/fixtures/normalize.dart` + `kotlin/.../FixtureNormalize.kt`）扫到该标记时，把实际值替换成同一个占位符再做比对，从而忽略环境差异。
+语义级 fixture 中，**值不稳定**的字段（如 `serverHost` 依赖请求 Host 头、`serverPort` 绑定随机端口、`localIps` 依赖机器网卡、`sequence` 单调递增）用 `"$$unstable:<reason>"` 占位符标记。BF003 的归一化工具（`flutter_debug_control_plane/example/repo_test/fixtures/normalize.dart` + `tools/plugin_jvm/src/main/kotlin/com/pantas/debug/controlplane/FixtureNormalize.kt`）扫到该标记时，把实际值替换成同一个占位符再做比对，从而忽略环境差异。
 
 另一条全局规则：**以 `_` 开头的键（如每个 fixture 的 `_fixture_meta`）是 fixture 自描述元数据，不对应任何线上字段，比对时一律跳过**（不必逐字段看各 fixture 的 notes，规则在此处单点声明）。
 

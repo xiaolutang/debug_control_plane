@@ -112,7 +112,7 @@ snapshot_manifest >"$SNAPSHOT_BEFORE"
 run_step "1-kotlin-build-test" ./gradlew build
 
 # --- [2] dart 核心 package test ---------------------------------------------
-run_step "2-example-test" bash ci/r008-local-flutter-test.sh example
+run_step "2-example-test" bash ci/r008-local-flutter-test.sh example test repo_test/golden_fixture_test.dart
 
 # --- [3] flutter 插件 Dart 桥接 test(BF027 隔离 helper,真实工作区零触碰)---
 run_step "3-plugin-test" bash ci/r008-local-flutter-test.sh plugin

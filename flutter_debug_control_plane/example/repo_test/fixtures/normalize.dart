@@ -9,7 +9,7 @@
 // assertion while shape/type mismatches still do.
 //
 // Companion implementation:
-// `kotlin/src/main/kotlin/com/pantas/debug/controlplane/FixtureNormalize.kt`
+// `tools/plugin_jvm/src/main/kotlin/com/pantas/debug/controlplane/FixtureNormalize.kt`
 // — the two MUST stay logically identical (rules below), otherwise
 // cross-language comparison produces false positives.
 //

@@ -70,6 +70,7 @@ tasks.test {
     }
     val pythonCommand = interpreter?.absolutePath ?: python
     environment("HUB_TEST_PYTHON", pythonCommand)
+    inputs.dir("fixtures").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.property("hubTestPython", pythonCommand)
     inputs.files(fileTree(pythonProject) {
         include("debug_control_plane/**/*.py", "tests/hub_dart_peer.py", "pyproject.toml")
