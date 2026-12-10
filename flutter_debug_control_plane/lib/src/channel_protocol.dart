@@ -1,25 +1,13 @@
-/// FF001-1: 双 channel 协议常量（Dart 端）。
-///
-/// 真理源：repo 根 [PROTOCOL.md]（HTTP/SSE 层）+ 本文件（channel 层）。
-/// Kotlin 端对应文件 `ChannelProtocol.kt` 与本文件字符串**逐字对齐**
-///（两端 diff 必须零差异，见 FF001-1 test）。
-///
-/// Channel 组合（design §3.2.2）：
-/// - [kMethodChannel]：命令双向（Dart→native 正向 7 个方法 + native→Dart
-///   反向 3 个 invoke）。授权方法族（auth.approve/deny/revoke/status 与
-///   auth.request）已随 R008-BF021 删除；Kotlin 侧同名常量保留为旧宿主
-///   二进制的明确拒绝路径（Kotlin-only，见 ChannelProtocol.kt 注释）。
-/// - [kEventChannel]：native→Dart 事件广播，**默认不订阅**（YAGNI——Dart
-///   是事件生产者非消费者；契约预留，onListen 时才订阅 native eventBus）。
+// Wire names shared by the Flutter bridge and native plugins.
 
 /// MethodChannel 名。
 const String kMethodChannel = 'debug_control_plane/method';
 
-/// EventChannel 名（默认 off，YAGNI）。
+/// EventChannel 名。
 const String kEventChannel = 'debug_control_plane/event';
 
 // ---------------------------------------------------------------------------
-// Dart → native 正向方法（7 个）
+// Dart → native 正向方法
 // ---------------------------------------------------------------------------
 
 /// 启动 native ControlPlane。args: `{address, port, appMeta?}`。
@@ -29,7 +17,7 @@ const String kEventChannel = 'debug_control_plane/event';
 /// fail-fast 拒绝。
 ///
 /// reply: `{uri: String?}`；bind 失败经 PlatformException 回
-/// SocketException 语义（FF002-3 R024 降级承接，code=`bind_failed`）。
+/// SocketException 语义（code=`bind_failed`）。
 const String kMethodPlaneStart = 'plane.start';
 
 /// 停止 native ControlPlane。args: `{}`，reply: `null`。
@@ -53,7 +41,7 @@ const String kMethodCapabilityUnregister = 'capability.unregister';
 /// 分配，Dart 侧 sequence 被丢弃，PROTOCOL.md §3.1）。
 const String kMethodEventsEmit = 'events.emit';
 
-/// state 缓存主动 push（design §3.2.4：state 拉取 = 缓存快照 + Dart 主动
+/// state 缓存主动 push（HTTP 模式：state 拉取 = 缓存快照 + Dart 主动
 /// push，避免 runBlocking ANR）。args: `{capId, state: Map}`，reply: `null`。
 const String kMethodCapabilityStateUpdate = 'capability.state.update';
 
@@ -74,14 +62,14 @@ const String kMethodCapabilityInvokeResult = 'capability.invoke.result';
 /// 超时：native 侧 30s withTimeout 未回填 → 500 `internal_error`（B4）。
 const String kMethodCapabilityInvoke = 'capability.invoke';
 
-/// native 主动拉 state（rare；默认走 Dart 主动 push 缓存）。args:
+/// native 主动拉 state。args:
 /// `{reqId, capId}`，Dart 回填 `capability.state.result`。
 const String kMethodCapabilityStatePull = 'capability.state.pull';
 
 /// [kMethodCapabilityStatePull] 的回填方法名。
 const String kMethodCapabilityStateResult = 'capability.state.result';
 
-// R008 hub and two-phase capability lifecycle wire contract.
+// Hub and two-phase capability lifecycle wire contract.
 const String kMethodPlaneStartHub = 'plane.startHub';
 const String kMethodPlaneStopHub = 'plane.stopHub';
 const String kMethodEngineDescribe = 'engine.describe';
@@ -128,7 +116,7 @@ const String kErrorCodeDuplicate = 'duplicate';
 /// capability 未注册（unregister 未知 id / emit 未知 capId）。
 const String kErrorCodeNotRegistered = 'not_registered';
 
-/// bind 失败（FF002-3 映射成 Dart SocketException(errorCode=98) 的来源）。
+/// bind 失败。
 const String kErrorCodeBindFailed = 'bind_failed';
 
 /// 非法参数（native 侧 fail-fast，plane 不挂载）。R008-BF021 删除授权

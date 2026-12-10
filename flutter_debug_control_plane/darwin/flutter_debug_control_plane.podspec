@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name = 'flutter_debug_control_plane'
-  s.version = '0.5.3'
+  s.version = '0.5.4-rc.1'
   s.summary = 'Flutter bridge for the native debug control plane.'
   s.homepage = 'https://github.com/xiaolutang/debug_control_plane'
   s.license = { :type => 'MIT', :file => '../LICENSE' }

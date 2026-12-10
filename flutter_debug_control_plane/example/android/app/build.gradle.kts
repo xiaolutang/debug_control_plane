@@ -14,8 +14,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-        // The plugin module (flutter_debug_control_plane) enables core
-        // library desugaring; consuming apps must enable it too.
         isCoreLibraryDesugaringEnabled = true
     }
 
@@ -130,8 +128,10 @@ android {
         val overlayManifest = File(generatedRoot, "AndroidManifest.xml")
         overlayManifest.writeText(
             """
-            <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+                      xmlns:tools="http://schemas.android.com/tools">
                 <application
+                    tools:replace="android:networkSecurityConfig"
                     android:networkSecurityConfig="@xml/loopback_cleartext"/>
             </manifest>
             """.trimIndent()
@@ -168,13 +168,7 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.3.0")
     androidTestImplementation("androidx.test.ext:junit:1.1.0")
     androidTestImplementation("junit:junit:4.12")
-    // R008-BF025: the Kotlin core is an `implementation` dep of the plugin
-    // (not transitively visible), but the debug-source-set host drives the
-    // shared-plane owner APIs directly (PlaneCarrier/HubClient/ControlPlane).
-    // Same coordinate the plugin declares — the example's composite build
-    // (android/settings.gradle.kts includeBuild) substitutes it with the
-    // sibling local kotlin project, so this resolves to local sources.
-    debugImplementation("com.github.xiaolutang:debug_control_plane:0.5.3")
+    debugImplementation(project(":flutter_debug_control_plane"))
     debugImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
     debugImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 }

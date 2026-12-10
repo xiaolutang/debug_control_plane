@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:debug_control_plane/debug_control_plane.dart';
 import 'package:flutter_debug_control_plane/flutter_debug_control_plane.dart';
 
 void main() {

@@ -138,11 +138,6 @@ if [[ $DIFF_ONLY -eq 0 ]]; then
     # the repo file itself is never touched.
     rsync -a --safe-links PROTOCOL.md "$WORKSPACE/"
     [[ ! -f .fvmrc ]] || cp .fvmrc "$WORKSPACE/"
-    cat > "$WORKSPACE/flutter_debug_control_plane/pubspec_overrides.yaml" <<'YAML'
-dependency_overrides:
-  debug_control_plane:
-    path: ../dart
-YAML
 
     pub_get() {
         local dir="$1"

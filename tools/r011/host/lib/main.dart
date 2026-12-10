@@ -4,7 +4,6 @@ import 'dart:developer' as developer;
 import 'dart:io';
 import 'dart:isolate';
 
-import 'package:debug_control_plane/debug_control_plane.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_debug_control_plane/flutter_debug_control_plane.dart';
@@ -36,7 +35,6 @@ void openPage() {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  bridge.attach();
   await connect(bridge);
   runApp(
     MaterialApp(
@@ -113,7 +111,7 @@ class _EchoPageState extends State<EchoPage> {
 
 Future<void> worker(String label) async {
   WidgetsFlutterBinding.ensureInitialized();
-  final owner = NativeControlPlaneBridge()..attach();
+  final owner = NativeControlPlaneBridge();
   // ArkTS registers the production plugin just after starting the isolate.
   for (var attempt = 0; ; attempt++) {
     try {

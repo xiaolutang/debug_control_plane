@@ -1,0 +1,27 @@
+# Local build products and downloaded Flutter embedding jars
+.dart_tool/
+.gradle/
+.kotlin/
+build/
+coverage/
+android/libs/
+pubspec.lock
+pubspec_overrides.yaml
+.flutter-plugins*
+local.properties
+Pods/
+.symlinks/
+ephemeral/
+oh_modules/
+.hvigor/
+.cxx/
+.DS_Store
+*.jks
+*.keystore
+
+# Host-side verification projects and deferred platform work
+/darwin/Tests/
+/ios/Tests/
+/macos/Tests/
+/windows/
+/linux/

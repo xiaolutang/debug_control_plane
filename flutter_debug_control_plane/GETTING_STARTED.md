@@ -1,15 +1,45 @@
 # flutter_debug_control_plane 接入指南
 
-> Android Flutter 宿主接入 debug_control_plane 的快速上手。
-> 通道层细节见 [README.md](README.md)，HTTP/SSE 真理源见 [../PROTOCOL.md](../PROTOCOL.md)。
+## Flutter 宿主接入
 
-## 快速开始
+在应用的 `pubspec.yaml` 添加 `flutter_debug_control_plane`。在本仓库测试时可以用
+`path` 指向插件目录。能力类型和桥接 API 均由同一个包导出。此前从
+`package:debug_control_plane/debug_control_plane.dart` 导入能力类型的宿主，
+请把相关 import（包括业务能力类中的 import）改为插件入口。
 
 ```dart
 import 'package:flutter_debug_control_plane/flutter_debug_control_plane.dart';
 
 final bridge = NativeControlPlaneBridge();
-await bridge.attach();
+await bridge.startHub(
+  hubUrl: hubUri,
+  deviceId: deviceId,
+  deviceName: deviceName,
+  appId: appId,
+  appName: appName,
+);
+final scope = PageCapabilityScope(bridge: bridge, pageId: 'details');
+await scope.registerAll([BridgeCapability(myCapability)]);
+// 页面退出时
+await scope.dispose();
+// 宿主停用调试时
+await bridge.stopHub();
+await bridge.dispose();
+```
+
+每个引擎复用一个 bridge。开始调试或登记能力时，插件会安装 Dart 回调。
+Hub 使用设备可访问的地址。Android 调试包支持通过 adb reverse 使用回环
+`ws://127.0.0.1:<端口>/app`。这个网络配置仅在 debug 变体生效。
+若宿主已有自己的 Android networkSecurityConfig，可在宿主清单用
+`tools:replace="android:networkSecurityConfig"` 保留自己的策略；
+使用明文回环时，在该策略中显式允许目标回环地址。
+
+## Android 旧版 HTTP 接入
+
+```dart
+import 'package:flutter_debug_control_plane/flutter_debug_control_plane.dart';
+
+final bridge = NativeControlPlaneBridge();
 final uri = await bridge.start(address: '127.0.0.1', port: 18080);
 await bridge.register(BridgeCapability(myCapability));
 ```
@@ -68,7 +98,7 @@ Flutter 宿主初始化后，每个引擎持有一个桥接实例。将下面的
 页面已有的 Dart `Capability`。页面进入时注册，关闭页面的回调等待撤销完成后再退出路由。
 
 ```dart
-final bridge = NativeControlPlaneBridge()..attach();
+final bridge = NativeControlPlaneBridge();
 await bridge.startHub(
   hubUrl: Uri.parse('ws://127.0.0.1:38080/app'),
   deviceId: 'ohos-dev-01',

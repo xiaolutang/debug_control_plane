@@ -1,3 +1,11 @@
+## 0.5.4-rc.1
+
+- The Flutter plugin includes the App-side Dart capability types and Android
+  Kotlin runtime. Import capability types from `flutter_debug_control_plane`.
+- Starting the bridge or registering a capability installs its callback handler
+  automatically. The Android debug variant supports loopback Hub connections.
+- Native Hub targets: Android, iOS, macOS and HarmonyOS (OHOS Flutter SDK).
+
 ## 0.5.3
 
 - Version-line alignment release. No Flutter plugin behavior changes; Python

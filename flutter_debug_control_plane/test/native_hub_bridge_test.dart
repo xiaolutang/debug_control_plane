@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:debug_control_plane/debug_control_plane.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_debug_control_plane/flutter_debug_control_plane.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -494,7 +493,7 @@ void main() {
   });
 
   test(
-      'register before start resolves committed and failed command delivery never replays',
+      'register without manual attach resolves committed before start and failed command delivery never replays',
       () async {
     final sent = <MethodCall>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -514,7 +513,7 @@ void main() {
           return null;
       }
     });
-    final bridge = NativeControlPlaneBridge()..attach();
+    final bridge = NativeControlPlaneBridge();
     final cap = _CommandCap();
     final page = CapabilityScope.page(pageId: 'editor');
     await bridge.registerHub(BridgeCapability(cap), scope: page);

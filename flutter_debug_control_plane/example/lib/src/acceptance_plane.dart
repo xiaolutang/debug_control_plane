@@ -1,6 +1,9 @@
 import 'dart:io';
 
-import 'package:debug_control_plane/debug_control_plane.dart';
+import 'package:flutter_debug_control_plane/flutter_debug_control_plane.dart';
+
+import 'legacy_http/control_plane.dart';
+import 'legacy_http/http_sse_transport.dart';
 
 typedef AcceptanceRequestLogSink = void Function(AcceptanceRequestLogEntry);
 

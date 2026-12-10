@@ -10,7 +10,7 @@ Split out from an internal Flutter app's debug control plane into a standalone r
 
 - `dart/` — Dart package `debug_control_plane` (Transport / ControlPlane / Capability)
 - `kotlin/` — Kotlin core `com.github.xiaolutang:debug_control_plane` (JVM pure library; Android native hosts)
-- `flutter_debug_control_plane/` — Flutter plugin bridging Dart capabilities to the Kotlin core (Android)
+- `flutter_debug_control_plane/` — Self-contained Flutter plugin with native Hub connections on Android, iOS, macOS and HarmonyOS
 - `python/` — Python package `debug-control-plane` (`device_discovery` + `mcp_plane`)
 - `ci/` — Repo-level checks (dependency direction guards, etc.) / repo 级检查（依赖方向守护等）
 
@@ -43,8 +43,9 @@ Licensed under the MIT License — see [LICENSE](LICENSE).
 
 ## Integration guide / 接入指南
 
-- New Flutter project? See [`dart/GETTING_STARTED.md`](dart/GETTING_STARTED.md) — 5-step integration (dependency → import → capability → assemble → verify), capability authoring, platform support matrix, and common pitfalls.
-  新 Flutter 项目接入？见 [`dart/GETTING_STARTED.md`](dart/GETTING_STARTED.md) —— 5 步接入（依赖 → import → 实现 capability → 装配启动 → 验证）+ capability 编写规范 + 平台支持矩阵 + 常见坑。
+- Flutter apps: see the [standalone plugin integration guide](flutter_debug_control_plane/GETTING_STARTED.md).
+  Flutter 宿主只添加一个插件依赖，接入步骤见[插件接入指南](flutter_debug_control_plane/GETTING_STARTED.md)。
+- Standalone Dart HTTP/SSE projects: see [the Dart SDK guide](dart/GETTING_STARTED.md).
 - Android native (or any JVM) project? See [`kotlin/README.md`](kotlin/README.md) — JitPack dependency, `Application` wiring, start-once semantics, capability authoring.
   Android 原生（或任意 JVM）项目接入？见 [`kotlin/README.md`](kotlin/README.md) —— JitPack 依赖、`Application` 装配、start-once 启动语义、capability 编写。
 

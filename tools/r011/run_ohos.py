@@ -212,9 +212,6 @@ dependencies:
     sdk: flutter
   flutter_debug_control_plane:
     path: {plugin}
-dependency_overrides:
-  debug_control_plane:
-    path: {ROOT / "dart"}
 flutter:
   uses-material-design: true
 """)
@@ -242,10 +239,10 @@ flutter:
     }
     assert (
         packages["flutter_debug_control_plane"] == plugin
-        and packages["debug_control_plane"] == ROOT / "dart"
+        and "debug_control_plane" not in packages
     )
     inputs = hashlib.sha256()
-    for folder in [FIXTURE, plugin, ROOT / "dart/lib"]:
+    for folder in [FIXTURE, plugin]:
         for path in sorted(p for p in folder.rglob("*") if p.is_file()):
             inputs.update(
                 str(path.relative_to(folder)).encode() + bytes.fromhex(digest(path))

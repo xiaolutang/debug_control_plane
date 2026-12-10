@@ -71,11 +71,6 @@ run rsync -a --safe-links \
     --exclude=pubspec_overrides.yaml \
     dart flutter_debug_control_plane kotlin fixtures python "$workspace/"
 [[ ! -f .fvmrc ]] || cp .fvmrc "$workspace/"
-cat > "$workspace/flutter_debug_control_plane/pubspec_overrides.yaml" <<'YAML'
-dependency_overrides:
-  debug_control_plane:
-    path: ../dart
-YAML
 
 cd "$workspace/$package"
 if [[ $package == flutter_debug_control_plane/example ]]; then

@@ -1,10 +1,5 @@
-// FF001-2: Android Flutter plugin module (AGP library).
-//
-// Depends on the Kotlin core via composite build (includeBuild ../../kotlin)
-// - local example builds may substitute the JitPack coordinate with sources.
-// Zero business deps beyond io.flutter embedding + the Kotlin core.
 group = "com.pantas.debug.controlplane.flutter"
-version = "0.5.3"
+version = "0.5.4-rc.1"
 
 plugins {
     id("com.android.library")
@@ -13,7 +8,6 @@ plugins {
 
 allprojects {
     repositories {
-            maven { url = uri("https://jitpack.io") }
         google()
         mavenCentral()
     }
@@ -37,7 +31,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-        isCoreLibraryDesugaringEnabled = true
     }
 
     sourceSets["main"].java.srcDirs("src/main/kotlin")
@@ -66,12 +59,13 @@ dependencies {
         compileOnly(files(flutterDebugJar))
     }
 
-    // Kotlin core. Local development/test hosts may substitute this JitPack
-    // coordinate with the sibling kotlin project via includeBuild.
-    implementation("com.github.xiaolutang:debug_control_plane:0.5.3")
+    implementation("org.nanohttpd:nanohttpd:2.3.1")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.google.code.gson:gson:2.11.0") {
+        exclude(group = "com.google.errorprone", module = "error_prone_annotations")
+    }
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")

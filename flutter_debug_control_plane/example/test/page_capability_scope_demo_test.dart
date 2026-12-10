@@ -1,5 +1,3 @@
-import 'package:debug_control_plane/debug_control_plane.dart'
-    show Capability, Command, DebugEvent, Resource;
 import 'package:debug_control_plane_acceptance_example/main.dart';
 import 'package:debug_control_plane_acceptance_example/src/acceptance_controller.dart';
 import 'package:debug_control_plane_acceptance_example/src/android_native_plane.dart';

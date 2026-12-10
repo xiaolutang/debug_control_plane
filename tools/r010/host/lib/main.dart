@@ -2,7 +2,6 @@ import 'dart:developer' as developer;
 import 'dart:isolate';
 import 'dart:io';
 
-import 'package:debug_control_plane/debug_control_plane.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_debug_control_plane/flutter_debug_control_plane.dart';
@@ -55,7 +54,7 @@ Future<int> startFixtureHub(NativeControlPlaneBridge bridge) => bridge.startHub(
 
 Future<void> runSharedEngine(String label) async {
   WidgetsFlutterBinding.ensureInitialized();
-  final bridge = NativeControlPlaneBridge()..attach();
+  final bridge = NativeControlPlaneBridge();
   final epoch = await startFixtureHub(bridge);
   await bridge.registerHub(
     BridgeCapability(PageEcho(engine: label, epoch: epoch)),
@@ -69,7 +68,7 @@ Future<void> runSharedEngine(String label) async {
 
 Future<NativeControlPlaneBridge> startHost() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final bridge = NativeControlPlaneBridge()..attach();
+  final bridge = NativeControlPlaneBridge();
   await startFixtureHub(bridge);
   runApp(
     MaterialApp(

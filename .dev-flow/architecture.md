@@ -18,7 +18,7 @@
 
 - `kotlin/`：纯 JVM debug plane core，负责 ControlPlane、Transport、Capability、HTTP/SSE、路由、事件总线。
 - `dart/`：Dart 侧 ControlPlane / Transport / Capability 抽象与 HTTP/SSE 实现。
-- `flutter_debug_control_plane/`：Android Flutter 插件通过 MethodChannel 把 Dart capability 桥到 Kotlin core。鸿蒙实现在 `ohos/`，通过 MethodChannel 接入各引擎的 Dart 能力，使用进程共享的 ArkTS owner 维护原生中心 WebSocket。
+- `flutter_debug_control_plane/`：Flutter 应用只依赖这个插件包。它导出 Dart 能力类型，首次启动或登记时绑定当前引擎的 MethodChannel；Android 的 Kotlin 源码、iOS/macOS 共用的 Swift 源码和鸿蒙的 ArkTS 源码随包交付。各平台原生层负责中心连接、登记和分发。独立 Kotlin、Dart SDK 的发布版本不参与插件解析。
 - `python/`：目标架构为常驻 hub 管理 App 连接、实例与会话路由，MCP stdio 薄入口连接中心；迁移期仍有设备发现、设备池及 HTTP adapter。
 - `ci/`：跨语言全量守卫、零业务依赖、协议版本和发布前置检查。
 

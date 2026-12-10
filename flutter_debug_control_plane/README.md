@@ -1,17 +1,20 @@
 # flutter_debug_control_plane
 
-Flutter bridge for the [debug_control_plane](../) Kotlin core (Android
-only). HTTP/SSE truth source: [../PROTOCOL.md](../PROTOCOL.md) — this
-document only specifies the **channel layer** (FF001-1).
+Native Hub plugin for Flutter on Android, iOS, macOS and HarmonyOS.
+Import `package:flutter_debug_control_plane/flutter_debug_control_plane.dart`
+for both the bridge and the capability types. The plugin includes its Android
+runtime and uses the platform plugin registry on each supported host.
 
-## Channel composition (design §3.2.2)
+See [the integration guide](GETTING_STARTED.md) for setup and lifecycle examples.
+
+## Channel composition
 
 | Channel | Name | Direction | Default |
 |---|---|---|---|
 | MethodChannel | `debug_control_plane/method` | bidirectional | on |
 | EventChannel | `debug_control_plane/event` | native → Dart | **off** (YAGNI — Dart is an event producer, not consumer; contract reserved) |
 
-## Dart → native (7)
+## Legacy HTTP channel methods
 
 | method | args | reply |
 |---|---|---|
@@ -95,7 +98,3 @@ Kotlin file and asserts every literal.
 ../flutter_debug_control_plane/tool/fetch_flutter_artifacts.sh   # embedding jars into android/libs/
 cd android && /path/to/kotlin/gradlew -p . testDebugUnitTest assembleDebug
 ```
-
-This plugin release consumes Kotlin core
-`com.github.xiaolutang:debug_control_plane:0.5.3` and is part of the aligned
-`0.5.3` Kotlin/Dart/Flutter version line.

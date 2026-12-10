@@ -1,7 +1,5 @@
 import 'dart:io' show Platform;
 
-import 'package:debug_control_plane/debug_control_plane.dart'
-    show Capability, Command, DebugEvent, Resource;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_debug_control_plane/flutter_debug_control_plane.dart';

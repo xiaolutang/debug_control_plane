@@ -62,7 +62,6 @@ class AndroidNativePlane implements PlaneHost {
 
   @override
   Future<Uri?> start() async {
-    _bridge.attach();
     final uri = await _bridge.start(
       address: '0.0.0.0',
       port: 0,

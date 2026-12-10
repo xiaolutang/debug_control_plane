@@ -5,8 +5,6 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  debug_control_plane:
-    path: ../../../dart
   flutter_debug_control_plane:
     path: ../../../flutter_debug_control_plane
 dev_dependencies:
@@ -14,6 +12,3 @@ dev_dependencies:
     sdk: flutter
   integration_test:
     sdk: flutter
-dependency_overrides:
-  debug_control_plane:
-    path: ../../../dart
