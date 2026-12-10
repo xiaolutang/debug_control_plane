@@ -1497,7 +1497,7 @@ class DynamicE2E:
         if not failed_frames:
             raise ScenarioFailure("connect_failed frame not observed in the helper output")
         probe = failed_frames[0]
-        if probe.get("nativeTerminal") is not True:
+        if probe.get("nativeTerminal") is not True or probe.get("probePhase") != "incompatible":
             raise ScenarioFailure(
                 f"connect failure not classified as a native terminal: {probe!r}"
             )

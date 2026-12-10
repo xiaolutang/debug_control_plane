@@ -109,12 +109,6 @@ class _DriverHost {
         appId: _appId,
         appName: _appName,
       );
-      // 3) ready 仅在原生握手完成（connected 且取得 generation）后输出。
-      //    R009-BF010 混版 Q2' 断言面：有界等待失败时区分「版本不兼容
-      //    终态」与一般超时——hubState() 的 error 面（native 终态
-      //    incompatible/exhausted 超出 Dart 桥生产层支持的 phase 集合时
-      //    parse 拒绝；仍在可重试态则正常返回），分类随 connect_failed
-      //    单行 JSON 输出后按原错误失败，不虚构等待时长。
       _hubStarted = true;
       try {
         await _waitConnected(Duration(seconds: _connectTimeoutSeconds));
@@ -599,15 +593,13 @@ class _DriverHost {
     return false;
   }
 
-  /// 连接失败后的 native 终态探针：terminal=true 表示 native 已进入 Dart
-  /// 支持集之外的终态（INCOMPATIBLE/EXHAUSTED——hubState() 的 error 面即
-  /// 合同预留的可观察形态）；false 表示仍在可重试态（一般超时）。
   Future<Map<String, Object?>> _probeNativeTerminal() async {
     try {
-      final Map<String, Object?> state = await _bridge.hubState();
-      return <String, Object?>{'terminal': false, 'phase': state['phase']};
-    } on StateError catch (error) {
-      return <String, Object?>{'terminal': true, 'reason': error.message};
+      final state = await _bridge.hubState();
+      return <String, Object?>{
+        'terminal': state['phase'] == 'incompatible' || state['phase'] == 'exhausted',
+        'phase': state['phase'],
+      };
     } on PlatformException catch (error) {
       return <String, Object?>{
         'terminal': false,
