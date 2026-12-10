@@ -45,7 +45,7 @@ python/
 ├── README.md                       # this file
 ├── LICENSE                         # MIT
 └── debug_control_plane/
-    ├── __init__.py                 # __version__ = "0.5.3"
+    ├── __init__.py                 # Package version
     ├── device_discovery/           # USB/LAN device discovery + device pool
     │   ├── device_candidates.py
     │   ├── device_pool.py          # identity-keyed pool, TTL expiry / 身份键池，TTL 过期
@@ -83,7 +83,7 @@ debug-control-plane-server   # thin stdio MCP entry (bridges to the hub) / 薄 s
 - `debug-control-plane-server` → `debug_control_plane.hub.stdio_bridge:main`（`--hub-uri`，默认 `ws://127.0.0.1:18080/mcp`）；`mcp_plane.server:main` 是同一入口的兼容转发。
 - 业务 semantic provider / 自定义 tool_handlers 不进这两个裸入口：用 `create_hub(providers=..., tool_handlers=...)` 自行装配（见下节迁移说明）。
 
-## Migration (unreleased) / 迁移（未发布）
+## 0.6.0 migration / 迁移
 
 The R008 line removes the authorization/token surface and moves MCP serving to the central hub assembly.
 R008 版本线移除授权 / token 面，MCP 服务迁移到中心 hub 装配。
@@ -96,8 +96,7 @@ R008 版本线移除授权 / token 面，MCP 服务迁移到中心 hub 装配。
 
 ## Version / 版本
 
-`0.5.3` — aligned with Kotlin/Dart/Flutter `0.5.3`, API unstable.
-`0.5.3` —— 与 Kotlin/Dart/Flutter `0.5.3` 对齐，API 不稳定。
+Python Hub / MCP 与 Flutter 插件本次配套版本为 `0.6.0`。
 
 ## License / 许可证
 

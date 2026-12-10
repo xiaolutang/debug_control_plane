@@ -24,7 +24,6 @@ from packaging.specifiers import SpecifierSet
 
 PYPROJECT_PATH = Path(__file__).resolve().parent.parent / "pyproject.toml"
 PROJECT_DIST_NAME = "debug-control-plane"
-EXPECTED_PROJECT_VERSION = "0.5.3"
 EXPECTED_WEBSOCKETS_DECL = "websockets>=14,<17"
 # 上游最后支持 Python 3.10 的 websockets 版本(后端设计第 160 行)
 LAST_PY310_WEBSOCKETS = "16.1"
@@ -97,8 +96,10 @@ def test_installed_websockets_supports_python_310_offline_anchor():
 
 
 def test_installed_project_version_is_current():
-    """安装态发行版版本 == 当前项目版本 0.5.3(clean venv 安装的 unit 侧证)."""
-    assert importlib_metadata.version(PROJECT_DIST_NAME) == EXPECTED_PROJECT_VERSION
+    """安装态发行版版本 == 当前项目版本(clean venv 安装的 unit 侧证)."""
+    from debug_control_plane import __version__
+
+    assert importlib_metadata.version(PROJECT_DIST_NAME) == __version__ == _pyproject()["project"]["version"]
 
 
 def test_server_apis_importable_from_install():

@@ -1,4 +1,4 @@
-## 0.5.4-rc.1
+## 0.6.0
 
 - The Flutter plugin includes the App-side Dart capability types and Android
   Kotlin runtime. Import capability types from `flutter_debug_control_plane`.

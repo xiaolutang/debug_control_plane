@@ -1,6 +1,6 @@
 {
   "name": "flutter_debug_control_plane",
-  "version": "0.5.4-rc.1",
+  "version": "0.6.0",
   "description": "Native debug control plane bridge for Flutter.",
   "main": "index.ets",
   "author": "",

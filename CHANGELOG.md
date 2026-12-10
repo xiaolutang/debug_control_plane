@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
+
+- Flutter apps now depend on the standalone `flutter_debug_control_plane` plugin.
+  Migrate imports from the retired Dart SDK and remove the standalone Kotlin dependency.
+- Install `debug-control-plane==0.6.0` from PyPI for the Python Hub and MCP stdio entry points.
 
 Breaking migration (R008): the debug-plane authorization surface is removed
 across all stacks — no pairing, no approval, no claim, no token. The central

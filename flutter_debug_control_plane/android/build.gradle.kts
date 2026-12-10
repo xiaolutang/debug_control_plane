@@ -1,5 +1,5 @@
 group = "com.pantas.debug.controlplane.flutter"
-version = "0.5.4-rc.1"
+version = "0.6.0"
 
 plugins {
     id("com.android.library")

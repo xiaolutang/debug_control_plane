@@ -1,6 +1,6 @@
 name: flutter_debug_control_plane
 description: Flutter API for page-scoped debug capabilities backed by native platform connections.
-version: 0.5.4-rc.1
+version: 0.6.0
 repository: https://github.com/xiaolutang/debug_control_plane
 
 environment:
