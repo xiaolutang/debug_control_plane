@@ -19,6 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-java@v4
         with:
@@ -34,7 +36,9 @@ jobs:
           python-version: "3.13"
 
       - name: Install python test deps (pytest + ruff)
-        run: pip install -e "./python[test]"
+        run: |
+          python -m venv python/.venv
+          python/.venv/bin/python -m pip install -e "./python[test]"
 
       # fvm is not available on the hosted runner: the local scripts call
       # `fvm flutter ...` — export an fvm shim that forwards to PATH's
@@ -58,4 +62,4 @@ jobs:
         env:
           # Local default /usr/local/bin/python3.13 does not exist on the
           # hosted runner — setup-python put 3.13 on PATH instead.
-          PYTHON_BIN: python3.13
+          PYTHON_BIN: ${{ github.workspace }}/python/.venv/bin/python
