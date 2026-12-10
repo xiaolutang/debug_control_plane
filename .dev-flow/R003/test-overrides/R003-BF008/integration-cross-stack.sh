@@ -26,8 +26,8 @@ fail() {
 
 echo "--- [cross-stack guard 1/4] 四端 scope 测试资产存在性断言 ---"
 SCOPE_ASSETS=(
-  "dart/test/capability_scope_test.dart"
-  "kotlin/src/test/kotlin/com/pantas/debug/controlplane/CapabilityScopeTest.kt"
+  "flutter_debug_control_plane/test/capability_scope_test.dart"
+  "tools/plugin_jvm/src/test/kotlin/com/pantas/debug/controlplane/CapabilityScopeTest.kt"
   "flutter_debug_control_plane/test/page_capability_scope_test.dart"
   "flutter_debug_control_plane/example/test/page_capability_scope_demo_test.dart"
   "python/tests/test_capability_mirror.py"
@@ -40,7 +40,7 @@ echo ">>> 存在性断言通过(${#SCOPE_ASSETS[@]} 个资产)"
 
 echo ""
 echo "--- [cross-stack guard 2/4] dart 单文件定向回归 ---"
-run_dart() { (cd dart && fvm flutter test test/capability_scope_test.dart); }
+run_dart() { (bash ci/r008-local-flutter-test.sh plugin test/capability_scope_test.dart); }
 run_dart || fail "dart capability_scope_test.dart 定向回归失败"
 
 echo ""

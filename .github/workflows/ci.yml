@@ -11,8 +11,6 @@ on:
     # All branches: feature branches get the gate too (release.sh push stage
     # waits on the branch run before merging to main).
     branches: ['**']
-    # JitPack releases are tag-driven (v0.2.0 …): a tag push must run the
-    # same seven-suite gate — otherwise a release tag ships CI-unverified.
     tags: ['v*']
   pull_request:
 
@@ -55,7 +53,7 @@ jobs:
           chmod +x "$HOME/.local/bin/fvm"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Run R025 CI gate (7 suites)
+      - name: Run repository checks
         run: bash ci/ci-check-all.sh
         env:
           # Local default /usr/local/bin/python3.13 does not exist on the

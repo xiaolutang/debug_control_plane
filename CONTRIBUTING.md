@@ -62,17 +62,17 @@ license the project adopts at merge time).
    `ci/zero-business-dep-check.sh` gate enforces this.
    **不引业务依赖** —— `debug_control_plane` 必须保持业务无关。见 [README.md](README.md) 的 *Dependency invariant* 章节；`ci/zero-business-dep-check.sh` 门会强制检查。
 4. **Add or update tests** / **增补或更新测试**:
-   - Dart: `cd dart && flutter test`
+   - Dart: `cd flutter_debug_control_plane && fvm flutter test`
    - Python: `cd python && pytest`
 5. **Lint clean** / **lint 通过**:
-   - Dart: `cd dart && flutter analyze`
+   - Dart: `cd flutter_debug_control_plane && fvm flutter analyze`
    - Python: `cd python && ruff check .`
 6. **Commit style** — follow the existing convention (`type(scope): subject`).
    **提交风格** —— 遵循现有约定（`type(scope): subject`）。
 
 ## Project layout / 项目结构
 
-- `dart/` — Flutter package (Transport / ControlPlane / Capability)
+- `flutter_debug_control_plane/` — Flutter plugin and its native implementations
 - `python/` — Python package (device_discovery + mcp_plane)
 - `ci/` — repo-level checks / repo 级检查
 

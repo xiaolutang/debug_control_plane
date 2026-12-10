@@ -8,8 +8,6 @@ Split out from an internal Flutter app's debug control plane into a standalone r
 
 ## Structure / 结构
 
-- `dart/` — Dart package `debug_control_plane` (Transport / ControlPlane / Capability)
-- `kotlin/` — Kotlin core `com.github.xiaolutang:debug_control_plane` (JVM pure library; Android native hosts)
 - `flutter_debug_control_plane/` — Self-contained Flutter plugin with native Hub connections on Android, iOS, macOS and HarmonyOS
 - `python/` — Python package `debug-control-plane` (`device_discovery` + `mcp_plane`)
 - `ci/` — Repo-level checks (dependency direction guards, etc.) / repo 级检查（依赖方向守护等）
@@ -24,19 +22,9 @@ Business apps → plane (`debug_control_plane`).
 
 ## Distribution / 分发
 
-- Dart: [`pub.dev`](https://pub.dev/packages/debug_control_plane) (`debug_control_plane`)
-- Kotlin core: [`JitPack`](https://jitpack.io/#xiaolutang/debug_control_plane) — `com.github.xiaolutang:debug_control_plane`
 - Flutter plugin: [`pub.dev`](https://pub.dev/packages/flutter_debug_control_plane) (`flutter_debug_control_plane`)
 - Python: [`PyPI`](https://pypi.org/project/debug-control-plane/) (`debug-control-plane`) + git tag; dev mode uses `pip install -e .`
 - Python：[`PyPI`](https://pypi.org/project/debug-control-plane/)（`debug-control-plane`）+ git tag；开发模式用 `pip install -e .`
-
-**Version alignment / 版本对齐**: `0.5.3` is the latest fully aligned set
-for kotlin (JitPack) / dart (pub.dev) / flutter plugin (pub.dev) / Python
-(PyPI). Use the same version across packages for a verified-compatible
-combination.
-**版本对齐**：`0.5.3` 是 kotlin（JitPack）/ dart（pub.dev）/ flutter 插件
-（pub.dev）/ Python（PyPI）最新完整对齐组合。消费端请使用同一版本号，即
-已验证兼容组合。
 
 Licensed under the MIT License — see [LICENSE](LICENSE).
 采用 MIT 许可证授权——见 [LICENSE](LICENSE)。
@@ -45,15 +33,6 @@ Licensed under the MIT License — see [LICENSE](LICENSE).
 
 - Flutter apps: see the [standalone plugin integration guide](flutter_debug_control_plane/GETTING_STARTED.md).
   Flutter 宿主只添加一个插件依赖，接入步骤见[插件接入指南](flutter_debug_control_plane/GETTING_STARTED.md)。
-- Standalone Dart HTTP/SSE projects: see [the Dart SDK guide](dart/GETTING_STARTED.md).
-- Android native (or any JVM) project? See [`kotlin/README.md`](kotlin/README.md) — JitPack dependency, `Application` wiring, start-once semantics, capability authoring.
-  Android 原生（或任意 JVM）项目接入？见 [`kotlin/README.md`](kotlin/README.md) —— JitPack 依赖、`Application` 装配、start-once 启动语义、capability 编写。
-
-## Version / 版本
-
-Current aligned release: `0.5.3`. API unstable (expect breaking changes without
-a major bump until the first stable release).
-当前对齐版本：`0.5.3`。API 不稳定（在首个稳定版之前，次版本号变更也可能含破坏性改动）。
 
 ## Breaking migration (unreleased) / 破坏性迁移（未发布）
 

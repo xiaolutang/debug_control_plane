@@ -27,7 +27,7 @@
 编排概要（全部长生命周期子进程 start_new_session=True，BF024 进程组隔离
 不变量）：spawn --serve 子进程（stderr HUB_READY 取实际端口）→ 校验 serial
 在线 → 测试自有 ``adb reverse tcp:0`` → Kotlin driver（``./gradlew -q
-:kotlin:runHubTestDriver`` + HUB_URL/HUB_INSTANCE_LABEL，等真实 ready 单行
+:runHubTestDriver`` + HUB_URL/HUB_INSTANCE_LABEL，等真实 ready 单行
 JSON）→ BF027 helper 顺序构建安装 hubalpha/hubbeta 两宿主（经 reverse 连
 中心，等各自 ready JSON，断言 appId/instanceId/controlPort 互异且
 instanceId 为 32 位小写十六进制）→ 按 ready 的 controlPort 逐宿主
@@ -568,12 +568,12 @@ class HubE2E:
         return assigned
 
     async def _start_kotlin(self, hub_port: str) -> KotlinDriver:
-        self.note("starting Kotlin/JVM driver (./gradlew -q :kotlin:runHubTestDriver)")
+        self.note("starting Kotlin/JVM driver (./gradlew -q :runHubTestDriver)")
         env = dict(os.environ)
         env["HUB_URL"] = f"ws://127.0.0.1:{hub_port}/app"
         env["HUB_INSTANCE_LABEL"] = KOTLIN_LABEL
         proc = subprocess.Popen(
-            ["./gradlew", "-q", ":kotlin:runHubTestDriver"],
+            ["./gradlew", "-q", ":runHubTestDriver"],
             cwd=str(REPO),
             env=env,
             stdin=subprocess.PIPE,

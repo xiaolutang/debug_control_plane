@@ -58,18 +58,17 @@ bash ci/zero-business-dep-check.sh
 # R025 扩展:CI 全量守卫(BF004-3)
 
 R025 起 repo 含 Kotlin 核心 + Flutter 插件 + 跨语言 fixtures,CI 从「零业务依赖三件套」扩展为
-**8 步全量门**,统一入口 `ci/ci-check-all.sh`(本地与 GitHub Actions 共用):
+**全量门**,统一入口 `ci/ci-check-all.sh`(本地与 GitHub Actions 共用):
 
 | 步 | 套件 | 守什么 | 实现 |
 |----|------|--------|------|
-| 1 | kotlin build+test | root aggregator `./gradlew build`(76+ JVM 测试:路由/SSE 字节契约/事件总线/golden fixture) | gradle wrapper 8.14 + JDK17 |
-| 2 | dart test | `dart/` 黄金 fixture 断言(72+ 测试,`$$unstable` 归一化) | fvm stable |
+| 1 | kotlin build+test | JVM verification `./gradlew build`(76+ JVM 测试:路由/SSE 字节契约/事件总线/golden fixture) | gradle wrapper 8.14 + JDK17 |
+| 2 | dart test | 插件 example 黄金 fixture 断言(72+ 测试,`$$unstable` 归一化) | fvm stable |
 | 3 | flutter plugin test | `flutter_debug_control_plane/` Dart 桥接(26+ 测试;插件 android 23 测试归消费侧 gradle) | fvm stable |
-| 4 | flutter android JVM test | 插件 android 模块 `testDebugUnitTest`(23+ JVM 测试) | `kotlin/gradlew -p flutter_debug_control_plane/android` |
+| 4 | flutter android JVM test | 插件 android 模块 `testDebugUnitTest`(23+ JVM 测试) | `./gradlew -p flutter_debug_control_plane/android` |
 | 5 | python pytest | `python/tests/`(317+ 测试,含 BF003-2 真实起 JVM 的跨语言交叉验证) | python3.13 + pytest |
 | 6 | zero-business-dep-check | 上述三件套(dart analyze / python AST / ruff) | 同 R021 |
 | 7 | protocol-version-guard | `protocolVersion=1` 四点同值(kotlin const / dart const / hello.json / discovery-python.json) | grep + python json |
-| 8 | gradle-publish-check | JitPack 发版前置 5 条:maven-publish 显式启用 + publication 声明 + java-library + nanohttpd/coroutines api 坐标 + 根聚合器/wrapper | grep 静态扫描 |
 
 ## 本地跑(全量门)
 
@@ -84,18 +83,11 @@ python 0.1.x / kotlin 0.2.0)。协议未变就不 bump;任何一端单方面改�
 python 端无独立常量(按字段解析,值由服务端决定),运行时断言在 BF003-2
 `test_cross_lang_kotlin_plane.py::test_hello_protocol_version_and_endpoint`。
 
-## gradle 发布守卫(步骤 8,spike-b §1.4 硬约束)
-
-JitPack 线上构建跑 `./gradlew build publishToMavenLocal`;子模块 `kotlin/build.gradle.kts`
-若未**显式启用 maven-publish plugin + 声明 publication**,publishToMavenLocal task 不存在 →
-线上发布失败。本门静态断言该前置条件(秒级,零 JDK)。**R025-C 决策:本次不打 tag 不发版,
-仅备好通道**;发版动作(future task)见 `.dev-flow/R025/design/spike-b-jitpack.md` §5 清单。
-
 ## CI 接入
 
 ### GitHub Actions
 
-R025 起仓库带正式 workflow:`.github/workflows/ci.yml`(8 步全量门,入口 `ci/ci-check-all.sh`)。
+R025 起仓库带正式 workflow:`.github/workflows/ci.yml`(全量门,入口 `ci/ci-check-all.sh`)。
 runner 环境差异已处理:无 fvm → workflow 注入 fvm→flutter 转发 shim;无
 `/usr/local/bin/python3.13` → workflow 给门禁步注入 `PYTHON_BIN=python3.13`
 (setup-python 把 3.13 放 PATH)。脚本本体不改。
@@ -106,7 +98,7 @@ runner 环境差异已处理:无 fvm → workflow 注入 fvm→flutter 转发 sh
 - uses: subosito/flutter-action@v2 # stable(替代本地 fvm)
 - uses: actions/setup-python@v5   # 3.13
 - run: pip install -e "./python[test]"
-- run: bash ci/ci-check-all.sh    # 8 步全量门(env: PYTHON_BIN=python3.13)
+- run: bash ci/ci-check-all.sh    # 全量门(env: PYTHON_BIN=python3.13)
 ```
 
 > 注:GitHub-hosted runner 没有 fvm,workflow 在 `$HOME/.local/bin/fvm` 注入 shim 转发到

@@ -14,10 +14,10 @@
 ### 目录结构
 
 - `README.md` — Project overview documenting module layout dependency invariant distribution versions and integration guide links
-- `build.gradle.kts` — Root Gradle aggregator repository configuration for Kotlin module builds and JitPack plugin resolution
+- `build.gradle.kts` — JVM tests against the Android sources shipped in the Flutter plugin
 
-## dart
+## Flutter plugin
 
 ### 目录结构
 
-- `dart/lib/src/route_failure.dart` — Dart routing failure type converted by ControlPlane into stable HTTP error responses
+- `flutter_debug_control_plane/lib/src/route_failure.dart` — Dart routing failure type converted by ControlPlane into stable HTTP error responses

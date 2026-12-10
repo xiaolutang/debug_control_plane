@@ -9,13 +9,9 @@
 #
 # Ends and production scopes (ruling 2):
 #   python  = python/debug_control_plane/**/*.py            (coverage.py statements)
-#   kotlin  = kotlin/src/main/**/*.kt                       (JaCoCo <line> mi+ci>0)
-#   dart    = dart/lib/**/*.dart                            (LCOV DA present)
+#   kotlin  = flutter_debug_control_plane/android/src/main/**/*.kt                       (JaCoCo <line> mi+ci>0)
 #   flutter = flutter_debug_control_plane/lib/**/*.dart     (LCOV DA present)
-# plugin android Kotlin (flutter_debug_control_plane/android/src/main) is a
-# declared carve-out (ruling 4): no tool inside this task's write set can
-# collect it; BF006's JVM suite carries its behavioral coverage. Line-by-line
-# detail lands in the summary.
+# The Android channel bridge is exercised separately by testDebugUnitTest.
 #
 # Verdict: covered_changed/executable_changed >= 0.80 per non-empty end (hard
 # constant — no override surface). A zero-added-lines end gets an explicit
@@ -96,7 +92,7 @@ print("coverage=" + version("coverage"))
 PYV
 )"
 FLUTTER_VERSION="$(fvm flutter --version 2>/dev/null | head -1)"
-GRADLE_VERSION="$(sed -n 's/.*gradle-\([0-9][0-9.]*\)-.*/\1/p' kotlin/gradle/wrapper/gradle-wrapper.properties | head -1)"
+GRADLE_VERSION="$(sed -n 's/.*gradle-\([0-9][0-9.]*\)-.*/\1/p' gradle/wrapper/gradle-wrapper.properties | head -1)"
 VERSION_MANIFEST="flutter: ${FLUTTER_VERSION:-unknown}
 gradle wrapper: ${GRADLE_VERSION:-unknown}
 ${VERSION_BLOCK}"
@@ -127,7 +123,7 @@ if [[ $DIFF_ONLY -eq 0 ]]; then
         --exclude=.flutter-plugins-dependencies --exclude=__pycache__ --exclude=.pytest_cache \
         --exclude=.ruff_cache --exclude='*.egg-info' --exclude=dist \
         --exclude=pubspec_overrides.yaml --exclude=coverage \
-        dart flutter_debug_control_plane kotlin fixtures python "$WORKSPACE/"
+        flutter_debug_control_plane gradlew gradle fixtures python tools build.gradle.kts settings.gradle.kts "$WORKSPACE/"
     # Wiring completion (attempt-1 finding): python/tests/test_hub_protocol_
     # fixtures.py:16-18 resolves REPO_ROOT as Path(__file__).parents[2] and
     # reads <root>/PROTOCOL.md for its document-vs-fixtures consistency
@@ -151,8 +147,8 @@ if [[ $DIFF_ONLY -eq 0 ]]; then
     }
 
     # -----------------------------------------------------------------------
-    # (c) four real collections — collection IS test execution: a red suite
-    #     fails the collection. No deferred legs: all four are host-side.
+    # (c) host-side collections — collection IS test execution: a red suite
+    #     fails the collection. No deferred legs: all are host-side.
     # -----------------------------------------------------------------------
     log "(c1) python: pytest-cov in the isolated tree (PYTHONPATH pre-pends the workspace copy to shadow the venv editable finder)"
     ( cd "$WORKSPACE/python" && PYTHONPATH="$WORKSPACE/python" "$VENV_PYTHON" -m pytest tests \
@@ -164,20 +160,12 @@ if [[ $DIFF_ONLY -eq 0 ]]; then
     log "(c1) python suite green; raw report harvested"
 
     log "(c2) kotlin: gradle jacocoTestReport (HUB_TEST_PYTHON resolves the repo venv via build.gradle.kts :85-86 — the workspace has no .venv)"
-    ( cd "$WORKSPACE/kotlin" && HUB_TEST_PYTHON="$VENV_PYTHON" ./gradlew jacocoTestReport --console=plain ) \
+    ( cd "$WORKSPACE" && HUB_TEST_PYTHON="$VENV_PYTHON" ./gradlew jacocoTestReport --console=plain ) \
         || die "kotlin collection failed (gradle jacocoTestReport: task missing or suite red)"
-    JACOCO_XML="$(find "$WORKSPACE/kotlin/build/reports/jacoco" -name 'jacocoTestReport.xml' 2>/dev/null | head -1 || true)"
+    JACOCO_XML="$(find "$WORKSPACE/build/reports/jacoco" -name 'jacocoTestReport.xml' 2>/dev/null | head -1 || true)"
     [[ -n "$JACOCO_XML" ]] || die "kotlin end is non-empty but jacocoTestReport.xml is missing (not executed != 100%)"
     cp "$JACOCO_XML" "$RAW_DIR/kotlin-jacocoTestReport.xml"
     log "(c2) kotlin suite green; raw report harvested"
-
-    log "(c3) dart: fvm flutter test --coverage (R008_PUB_OFFLINE=$R008_PUB_OFFLINE)"
-    pub_get "$WORKSPACE/dart"
-    ( cd "$WORKSPACE/dart" && fvm flutter test --no-pub --coverage ) \
-        || die "dart collection failed (flutter test suite red — collection is test execution)"
-    [[ -s "$WORKSPACE/dart/coverage/lcov.info" ]] || die "dart report missing: coverage/lcov.info"
-    cp "$WORKSPACE/dart/coverage/lcov.info" "$RAW_DIR/dart-lcov.info"
-    log "(c3) dart suite green; raw report harvested"
 
     log "(c4) flutter plugin package: fvm flutter test --coverage"
     pub_get "$WORKSPACE/flutter_debug_control_plane"
@@ -256,11 +244,10 @@ def parse_diff(text):
 
 ENDS = {
     "python":  {"pathspec": "python/debug_control_plane", "ext": ".py"},
-    "kotlin":  {"pathspec": "kotlin/src/main", "ext": ".kt"},
-    "dart":    {"pathspec": "dart/lib", "ext": ".dart"},
+    "kotlin":  {"pathspec": "flutter_debug_control_plane/android/src/main", "ext": ".kt"},
     "flutter": {"pathspec": "flutter_debug_control_plane/lib", "ext": ".dart"},
 }
-CARVEOUT = "flutter_debug_control_plane/android/src/main"
+CARVEOUT = "flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/flutter"
 
 added = {}
 diff_proof = {}
@@ -271,7 +258,7 @@ for end, cfg in ENDS.items():
     for f in untracked:  # untracked production files merge in whole
         p = repo / f
         d.setdefault(f, [(i, t) for i, t in enumerate(p.read_text().splitlines(), start=1)])
-    d = {f: v for f, v in d.items() if f.endswith(cfg["ext"])}
+    d = {f: v for f, v in d.items() if f.endswith(cfg["ext"]) and not f.startswith(CARVEOUT + "/")}
     added[end] = d
     diff_proof[end] = {
         "diff_command": f"git diff {baseline} -M --unified=0 -- {cfg['pathspec']}",
@@ -336,7 +323,7 @@ def load_coverage_json(path):
 
 def load_jacoco(path):
     """JaCoCo XML: <line> present means executable (mi+ci>0); ci>0 means covered.
-    Path rebuild: kotlin/src/main/kotlin/<package>/<sourcefile>."""
+    Path rebuild: flutter_debug_control_plane/android/src/main/kotlin/<package>/<sourcefile>."""
     files = {}
     for pkg in ET.parse(path).getroot().iter("package"):
         for sf in pkg.iter("sourcefile"):
@@ -347,7 +334,7 @@ def load_jacoco(path):
                     exe.add(nr)
                     if ci > 0:
                         cov.add(nr)
-            rel = "/".join(x for x in ("kotlin/src/main/kotlin", pkg.get("name") or "", sf.get("name")) if x)
+            rel = "/".join(x for x in ("flutter_debug_control_plane/android/src/main/kotlin", pkg.get("name") or "", sf.get("name")) if x)
             files[rel] = (exe, cov)
     return files
 
@@ -388,7 +375,6 @@ def load_lcov(path, pkgdir):
 reports = {
     "python": load_coverage_json(raw / "python-coverage.json"),
     "kotlin": load_jacoco(raw / "kotlin-jacocoTestReport.xml"),
-    "dart": load_lcov(raw / "dart-lcov.info", "dart"),
     "flutter": load_lcov(raw / "flutter-lcov.info", "flutter_debug_control_plane"),
 }
 # (The python measured-tree self-check lives inside load_coverage_json, where it
@@ -494,12 +480,7 @@ summary = {
     "empty_declarations": empty_declarations,
     "carve_out": {
         "scope": CARVEOUT,
-        "ruling": "R009-BF014 contract ruling 4: not collected and not counted — no tool "
-                  "inside the 5-file write set can instrument it (the plugin android dir is "
-                  "a standalone gradle module outside kotlin/build.gradle.kts's report face; "
-                  "flutter test --coverage runs on the Dart VM host and never loads android "
-                  "Kotlin). Behavioral coverage of this face is carried by BF006's plugin JVM "
-                  "suite (a non-coverage guarantee). Line-by-line detail below.",
+        "ruling": "The Android channel bridge runs in the plugin Android unit tests.",
         "added_lines_raw": len(carve_detail),
         "added_untracked_files": carve_untracked,
         "added_lines_detail": carve_detail,
@@ -507,10 +488,10 @@ summary = {
     "exclusion_list": {
         "ruling": "R009-BF014 contract ruling 3: tests/gauges/build scripts never enter the denominator",
         "excluded": [
-            "python/tests/**", "kotlin/src/test/**",
+            "python/tests/**", "tools/plugin_jvm/src/test/**",
             "flutter_debug_control_plane/android/src/test/**",
-            "flutter_debug_control_plane/example/**", "dart/test/**",
-            "ci/**", "kotlin/build.gradle.kts", "**/pubspec.yaml",
+            "flutter_debug_control_plane/example/**", "flutter_debug_control_plane/test/**",
+            "ci/**", "build.gradle.kts", "**/pubspec.yaml",
             ".dev-flow/**", "PROTOCOL.md", "fixtures/**",
         ],
     },
@@ -604,7 +585,7 @@ md.append("## Raw reports")
 md.append("")
 md.append("- `raw/python-coverage.json` (coverage.py statements: executable = executed ∪ missing)")
 md.append("- `raw/kotlin-jacocoTestReport.xml` (JaCoCo line: executable mi+ci>0, covered ci>0)")
-md.append("- `raw/dart-lcov.info` / `raw/flutter-lcov.info` (LCOV DA: record = executable, count>0 = covered)")
+md.append("- `raw/flutter-lcov.info` (LCOV DA: record = executable, count>0 = covered)")
 md.append("")
 md.append("## Working-tree status at run time (porcelain)")
 md.append("")

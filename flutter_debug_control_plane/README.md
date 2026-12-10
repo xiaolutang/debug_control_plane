@@ -96,5 +96,5 @@ Kotlin file and asserts every literal.
 
 ```bash
 ../flutter_debug_control_plane/tool/fetch_flutter_artifacts.sh   # embedding jars into android/libs/
-cd android && /path/to/kotlin/gradlew -p . testDebugUnitTest assembleDebug
+cd android && ../../gradlew -p . testDebugUnitTest assembleDebug
 ```

@@ -509,12 +509,12 @@ class FlutterDynamicE2E:
         return await asyncio.to_thread(self._kotlin_op_sync, op, args, self.control_timeout)
 
     async def _start_kotlin(self, hub_port: str) -> None:
-        self.note("starting Kotlin/JVM second instance (./gradlew -q :kotlin:runHubTestDriver)")
+        self.note("starting Kotlin/JVM second instance (./gradlew -q :runHubTestDriver)")
         env = dict(os.environ)
         env["HUB_URL"] = f"ws://127.0.0.1:{hub_port}/app"
         env["HUB_INSTANCE_LABEL"] = KOTLIN_LABEL
         proc = subprocess.Popen(
-            ["./gradlew", "-q", ":kotlin:runHubTestDriver"],
+            ["./gradlew", "-q", ":runHubTestDriver"],
             cwd=str(REPO),
             env=env,
             stdin=subprocess.PIPE,

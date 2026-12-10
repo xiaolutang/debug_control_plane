@@ -60,9 +60,8 @@ from debug_control_plane.mcp_plane.bridge_client import (
 )
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_KOTLIN_DIR = _REPO_ROOT / "kotlin"
-_RUN_CP_DIR = _KOTLIN_DIR / "build" / "install" / "debug-control-plane-kotlin"
-_GRADLEW = _KOTLIN_DIR / "gradlew"
+_RUN_CP_DIR = _REPO_ROOT / "build" / "install" / "plugin-jvm-fixture"
+_GRADLEW = _REPO_ROOT / "gradlew"
 
 #: BF003-2 cross-verification port. 18080 is the production discovery port —
 #: on a dev machine it is often occupied (e.g. a running ati proxy), so the
@@ -135,7 +134,7 @@ def kotlin_plane():
     # Build (or refresh) the application image. Cached after the first run.
     build = subprocess.run(
         [str(_GRADLEW), "installDist", "-q"],
-        cwd=_KOTLIN_DIR,
+        cwd=_REPO_ROOT,
         capture_output=True,
         text=True,
         timeout=600,
@@ -146,7 +145,7 @@ def kotlin_plane():
     java = shutil.which("java") or "/usr/bin/java"
     proc = subprocess.Popen(
         [java, "-cp", f"{lib_dir}/*", _MAIN_CLASS, str(port)],
-        cwd=_KOTLIN_DIR,
+        cwd=_REPO_ROOT,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
     )

@@ -69,7 +69,7 @@
     "lint": {
       "backend": "cd python && ${PYTHON_BIN:-python3} -m ruff check .",
       "frontend": "",
-      "flutter": "cd dart && fvm flutter analyze --no-fatal-infos",
+      "flutter": "cd flutter_debug_control_plane && fvm flutter analyze --no-fatal-infos lib",
       "android": "bash ci/zero-business-dep-check.sh",
       "ios": ""
     },

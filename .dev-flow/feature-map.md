@@ -5,18 +5,15 @@
 ```mermaid
 flowchart TD
   Business[业务 App] --> FlutterPlugin[flutter_debug_control_plane]
-  Business --> KotlinCore[kotlin core]
-  FlutterPlugin --> KotlinCore
-  Business --> DartCore[dart package]
-  PythonMcp[python mcp_plane] --> DeviceDiscovery[python device_discovery]
-  PythonMcp --> Hub[python hub 中心]
-  Hub <--> KotlinCore
-  FlutterPlugin --> OhosPlugin[OHOS ArkTS plugin]
-  OhosPlugin <--> Hub
-  Hub <--> FlutterPlugin
-  Hub --> Protocol
-  Protocol[PROTOCOL.md + fixtures]
-  DartCore --> Protocol
+  FlutterPlugin --> Android[Android Kotlin]
+  FlutterPlugin --> Apple[iOS / macOS Swift]
+  FlutterPlugin --> Ohos[鸿蒙 ArkTS]
+  PythonMcp[Python MCP] --> DeviceDiscovery[设备发现]
+  PythonMcp --> Hub[Python Hub]
+  Android <--> Hub
+  Apple <--> Hub
+  Ohos <--> Hub
+  Hub --> Protocol[PROTOCOL.md + fixtures]
   PythonMcp --> Protocol
 ```
 
@@ -37,8 +34,8 @@ flowchart TD
 - `CrossStackE2E`：ci/r008-hub-e2e.sh 跨栈真机 e2e 编排（设备选择唯一在线/DCP_TEST_DEVICE 指定/无设备精确 XLF_DEFERRED:device_required + 77 退出；DCP_HUB_E2E 开门变量防全量套件冒充 pass）。
 - `DynamicPageCapability`：页面级动态能力协议 v2——进入注册/离开释放（lease barrier 挂起 handler + page_capability_gone）、变更通知 200ms 合并窗口（首窗不延迟、epoch 切换丢弃旧通知）、静默丢失主动查询恢复、同实例重连全同步（generation 重建 per-generation 基线）；混版象限（old v1 app 拒绝语义）经 git archive 对测验证。
 - `DynamicE2E`：ci/r009-dynamic-e2e.sh 真实跨语言动态能力 e2e（4 场景 + 混版象限 19 子场景）——AVD 无头自举（-no-snapshot，sys.boot_completed 等待）/真机/精确 deferred 三形态；watchdog 看门狗；pytest 协调器驱动真实 Kotlin/Flutter driver。
-- `CrossStackCoverage`：ci/r009-coverage.sh 四端新增代码行覆盖率检具——隔离工作区 rsync、python pytest-cov/kotlin jacoco/dart+flutter --coverage、changed-lines 对 baseline diff 归因、空端 EMPTY 显式声明。
-- `FullCiGuard`：ci/ci-check-all.sh 12 步全量守卫——步骤 [3] plugin 测试经 BF027 隔离 helper（真实工作区 pubspec override/lock 结构性零写入）+ 三包快照守卫分级断言（override 三态最严/lock 按 before 存在性分级，终局比对覆盖全部 12 步）+ 步骤 [10][11] 双 e2e 包装纳入（deferred 字节精确判定 + 三形态 stdout 回放 + E2E_OUTCOMES 数组两腿独立报告）+ 步骤 [12] r009-coverage 四端行覆盖率（0.80 门槛）。
+- `CrossStackCoverage`：Python、插件 Android 核心和 Flutter Dart API 的增量行覆盖率。
+- `FullCiGuard`：仓库 CI 汇总插件、示例、JVM、Python、跨平台协议、设备端到端测试及增量覆盖率。
 
 ## 已归档能力
 

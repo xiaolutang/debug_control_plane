@@ -11,7 +11,7 @@
 #
 # 检查点(4 处)
 #   1. Kotlin  kotlin/.../ControlPlane.kt      const val PROTOCOL_VERSION: Int = 1
-#   2. Dart    dart/lib/src/control_plane.dart  const int kDebugControlPlaneProtocolVersion = 1
+#   2. Dart    flutter_debug_control_plane/example/lib/src/legacy_http/control_plane.dart  const int kDebugControlPlaneProtocolVersion = 1
 #   3. Fixture fixtures/hello.json              "protocolVersion": 1
 #   4. Fixture fixtures/discovery-python.json   hello_handshake.protocolVersion == 1
 #   (python 端无独立常量 — 它按字段解析 data["protocolVersion"],值由
@@ -40,8 +40,8 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 source "$(dirname "$0")/lib.sh"
 PY_BIN="$(resolve_py_bin)"
 
-KOTLIN_CONST="$REPO_ROOT/kotlin/src/main/kotlin/com/pantas/debug/controlplane/ControlPlane.kt"
-DART_CONST="$REPO_ROOT/dart/lib/src/control_plane.dart"
+KOTLIN_CONST="$REPO_ROOT/flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane/ControlPlane.kt"
+DART_CONST="$REPO_ROOT/flutter_debug_control_plane/example/lib/src/legacy_http/control_plane.dart"
 HELLO_FIXTURE="$REPO_ROOT/fixtures/hello.json"
 DISCOVERY_FIXTURE="$REPO_ROOT/fixtures/discovery-python.json"
 

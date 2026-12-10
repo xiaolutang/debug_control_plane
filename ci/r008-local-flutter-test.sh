@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 # Local Flutter tests use sibling sources from the current working tree.
-#   r008-local-flutter-test.sh {dart|plugin|example} [flutter test arguments...]
+#   r008-local-flutter-test.sh {plugin|example} [flutter test arguments...]
 #   r008-local-flutter-test.sh integration SERIAL integration_test/FILE.dart [arguments...]
 #   r008-local-flutter-test.sh example --exec COMMAND [arguments...]   # e.g. Gradle
 # Set R008_PUB_OFFLINE=1 to resolve from an already populated pub cache.
 set -euo pipefail
 source_root=$(cd "$(dirname "$0")/.." && pwd -P)
 case ${1:-} in
-    dart) package=dart ;;
     plugin) package=flutter_debug_control_plane ;;
     example) package=flutter_debug_control_plane/example ;;
     integration)
@@ -21,7 +20,7 @@ case ${1:-} in
         shift 3
         set -- integration "$target" -d "$serial" "$@"
         ;;
-    *) echo "usage: $0 {dart|plugin|example|integration} [arguments...]" >&2; exit 2 ;;
+    *) echo "usage: $0 {plugin|example|integration} [arguments...]" >&2; exit 2 ;;
 esac
 shift
 workspace=$(mktemp -d "${TMPDIR:-/tmp}/r008-flutter.XXXXXXXX")
@@ -69,7 +68,7 @@ run rsync -a --safe-links \
     --exclude=.flutter-plugins-dependencies --exclude=__pycache__ --exclude=.pytest_cache \
     --exclude=.ruff_cache --exclude='*.egg-info' --exclude=dist \
     --exclude=pubspec_overrides.yaml \
-    dart flutter_debug_control_plane kotlin fixtures python "$workspace/"
+    flutter_debug_control_plane gradlew gradle fixtures python "$workspace/"
 [[ ! -f .fvmrc ]] || cp .fvmrc "$workspace/"
 
 cd "$workspace/$package"
@@ -77,8 +76,8 @@ if [[ $package == flutter_debug_control_plane/example ]]; then
     # A clean checkout has the example's wrapper properties but lacks its
     # ignored launcher/JAR. Reuse the tracked launcher with that distribution.
     for file in gradlew gradle/wrapper/gradle-wrapper.jar; do
-        if [[ ! -f android/$file && -f ../../kotlin/$file ]]; then
-            cp "../../kotlin/$file" "android/$file"
+        if [[ ! -f android/$file && -f ../../$file ]]; then
+            cp "../../$file" "android/$file"
         fi
     done
 fi

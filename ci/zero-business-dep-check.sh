@@ -54,12 +54,12 @@ echo
 # [1/5] dart analyze
 # ============================================================================
 echo "=== [1/5] dart analyze(dart package)==="
-if [[ ! -d "$REPO_ROOT/dart" ]]; then
-  echo "FAIL: $REPO_ROOT/dart 不存在" >&2
+if [[ ! -d "$REPO_ROOT/flutter_debug_control_plane" ]]; then
+  echo "FAIL: $REPO_ROOT/flutter_debug_control_plane 不存在" >&2
   exit 1
 fi
-pushd "$REPO_ROOT/dart" >/dev/null
-fvm flutter analyze --no-fatal-infos
+pushd "$REPO_ROOT/flutter_debug_control_plane" >/dev/null
+fvm flutter analyze --no-fatal-infos lib
 popd >/dev/null
 echo "[1/5] dart analyze OK"
 echo
@@ -143,7 +143,7 @@ echo
 #                    main 源码 import 测试依赖属越界,不放行)
 # 禁止:androidx.* / com.host4.* / pantas(除 com.pantas.debug.controlplane)/
 #       其他一切未声明第三方
-echo "=== [4/5] kotlin 源码 import 白名单(kotlin/ + 插件 android/src)==="
+echo "=== [4/5] kotlin 源码 import 白名单(插件 android/src 和 JVM 测试)==="
 
 # 允许前缀以 `(\.|$)` 收尾:匹配「该包自身或子包」,不允许前缀拼接造新包名
 # 四档 = 所在树(kotlin 核心/插件) × 源码集(main/test):
@@ -158,7 +158,7 @@ PLUGIN_TEST_ALLOWED="^(${COMMON_GROUPS}|io\.flutter|org\.junit)(\.|$)"
 
 hits=()
 while IFS= read -r f; do
-  if [[ "$f" == flutter_debug_control_plane/* ]]; then
+  if [[ "$f" == */controlplane/flutter/* || "$f" == flutter_debug_control_plane/android/src/test/* ]]; then
     if [[ "$f" == */src/test/* ]]; then allowed="$PLUGIN_TEST_ALLOWED"; else allowed="$PLUGIN_ALLOWED"; fi
   else
     if [[ "$f" == */src/test/* ]]; then allowed="$KOTLIN_TEST_ALLOWED"; else allowed="$KOTLIN_ALLOWED"; fi
@@ -169,7 +169,7 @@ while IFS= read -r f; do
     [[ -z "$dep" ]] && continue
     [[ "$dep" =~ $allowed ]] || hits+=("$f  <- import $dep (允许清单外)")
   done < <(grep -hE '^import ' "$f")
-done < <(cd "$REPO_ROOT" && find kotlin/src flutter_debug_control_plane/android/src -name '*.kt' | sort)
+done < <(cd "$REPO_ROOT" && find tools/plugin_jvm/src flutter_debug_control_plane/android/src -name '*.kt' | sort)
 
 # 数组判空辅助(declare 探测后展开):`${#arr[@]:-0}` 在 bash 5 是 bad
 # substitution、`${#arr[@]}` 在 bash 3.2 + set -u + 未声明数组下是 unbound ——
@@ -200,7 +200,7 @@ fqn_hits=()
 while IFS= read -r hit; do
   [[ -z "$hit" ]] && continue
   fqn_hits+=("$hit")
-done < <(cd "$REPO_ROOT" && grep -rnE '(^|[^A-Za-z0-9_.])(android|androidx|com\.host4)\.[A-Za-z]' kotlin/src \
+done < <(cd "$REPO_ROOT" && grep -rnE '(^|[^A-Za-z0-9_.])(android|androidx|com\.host4)\.[A-Za-z]' flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug/controlplane --exclude-dir=flutter \
     --include='*.kt' | grep -v ':[0-9]*:import ' || true)
 
 if (( $(array_len fqn_hits) > 0 )); then
@@ -216,7 +216,7 @@ echo
 # ============================================================================
 echo "=== [5/5] kotlin gradle 依赖白名单(build.gradle.kts 静态扫描)==="
 
-KOTLIN_GRADLE="$REPO_ROOT/kotlin/build.gradle.kts"
+KOTLIN_GRADLE="$REPO_ROOT/flutter_debug_control_plane/android/build.gradle.kts"
 if [[ ! -f "$KOTLIN_GRADLE" ]]; then
   echo "FAIL: $KOTLIN_GRADLE 不存在" >&2
   exit 1

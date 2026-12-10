@@ -27,7 +27,7 @@ set -euo pipefail
 #        设备腿经 helper integration 模式，APK ABI 由 flutter 工具按设备自
 #        选，run1-3 实证可装（偶发 INSTALL_FAILED_INSUFFICIENT_STORAGE 由
 #        flutter 工具自动卸载旧包重装自愈），无需收窄接线。
-#   (e)  JVM 腿：./gradlew :kotlin:test --tests HubIntegrationTest（真实 hub +
+#   (e)  JVM 腿：./gradlew :test --tests HubIntegrationTest（真实 hub +
 #        HubTestDriver 子进程 + 真实 stdio_bridge MCP wire 会话；3 既有 +
 #        4 新增 @Test）。
 #   (f)  混版导出链（BF013 五要素先例重执行，本任务自有）：常量
@@ -245,7 +245,7 @@ run_bounded() {
 # ---- (e) JVM 腿：gradle HubIntegrationTest（3 既有 + 4 新增） ----------------
 
 echo "[R009-BF010] 路径 e：JVM 腿（真实 hub + HubTestDriver + 双 stdio_bridge MCP wire 会话）"
-run_bounded "$JVM_TIMEOUT" ./gradlew :kotlin:test \
+run_bounded "$JVM_TIMEOUT" ./gradlew :test \
     --tests "com.pantas.debug.controlplane.HubIntegrationTest" --console=plain
 echo "[R009-BF010] 路径 e 通过（HubIntegrationTest 7 @Test：3 既有零回归 + 4 新增）"
 
