@@ -1,72 +1,25 @@
 // Wire names shared by the Flutter bridge and native plugins.
 
-/// MethodChannel 名。
 const String kMethodChannel = 'debug_control_plane/method';
-
-/// EventChannel 名。
 const String kEventChannel = 'debug_control_plane/event';
 
-// ---------------------------------------------------------------------------
 // Dart → native 正向方法
-// ---------------------------------------------------------------------------
 
-/// 启动 native ControlPlane。args: `{address, port, appMeta?}`。
-///
-/// 授权策略参数已随 R008-BF021 删除：plane 恒无授权挂载。仍发送授权
-/// 策略键的旧宿主二进制会被 native 侧以 `unsupported_auth_policy`
-/// fail-fast 拒绝。
-///
-/// reply: `{uri: String?}`；bind 失败经 PlatformException 回
-/// SocketException 语义（code=`bind_failed`）。
 const String kMethodPlaneStart = 'plane.start';
-
-/// 停止 native ControlPlane。args: `{}`，reply: `null`。
 const String kMethodPlaneStop = 'plane.stop';
 
-/// 注册 capability。args:
-/// `{capId, resources: [Decl], commands: [Decl]}`。
-///
-/// Decl schema（**path 是 JSON 数组**，跨语言坑 PROTOCOL.md §2.3）：
-/// ```jsonc
-/// {"method": "GET", "path": ["profiles", "{id}"], "description": "..."}
-/// ```
-/// 重复 id → error `duplicate`。
+/// Route paths are encoded as arrays of segments.
 const String kMethodCapabilityRegister = 'capability.register';
-
-/// 注销 capability。args: `{capId}`，reply: `null`。
 const String kMethodCapabilityUnregister = 'capability.unregister';
-
-/// events 上行（Dart→native 每帧通知）。args:
-/// `{capId, event: {type, payload}}`，reply: `null`（sequence 由 native
-/// 分配，Dart 侧 sequence 被丢弃，PROTOCOL.md §3.1）。
 const String kMethodEventsEmit = 'events.emit';
-
-/// state 缓存主动 push（HTTP 模式：state 拉取 = 缓存快照 + Dart 主动
-/// push，避免 runBlocking ANR）。args: `{capId, state: Map}`，reply: `null`。
 const String kMethodCapabilityStateUpdate = 'capability.state.update';
-
-/// Dart 回填反向调用结果。args:
-/// `{reqId, result | error: {statusCode, code, message}}`，reply: `null`。
 const String kMethodCapabilityInvokeResult = 'capability.invoke.result';
 
-// ---------------------------------------------------------------------------
 // native → Dart 反向 invoke（MethodChannel 反向 invokeMethod）
-// ---------------------------------------------------------------------------
 
-/// 反向调用（resource/command handler 留在 Dart 侧——闭包不可序列化）。
-/// args:
-/// `{reqId, capId, routeKind: "resource"|"command", routeIndex, pathParams, body}`。
-///
-/// [routeIndex] 定位 handler（register 时声明的列表下标），避免 path
-/// 字符串二次匹配。Dart 处理完回填 [kMethodCapabilityInvokeResult]。
-/// 超时：native 侧 30s withTimeout 未回填 → 500 `internal_error`（B4）。
+/// The native caller supplies the handler index captured at registration.
 const String kMethodCapabilityInvoke = 'capability.invoke';
-
-/// native 主动拉 state。args:
-/// `{reqId, capId}`，Dart 回填 `capability.state.result`。
 const String kMethodCapabilityStatePull = 'capability.state.pull';
-
-/// [kMethodCapabilityStatePull] 的回填方法名。
 const String kMethodCapabilityStateResult = 'capability.state.result';
 
 // Hub and two-phase capability lifecycle wire contract.
@@ -96,30 +49,14 @@ const String kRegistrationIndeterminate = 'indeterminate';
 const String kErrorCodeRegistrationLimit = 'registration_limit';
 const String kErrorCodeScopeCloseReentrant = 'scope_close_reentrant';
 
-// ---------------------------------------------------------------------------
 // routeKind 枚举（channel 字面量）
-// ---------------------------------------------------------------------------
 
-/// routeKind：resource（GET）。
 const String kRouteKindResource = 'resource';
-
-/// routeKind：command（POST）。
 const String kRouteKindCommand = 'command';
 
-// ---------------------------------------------------------------------------
 // PlatformException code（正向方法错误）
-// ---------------------------------------------------------------------------
 
-/// 重复注册 capability（映射 Dart 核心 ControlPlane.register 的 StateError）。
 const String kErrorCodeDuplicate = 'duplicate';
-
-/// capability 未注册（unregister 未知 id / emit 未知 capId）。
 const String kErrorCodeNotRegistered = 'not_registered';
-
-/// bind 失败。
 const String kErrorCodeBindFailed = 'bind_failed';
-
-/// 非法参数（native 侧 fail-fast，plane 不挂载）。R008-BF021 删除授权
-/// 策略参数后 Dart 侧已无可触发该码的参数面；Kotlin 侧另有
-/// `unsupported_auth_policy` 拒绝旧宿主二进制（Kotlin-only 常量）。
 const String kErrorCodeInvalidArguments = 'invalid_arguments';
