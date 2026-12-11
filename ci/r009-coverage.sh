@@ -39,7 +39,7 @@ cd "$source_root"
 R008_BASELINE="a55d907ffc33f812e7015e49323468f398a4d0e8"
 BASELINE_SUBJECT_MARKER="R008 central-hub-basic 归档"
 THRESHOLD="0.80"
-EVIDENCE_DIR="$source_root/.dev-flow/R009/evidence/R009-BF014-coverage"
+EVIDENCE_DIR="${DCP_COVERAGE_OUT:-$source_root/.dev-flow/R009/evidence/R009-BF014-coverage}"
 RAW_DIR="$EVIDENCE_DIR/raw"
 VENV_PYTHON="$source_root/python/.venv/bin/python"
 export R008_PUB_OFFLINE="${R008_PUB_OFFLINE:-1}"
@@ -252,16 +252,21 @@ CARVEOUT = "flutter_debug_control_plane/android/src/main/kotlin/com/pantas/debug
 added = {}
 diff_proof = {}
 for end, cfg in ENDS.items():
-    d = parse_diff(git("diff", baseline, "-M", "--unified=0", "--", cfg["pathspec"]))
+    paths = [cfg["pathspec"]]
+    if end == "kotlin":
+        paths.append("kotlin/src/main")
+    if end == "flutter":
+        paths.append("dart/lib")
+    d = parse_diff(git("diff", baseline, "-M", "--unified=0", "--", *paths))
     untracked = [l for l in git("ls-files", "--others", "--exclude-standard",
                                 "--", cfg["pathspec"]).splitlines() if l.strip()]
     for f in untracked:  # untracked production files merge in whole
         p = repo / f
         d.setdefault(f, [(i, t) for i, t in enumerate(p.read_text().splitlines(), start=1)])
-    d = {f: v for f, v in d.items() if f.endswith(cfg["ext"]) and not f.startswith(CARVEOUT + "/")}
+    d = {f: v for f, v in d.items() if f.startswith(cfg["pathspec"] + "/") and f.endswith(cfg["ext"]) and not f.startswith(CARVEOUT + "/")}
     added[end] = d
     diff_proof[end] = {
-        "diff_command": f"git diff {baseline} -M --unified=0 -- {cfg['pathspec']}",
+        "diff_command": f"git diff {baseline} -M --unified=0 -- {' '.join(paths)}",
         "changed_files": len(d),
         "added_lines_total": sum(len(v) for v in d.values()),
         "untracked_files": untracked,
@@ -382,6 +387,16 @@ reports = {
 # cwd-relative keys must not escape via '../'. Normalized keys are not usable
 # for that check.)
 
+def only_dart_declarations(path):
+    # LCOV omits libraries containing only exports and literal wire constants.
+    declaration = re.compile(
+        r"(?:library [\w.]+|export '[^']+'|const String \w+ = '[\w./-]+');"
+    )
+    lines = (repo / path).read_text().splitlines()
+    return all(not line or line.startswith("//") or declaration.fullmatch(line)
+               for line in map(str.strip, lines))
+
+
 results = {}
 overall_pass = True
 empty_declarations = []
@@ -419,6 +434,9 @@ for end in ENDS:
             # File-level presence check (contract Q9 boundary hardening): an
             # added file absent from the tool report must FAIL loudly — the
             # LCOV import closure can otherwise silently shrink the denominator.
+            if end == "flutter" and only_dart_declarations(f):
+                per_file[f] = {"added_raw": len(lns), "executable_changed": 0, "covered_changed": 0}
+                continue
             missing.append(f)
             continue
         exe_set, cov_set = rep[f]
