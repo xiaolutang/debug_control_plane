@@ -301,7 +301,7 @@
       "prefix": "R",
       "digits": 3
     },
-    "project_version": "0.6.1",
+    "project_version": "0.6.2",
     "version_bump": "patch",
     "releases": {
       "0.3.0": {
@@ -375,6 +375,12 @@
         "released_at": "2026-12-11T11:15:57+08:00"
       },
       "0.6.1": {
+        "status": "released",
+        "rc_ids": [],
+        "completed_rcs": [],
+        "released_at": "2026-12-14T14:28:50+08:00"
+      },
+      "0.6.2": {
         "status": "in-progress",
         "rc_ids": [],
         "completed_rcs": [],
