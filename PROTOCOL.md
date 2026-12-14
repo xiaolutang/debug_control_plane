@@ -597,3 +597,7 @@ v2 不另造第二套 selector 或错误码。页面 selector 沿用附录 H.1�
 ### I.4 共享示例与验证边界
 
 `fixtures/hub-v2/` 是本附录的共享示例，形态沿用 H.3 惯例：每个 JSON 文件是对象数组；`invalid.json` 为 `{case, frame}` 数组，其文件本身也是合法 JSON，但 `frame` 按本契约非法。`hello.json` 提供合法 v2 hello 帧；`capabilities-changed.json` 提供合法 `capabilitiesChanged` 帧，并含 `registryRevision` 上下界正例（`0` 与 `9007199254740991`）。示例不代表实现已存在：Python 严格编解码在 R009-BF002 实现，Kotlin HubClient 消费自 R009-BF005 起，真实混版握手验证在 R009-BF010，跨栈一致性与 v2-only 原子切换及回归在 R009-BF013；过渡状态不可发布。静态守卫 `ci/r009-protocol-static-check.py` 校验 `fixtures/hub-v1/` 与 `fixtures/hub-v2/` 全部文件及本附录的双向混版拒绝与 revision 边界声明。
+
+### 本机 MCP 的 Hub 兼容性发现
+
+MCP `initialize` 返回的 `serverInfo.name` 为 `debug-control-plane-hub`。支持自动发现的 Hub 在 `capabilities.experimental["debug-control-plane"].hubProtocols` 声明当前接受的 App 协议整数版本列表。本机入口校验 MCP 协议与 App 协议兼容性。0.6.0 Hub 缺省该扩展，沿用原有 MCP 协商及 App hello 握手。

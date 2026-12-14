@@ -39,6 +39,9 @@ _FRAME_TABLES = {1: FIELDS, 2: V2_FIELDS}
 # The hub protocol version this central plane speaks by default (appendix I).
 # R009-BF013: the atomical v2-only switch — the default accepted set of both
 # the codec entry points and the server is derived from this constant.
+MCP_SERVER_NAME = "debug-control-plane-hub"
+MCP_EXTENSION = "debug-control-plane"
+HUB_PROTOCOLS_FIELD = "hubProtocols"
 SUPPORTED_HUB_PROTOCOL = 2
 _V2_ONLY = frozenset({SUPPORTED_HUB_PROTOCOL})
 

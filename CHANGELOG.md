@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 (Python)
+
+- The MCP entry starts a shared local Hub on demand and reuses it across projects. Concurrent clients share one listener. Use `--no-auto-start` for manually managed deployments.
+- Compatible with Flutter plugin `0.6.0`.
+
 ## 0.6.0
 
 - Flutter apps now depend on the standalone `flutter_debug_control_plane` plugin.

@@ -51,8 +51,8 @@ async def _local_connection(hub_uri):
             return
 
 
-async def run_stdio_bridge(hub_uri: str) -> None:
-    async with _local_connection(hub_uri) as ws:
+async def run_stdio_bridge(hub_uri: str, *, connection=None, timeout=10) -> None:
+    async with (connection or _local_connection)(hub_uri) as ws:
         loop = asyncio.get_running_loop()
         reader = asyncio.StreamReader(limit=1024 * 1024 + 1)
         input_transport = None
@@ -68,6 +68,17 @@ async def run_stdio_bridge(hub_uri: str) -> None:
             os.set_blocking(output_fd, False)
             queue = asyncio.Queue(maxsize=1)
             outstanding = set()
+            init_ids = set()
+            init_sent = asyncio.Event()
+            init_done = asyncio.Event()
+
+            async def check_handshake_timeout():
+                await init_sent.wait()
+                try:
+                    await asyncio.wait_for(init_done.wait(), timeout)
+                except asyncio.TimeoutError as exc:
+                    raise TimeoutError(f"Hub MCP initialize timed out at {hub_uri}") from exc
+                await asyncio.Future()
 
             async def forward_input():
                 while True:
@@ -78,6 +89,9 @@ async def run_stdio_bridge(hub_uri: str) -> None:
                     payload = message.model_dump(by_alias=True, exclude_none=True)
                     if "method" in payload and "id" in payload:
                         outstanding.add(payload["id"])
+                        if payload["method"] == "initialize":
+                            init_ids.add(payload["id"])
+                            init_sent.set()
                     await ws.send(message.model_dump_json(by_alias=True, exclude_none=True))
 
             async def read_output():
@@ -88,6 +102,13 @@ async def run_stdio_bridge(hub_uri: str) -> None:
                     payload = message.model_dump(by_alias=True, exclude_none=True)
                     if "method" not in payload and "id" in payload:
                         outstanding.discard(payload["id"])
+                        if payload["id"] in init_ids:
+                            from .autostart import check_initialize
+
+                            if "error" not in payload:
+                                check_initialize(payload.get("result"), hub_uri)
+                            init_ids.remove(payload["id"])
+                            init_done.set()
                     await queue.put(
                         (message.model_dump_json(by_alias=True, exclude_none=True) + "\n").encode(
                             "utf-8"
@@ -126,7 +147,7 @@ async def run_stdio_bridge(hub_uri: str) -> None:
 
             tasks = [
                 asyncio.create_task(f())
-                for f in (forward_input, read_output, write_output, watch_close)
+                for f in (forward_input, read_output, write_output, watch_close, check_handshake_timeout)
             ]
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for task in done:
@@ -159,9 +180,18 @@ async def run_stdio_bridge(hub_uri: str) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--hub-uri", default="ws://127.0.0.1:18080/mcp")
+    parser.add_argument("--auto-start", action=argparse.BooleanOptionalAction, default=True)
+    parser.add_argument("--startup-timeout", type=float, default=10)
     args = parser.parse_args()
+    if not 0 < args.startup_timeout < float("inf"):
+        parser.error("--startup-timeout must be positive and finite")
+    from .autostart import managed_connection
+
+    def connection(uri):
+        return managed_connection(uri, _local_connection, auto_start=args.auto_start, timeout=args.startup_timeout)
+
     try:
-        asyncio.run(run_stdio_bridge(args.hub_uri))
+        asyncio.run(run_stdio_bridge(args.hub_uri, connection=connection, timeout=args.startup_timeout))
         return 0
     except (Exception, KeyboardInterrupt) as exc:
         print("hub bridge unavailable:", type(exc).__name__, str(exc), file=sys.stderr)

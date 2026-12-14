@@ -17,7 +17,7 @@
 ## 模块边界
 
 - `flutter_debug_control_plane/`：Flutter 应用只依赖这个插件包。它导出 Dart 能力类型，首次启动或登记时绑定当前引擎的 MethodChannel；Android 的 Kotlin 源码、iOS/macOS 共用的 Swift 源码和鸿蒙的 ArkTS 源码随包交付。各平台原生层负责中心连接、登记和分发。
-- `python/`：目标架构为常驻 hub 管理 App 连接、实例与会话路由，MCP stdio 薄入口连接中心；迁移期仍有设备发现、设备池及 HTTP adapter。
+- `python/`：常驻 Hub 管理 App 连接、实例与会话路由。MCP stdio 入口默认连接或启动共享本机 Hub。并发启动由目标监听套接字仲裁，获得监听权的入口将套接字传给独立 Hub 进程。关闭 MCP 会话只释放该会话。迁移期仍有设备发现、设备池及 HTTP adapter。
 - `ci/`：跨语言全量守卫、零业务依赖、协议版本和发布前置检查。
 
 ## 中心接入与迁移约束

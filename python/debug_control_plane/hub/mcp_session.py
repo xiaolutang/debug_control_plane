@@ -25,6 +25,7 @@ from mcp.types import CallToolResult, TextContent, Tool
 from debug_control_plane.mcp_plane.capability_mirror import _STATIC_META_TOOLS
 
 from .mirror_adapter import provider_tools
+from .protocol import MCP_SERVER_NAME
 from .registry import SyncError
 
 # Fixed merge window for dynamic tools/list_changed notifications (design §5):
@@ -131,7 +132,7 @@ class HubMcpSession:
         self._notify_due = None
         self._armed = None
         self._observer_task = None
-        self.sdk = Server("debug-control-plane-hub")
+        self.sdk = Server(MCP_SERVER_NAME)
 
         @self.sdk.list_tools()
         async def list_tools():

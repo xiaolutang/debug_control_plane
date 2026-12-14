@@ -5,6 +5,7 @@ import asyncio
 import ipaddress
 import itertools
 import json
+import socket
 import sys
 import time
 
@@ -88,16 +89,22 @@ class HubServer:
         # its key count is capped by _REJECTION_LEDGER_MAX_VERSIONS.
         self._rejections = {}
 
-    async def start(self, host="0.0.0.0", port=18080):
+    async def start(self, host="0.0.0.0", port=18080, *, sock=None):
+        if sock is not None:
+            host = port = None
         return await serve(
-            self.handle, host, port, max_size=self.max_frame_bytes, ping_interval=None
+            self.handle, host, port, sock=sock,
+            max_size=self.max_frame_bytes, ping_interval=None
         )
 
     async def handle(self, socket):
         if socket.request.path == "/mcp":
             peer = socket.remote_address
             try:
-                local = isinstance(peer, tuple) and ipaddress.ip_address(peer[0]).is_loopback
+                address = ipaddress.ip_address(peer[0]) if isinstance(peer, tuple) else None
+                if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+                    address = address.ipv4_mapped
+                local = address is not None and address.is_loopback
             except (ValueError, IndexError):
                 local = False
             if not local or "Origin" in socket.request.headers:
@@ -546,13 +553,14 @@ class HubServer:
             await socket.close(code=1001, reason="heartbeat expired")
 
 
-async def serve_hub(host="0.0.0.0", port=18080, *, hub=None):
+async def serve_hub(host="0.0.0.0", port=18080, *, hub=None, sock=None):
     """Serve an assembled hub, using the standard MCP tools by default."""
     if hub is None:
         from debug_control_plane.mcp_plane.server import create_hub
 
         hub = create_hub()
-    async with await hub.start(host, port) as server:
+    server = await hub.start(host, port) if sock is None else await hub.start(sock=sock)
+    async with server:
         if port == 0:
             address = server.sockets[0].getsockname()
             print("HUB_READY", address[0], address[1], file=sys.stderr, flush=True)
@@ -563,9 +571,14 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=18080)
+    parser.add_argument("--listen-fd", type=int, help=argparse.SUPPRESS)
     args = parser.parse_args()
     try:
-        asyncio.run(serve_hub(args.host, args.port))
+        if args.listen_fd is None:
+            asyncio.run(serve_hub(args.host, args.port))
+        else:
+            with socket.socket(fileno=args.listen_fd) as listener:
+                asyncio.run(serve_hub(sock=listener))
     except KeyboardInterrupt:
         pass
     except OSError as exc:

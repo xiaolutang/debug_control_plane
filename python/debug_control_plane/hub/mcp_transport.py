@@ -7,6 +7,8 @@ from mcp.types import JSONRPCMessage
 
 from debug_control_plane.mcp_plane.server import create_hub_session
 
+from .protocol import HUB_PROTOCOLS_FIELD, MCP_EXTENSION
+
 
 def install(hub, *, providers=(), tool_handlers=None):
     providers = tuple(providers)
@@ -44,7 +46,10 @@ def install(hub, *, providers=(), tool_handlers=None):
                         read,
                         write,
                         session.sdk.create_initialization_options(
-                            notification_options=NotificationOptions(tools_changed=True)
+                            notification_options=NotificationOptions(tools_changed=True),
+                            experimental_capabilities={
+                                MCP_EXTENSION: {HUB_PROTOCOLS_FIELD: sorted(hub.protocol_versions)}
+                            },
                         ),
                     )
                 finally:

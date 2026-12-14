@@ -149,7 +149,7 @@ async def test_installed_hub_and_stdio_handshake_and_shutdown(tmp_path):
 
     for unavailable in (uri, "ws://192.0.2.1:1234/mcp"):
         proc = await asyncio.create_subprocess_exec(
-            installed_cli("server"), "--hub-uri", unavailable, stdin=asyncio.subprocess.DEVNULL,
+            installed_cli("server"), "--no-auto-start", "--hub-uri", unavailable, stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, env=env,
         )
         stdout, stderr = await asyncio.wait_for(proc.communicate(), 10)

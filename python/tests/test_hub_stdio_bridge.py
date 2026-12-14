@@ -35,7 +35,7 @@ class BridgeTest(unittest.IsolatedAsyncioTestCase):
         async def handler(ws):
             token = len(connections) + 1
             connections.append(token)
-            sdk = Server("fixture")
+            sdk = Server("debug-control-plane-hub")
 
             @sdk.list_tools()
             async def list_tools():
@@ -112,7 +112,7 @@ class BridgeTest(unittest.IsolatedAsyncioTestCase):
                                 "result": {
                                     "protocolVersion": "2025-11-25",
                                     "capabilities": {},
-                                    "serverInfo": {"name": "fixture", "version": "1"},
+                                    "serverInfo": {"name": "debug-control-plane-hub", "version": "1"},
                                 },
                             }
                         )
@@ -370,7 +370,7 @@ class BridgeTest(unittest.IsolatedAsyncioTestCase):
             "-m",
             "debug_control_plane.hub.stdio_bridge",
             "--hub-uri",
-            "ws://127.0.0.1:1/mcp",
+            "ws://127.0.0.1:1/mcp", "--no-auto-start",
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,

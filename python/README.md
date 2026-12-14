@@ -83,6 +83,24 @@ debug-control-plane-server   # thin stdio MCP entry (bridges to the hub) / 薄 s
 - `debug-control-plane-server` → `debug_control_plane.hub.stdio_bridge:main`（`--hub-uri`，默认 `ws://127.0.0.1:18080/mcp`）；`mcp_plane.server:main` 是同一入口的兼容转发。
 - 业务 semantic provider / 自定义 tool_handlers 不进这两个裸入口：用 `create_hub(providers=..., tool_handlers=...)` 自行装配（见下节迁移说明）。
 
+## 多项目共享本机 Hub（macOS）
+
+Python 包从 `0.6.1` 起支持自动启动共享 Hub，Flutter 插件可以继续使用 `0.6.0`。
+
+```toml
+[mcp_servers.debug-control-plane]
+command = "uvx"
+args = ["--from", "debug-control-plane==0.6.1", "debug-control-plane-server"]
+```
+
+首次建立 MCP 连接时，入口连接本机 `ws://127.0.0.1:18080/mcp`。端口空闲时自动启动独立 Hub，同时打开多个项目只启动一个进程。没有 App 在线时，`list_instances` 返回空列表。多个项目使用相同端口即可共享；未配置 MCP 的项目不会启动 Hub。
+
+自动 Hub 在设备可访问的接口上监听，`/mcp` 只接受本机连接。手机使用 `ws://<电脑局域网地址>:18080/app`；Android 也可以用 `adb reverse tcp:18080 tcp:18080` 后连接 `ws://127.0.0.1:18080/app`。在受信任的调试网络使用。仅需本机访问时，可先手动运行 `debug-control-plane-hub --host 127.0.0.1`。
+
+关闭项目只释放自己的 MCP 会话。所有项目退出后 Hub 继续运行，保留 App 连接。Hub 异常退出时，当前 MCP 会话会结束；客户端重新建立会话时可以自动启动新的 Hub。在途业务命令不会自动重放。
+
+可在 MCP 命令参数末尾追加 `--no-auto-start`（使用自行部署的 Hub）、`--hub-uri ws://127.0.0.1:<端口>/mcp` 或 `--startup-timeout 15`（连接和 MCP 初始化分别使用的秒数，默认 10）。握手会核对 Hub 名称和 MCP 协议，以及新版 Hub 声明的 App 协议。遇到端口占用或协议不兼容时，原因写入 stderr，现有进程继续运行。
+
 ## 0.6.0 migration / 迁移
 
 The R008 line removes the authorization/token surface and moves MCP serving to the central hub assembly.
@@ -96,7 +114,7 @@ R008 版本线移除授权 / token 面，MCP 服务迁移到中心 hub 装配。
 
 ## Version / 版本
 
-Python Hub / MCP 与 Flutter 插件本次配套版本为 `0.6.0`。
+Python Hub / MCP `0.6.1` 配套 Flutter 插件 `0.6.0`。
 
 ## License / 许可证
 

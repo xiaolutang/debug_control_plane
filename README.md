@@ -61,3 +61,5 @@ Compatibility matrix and migration steps: [PROTOCOL.md](PROTOCOL.md) §2 and
 
 Extracted from an internal app's debug control plane into this standalone repo. See [CHANGELOG.md](CHANGELOG.md) for the release history.
 抽自一个内部应用的调试控制平面，抽离为本独立仓库。发布历史见 [CHANGELOG.md](CHANGELOG.md)。
+
+业务项目的 MCP 配置、共享 Hub 自动启动和手机连接方式见 [Python 接入说明](python/README.md#多项目共享本机-hubmacos)。
