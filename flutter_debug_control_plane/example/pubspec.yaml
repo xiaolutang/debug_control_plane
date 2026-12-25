@@ -1,6 +1,9 @@
 name: debug_control_plane_acceptance_example
-description: Acceptance fixture app for debug_control_plane auth flows.
+description: Order demo and integration fixtures for flutter_debug_control_plane.
 publish_to: none
+
+flutter:
+  uses-material-design: true
 
 environment:
   sdk: '>=3.0.0 <4.0.0'

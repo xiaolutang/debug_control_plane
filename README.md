@@ -1,65 +1,83 @@
-# debug_control_plane
+# Debug Control Plane
 
-Multi-product reusable **debug control plane** infrastructure (Dart + Python monorepo).
-多产品复用的 **调试控制平面** 基础设施（Dart + Python 单体仓库）。
+**简体中文** · [English](README.en.md) · [运行示例](flutter_debug_control_plane/example/README.md) · [架构图](docs/architecture/overview.zh-CN.md) · [接入 Flutter](flutter_debug_control_plane/GETTING_STARTED.md)
 
-Split out from an internal Flutter app's debug control plane into a standalone repo for horizontal reuse across products.
-从一个内部 Flutter 应用的调试控制平面抽离为独立仓库，供多产品横向复用。
+**让 AI 编程助手通过 MCP 读取运行中的 Flutter 应用状态、调用业务操作，再检查结果。** 你在应用中明确注册可用的字段和操作。每个 AI 会话可以独立选择要调试的应用实例。
 
-## Structure / 结构
+> “取消订单 A。先在确认框里选暂不取消，看看订单是否还在待发货。再确认取消，检查还能不能重复取消。”
 
-- `flutter_debug_control_plane/` — Self-contained Flutter plugin with native Hub connections on Android, iOS, macOS and HarmonyOS
-- `python/` — Python package `debug-control-plane` (`device_discovery` + `mcp_plane`)
-- `ci/` — Repo-level checks (dependency direction guards, etc.) / repo 级检查（依赖方向守护等）
+![iOS 模拟器实录，MCP 先保留订单 A，再确认取消，最终状态为已取消](docs/assets/order-demo.gif)
 
-## Dependency invariant (hard) / 依赖不变量（硬约束）
+上图用[仓库里的 MCP 脚本](flutter_debug_control_plane/example/tool/verify_order_cancel.py)驱动 iOS 模拟器，放慢了操作节奏。左侧是调用说明。脚本读取订单状态并检查确认框的操作是否已撤销。整个示例无需 AI 账号。
 
-Business apps → plane (`debug_control_plane`).
-业务应用 → 平面（`debug_control_plane`）。
+## 快速体验
 
-`debug_control_plane` **NEVER** imports business code. This is enforced by `ci/zero-business-dep-check.sh`.
-`debug_control_plane` **绝不** import 业务代码。由 `ci/zero-business-dep-check.sh` 强制执行。
+在 Mac 上准备好 uv、Flutter、Xcode、CocoaPods 和已启动的 iPhone 模拟器。
 
-## Distribution / 分发
+```sh
+git clone https://github.com/xiaolutang/debug_control_plane.git
+cd debug_control_plane
+```
 
-- Flutter plugin: [`pub.dev`](https://pub.dev/packages/flutter_debug_control_plane) (`flutter_debug_control_plane`)
-- Python: [`PyPI`](https://pypi.org/project/debug-control-plane/) (`debug-control-plane`) + git tag; dev mode uses `pip install -e .`
-- Python：[`PyPI`](https://pypi.org/project/debug-control-plane/)（`debug-control-plane`）+ git tag；开发模式用 `pip install -e .`
+按[订单示例的三个终端步骤](flutter_debug_control_plane/example/README.md#在-mac-上运行)启动本机 Hub、打开示例订单 A、运行验证脚本。成功时，终端先显示 `keep` 和“待发货”，再显示 `confirm` 和“已取消”。
 
-Licensed under the MIT License — see [LICENSE](LICENSE).
-采用 MIT 许可证授权——见 [LICENSE](LICENSE)。
+> [!WARNING]
+> 调试通道**没有身份验证**。首跑使用 `127.0.0.1:38081` 并关闭自动启动。默认 Hub 可能接受来自局域网的 App 连接。请仅在受信任的开发环境使用，发布构建中禁用接入。[查看安全边界](SECURITY.md#调试安全)
 
-## Integration guide / 接入指南
+## 连接 AI 客户端
 
-- Flutter apps: see the [standalone plugin integration guide](flutter_debug_control_plane/GETTING_STARTED.md).
-  Flutter 宿主只添加一个插件依赖，接入步骤见[插件接入指南](flutter_debug_control_plane/GETTING_STARTED.md)。
+保持示例的 Hub 和 App 运行。在支持 MCP stdio 的客户端配置以下命令。以 Codex 的 TOML 配置为例，将 `command` 改成仓库中可执行文件的绝对路径。
 
-## Breaking migration (unreleased) / 破坏性迁移（未发布）
+```toml
+[mcp_servers.debug-control-plane]
+command = "/absolute/path/to/debug_control_plane/.venv/bin/debug-control-plane-server"
+args = ["--no-auto-start", "--hub-uri", "ws://127.0.0.1:38081/mcp"]
+```
 
-The R008 development line removes the debug-plane authorization surface on
-every stack: `/auth/*` routes are gone (`404 not_found`), the `Authorization`
-header is ignored, and the legacy HTTP plane is usable without any token.
-Dart/Kotlin auth APIs (`DebugAuth*`, `AuthPolicy`, `start(authPolicy:)`) are
-deleted — hosts that still pass a non-null `authPolicy` fail fast with
-`unsupported_auth_policy` (the plane never mounts). Python MCP entry points
-move to the central hub assembly (`create_hub(...)`, console script
-`debug-control-plane-hub`); the legacy direct-HTTP adapter raises an explicit
-incompatibility error. Historical token files are neither read nor deleted.
-R008 开发线在所有技术栈移除调试面授权：`/auth/*` 路由已删除（`404 not_found`）、
-`Authorization` 头被忽略、legacy HTTP 无需任何 token 即可用。Dart/Kotlin 授权 API
-（`DebugAuth*`、`AuthPolicy`、`start(authPolicy:)`）已删除——仍传非空 `authPolicy`
-的宿主会以 `unsupported_auth_policy` 明确失败（plane 不挂载）。Python MCP 入口迁移
-到中心 hub 装配（`create_hub(...)`、控制台脚本 `debug-control-plane-hub`）；旧直连
-HTTP adapter 明确报不兼容。历史 token 文件不读取、不自动删除。
+连接后，在 App 中打开 A 和 B，试试这条指令。
 
-Compatibility matrix and migration steps: [PROTOCOL.md](PROTOCOL.md) §2 and
-[CHANGELOG.md](CHANGELOG.md) (Unreleased).
-兼容矩阵与迁移步骤见 [PROTOCOL.md](PROTOCOL.md) §2 与 [CHANGELOG.md](CHANGELOG.md)
-（Unreleased）。
+> 选择 order.demo，读取两张订单的摘要。只刷新订单 B，然后重新读取两张订单的刷新次数，告诉我变化。
 
-## Origin / 来源
+B 的计数应增加 1，A 的计数应保持不变。两个页面都提供 `order.detail`，每个页面有自己的 ID。
 
-Extracted from an internal app's debug control plane into this standalone repo. See [CHANGELOG.md](CHANGELOG.md) for the release history.
-抽自一个内部应用的调试控制平面，抽离为本独立仓库。发布历史见 [CHANGELOG.md](CHANGELOG.md)。
+## 一次调用经过哪里
 
-业务项目的 MCP 配置、共享 Hub 自动启动和手机连接方式见 [Python 接入说明](python/README.md#多项目共享本机-hubmacos)。
+```mermaid
+flowchart LR
+  AI["AI 助手或脚本"] <-->|stdio| MCP["Python MCP 入口"]
+  MCP <-->|"/mcp"| Hub["电脑上的共享 Hub"]
+  Hub <-->|"/app"| Native["App 内的原生插件"]
+  Native <-->|MethodChannel| Dart["Dart 调试能力"]
+  Dart --> Controller["业务控制器"]
+  UI["页面按钮"] --> Controller
+```
+
+1. **应用主动连接。** 宿主调用 `startHub`，由 Android、iOS、macOS 或鸿蒙的原生插件维护 WebSocket 连接。
+2. **Hub 找到目标。** 多个项目可以共享一个 Hub。每个 MCP 会话独立选择在线的 App，再查询它登记的能力。
+3. **业务代码执行。** 示例的刷新按钮和调试命令都调用 `order.refresh()`。宿主关闭订单标签或弹窗时，撤销对应能力。单纯切换标签会保留两个页面。
+
+[查看时序图、页面生命周期和源码入口](docs/architecture/overview.zh-CN.md)
+
+## 接入自己的应用
+
+创建一个实现 `Capability` 的 Dart 类，声明允许读取的状态、资源、命令和事件。下面是一条来自[订单示例](flutter_debug_control_plane/example/lib/debug/order_capability.dart)的命令。
+
+```dart
+Command(
+  method: 'POST',
+  path: const ['order', 'refresh'],
+  handler: (_) async {
+    order.refresh();
+    return state();
+  },
+)
+```
+
+[Flutter 接入指南](flutter_debug_control_plane/GETTING_STARTED.md)介绍如何启动连接、注册能力和清理页面。[Python 指南](python/README.md)介绍多项目共享 Hub 和真机连接。
+
+| 组件 | 仓库版本 | 用途 |
+| --- | --- | --- |
+| [Flutter 插件](https://pub.dev/packages/flutter_debug_control_plane) | 0.6.0 | Dart API 和各平台原生连接 |
+| [Python 包](https://pypi.org/project/debug-control-plane/) | 0.6.1 | Hub、MCP 会话和命令行入口 |
+
+[通信协议](PROTOCOL.md) · [兼容性与迁移](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [MIT 许可证](LICENSE)

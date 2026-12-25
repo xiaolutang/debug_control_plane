@@ -1,7 +1,10 @@
 # debug-control-plane (Python)
 
-Multi-product reusable debug control plane — Python slice.
-多产品复用的调试控制平面——Python 切片。
+Run a shared Hub and connect MCP clients to Flutter apps.
+[Local demo](../README.en.md#quick-start) · [Architecture](../docs/architecture/overview.md) · [Security](../SECURITY.md)
+
+用共享 Hub 将 MCP 客户端连接到 Flutter 应用。
+[本机示例](../flutter_debug_control_plane/example/README.md) · [架构图](../docs/architecture/overview.zh-CN.md) · [安全边界](../SECURITY.md#调试安全)
 
 Provides / 提供：
 - **device_discovery**: USB/WiFi device discovery + cross-identity pairing (USB identity source / LAN scan / VPN-immune subnet / device pool with TTL).
@@ -41,7 +44,7 @@ python -c "import debug_control_plane; print(debug_control_plane.__version__)"
 
 ```
 python/
-├── pyproject.toml                  # single-package, two sub-packages / 单包双子包
+├── pyproject.toml                  # package metadata / 包元数据
 ├── README.md                       # this file
 ├── LICENSE                         # MIT
 └── debug_control_plane/
@@ -64,7 +67,7 @@ python/
     │   ├── mcp_transport.py        # MCP tool surface install / MCP 工具面安装
     │   ├── registry.py             # instance registry / 实例注册表
     │   ├── mirror_adapter.py       # capability mirror adapter / 能力镜像适配
-    │   └── protocol.py             # hub v1 frame codec / hub v1 帧编解码
+    │   └── protocol.py             # Hub frame codec / Hub 帧编解码
     └── mcp_plane/                  # MCP adapter slice / MCP 适配切片
         ├── capability_mirror.py    # dynamic tools from /hello / 由 /hello 动态镜像 tools
         ├── bridge_client.py        # HTTP bridge client / HTTP 桥客户端

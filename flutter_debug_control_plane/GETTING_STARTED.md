@@ -1,5 +1,7 @@
 # flutter_debug_control_plane 接入指南
 
+第一次体验可以先[运行订单示例](example/README.md)。调试连接[没有身份验证](../SECURITY.md#调试安全)，请在宿主中将连接和能力注册都限制在调试构建内。
+
 ## Flutter 宿主接入
 
 在应用的 `pubspec.yaml` 添加 `flutter_debug_control_plane`。在本仓库测试时可以用
@@ -18,7 +20,8 @@ await bridge.startHub(
   appId: appId,
   appName: appName,
 );
-final scope = PageCapabilityScope(bridge: bridge, pageId: 'details');
+// 页面进入时，为每个同时打开的页面实例分配不同的 ID。
+final scope = PageCapabilityScope(bridge: bridge, pageId: 'details-1');
 await scope.registerAll([BridgeCapability(myCapability)]);
 // 页面退出时
 await scope.dispose();

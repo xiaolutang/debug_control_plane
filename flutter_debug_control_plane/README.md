@@ -5,7 +5,11 @@ Import `package:flutter_debug_control_plane/flutter_debug_control_plane.dart`
 for both the bridge and the capability types. The plugin includes its Android
 runtime and uses the platform plugin registry on each supported host.
 
-See [the integration guide](GETTING_STARTED.md) for setup and lifecycle examples.
+Try the [order demo](../README.en.md#quick-start) or follow [the integration guide](GETTING_STARTED.md).
+The host calls `startHub` and registers the capabilities it chooses to expose.
+On page close, release the page registrations. Stop the connection when the owner
+finishes debugging. Use a trusted development environment because debug connections
+are [unauthenticated](../SECURITY.md).
 
 ## Channel composition
 
@@ -26,7 +30,7 @@ See [the integration guide](GETTING_STARTED.md) for setup and lifecycle examples
 | `capability.state.update` | `{capId, state: Map}` | `null` (cache + push, §3.2.4 — no runBlocking) |
 | `capability.invoke.result` | `{reqId, result \| error: {statusCode, code, message}}` | `null` |
 
-## Lifecycle ownership
+## Legacy Android HTTP listener ownership
 
 The Android carrier owns the native plane lifecycle. If a foreground Service
 mounts the plane, that Service must call `plane.stop()` from its own destroy
@@ -83,7 +87,7 @@ unauthenticated plane. Old API → new reality:
 - Historical token files (`debug_auth_tokens.json`) are neither read nor
   deleted.
 - Wire compatibility matrix: [../PROTOCOL.md](../PROTOCOL.md) §2; release
-  mapping: [../CHANGELOG.md](../CHANGELOG.md) (Unreleased).
+  mapping: [0.6.0 migration](../CHANGELOG.md).
 
 ## Constants
 

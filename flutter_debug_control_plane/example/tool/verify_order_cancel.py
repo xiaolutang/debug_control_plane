@@ -9,7 +9,7 @@ from mcp import ClientSession, StdioServerParameters, types
 from mcp.client.stdio import stdio_client
 
 
-async def verify(hub_uri):
+async def verify(hub_uri, *, no_auto_start=False):
     changed = asyncio.Event()
 
     async def on_message(message):
@@ -18,10 +18,10 @@ async def verify(hub_uri):
         ):
             changed.set()
 
-    params = StdioServerParameters(
-        command=sys.executable,
-        args=["-m", "debug_control_plane.hub.stdio_bridge", "--hub-uri", hub_uri],
-    )
+    bridge_args = ["-m", "debug_control_plane.hub.stdio_bridge", "--hub-uri", hub_uri]
+    if no_auto_start:
+        bridge_args.append("--no-auto-start")
+    params = StdioServerParameters(command=sys.executable, args=bridge_args)
     async with (
         stdio_client(params) as streams,
         ClientSession(*streams, message_handler=on_message) as client,
@@ -142,4 +142,10 @@ async def verify(hub_uri):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--hub-uri", default="ws://127.0.0.1:18080/mcp")
-    asyncio.run(verify(parser.parse_args().hub_uri))
+    parser.add_argument(
+        "--no-auto-start",
+        action="store_true",
+        help="Require an existing Hub (debug-control-plane >= 0.6.1).",
+    )
+    options = parser.parse_args()
+    asyncio.run(verify(options.hub_uri, no_auto_start=options.no_auto_start))
